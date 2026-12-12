@@ -444,6 +444,26 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <h1>Reports</h1><p class="sub">A summary based on the records currently stored in your database.</p>
  <div class="panel"><h2>Competition report</h2><div id="reportComps" class="table-wrap"></div></div>
  <div class="panel"><h2>Financial summary</h2><div id="reportFinance"></div><button class="btn" id="exportFinance">Export transactions as CSV</button></div>
+ <div class="panel">
+  <h2>Competition profit calculator</h2>
+  <p class="small">Planning estimate only. It does not read payment-provider fees or confirm actual sales. Adjust the figures for each proposed competition.</p>
+  <div class="form-grid">
+   <div class="field"><label for="calcPrice">Entry price (£)</label><input id="calcPrice" type="number" min="0" step="0.01" value="1.99"></div>
+   <div class="field"><label for="calcQuantity">Maximum entries</label><input id="calcQuantity" type="number" min="1" step="1" value="1000"></div>
+   <div class="field"><label for="calcPrize">Prize cost (£)</label><input id="calcPrize" type="number" min="0" step="0.01" value="100"></div>
+   <div class="field"><label for="calcFees">Estimated payment fees (%)</label><input id="calcFees" type="number" min="0" max="100" step="0.1" value="2.9"></div>
+   <div class="field"><label for="calcMarketing">Marketing costs (£)</label><input id="calcMarketing" type="number" min="0" step="0.01" value="0"></div>
+   <div class="field"><label for="calcOther">Other costs (£)</label><input id="calcOther" type="number" min="0" step="0.01" value="0"></div>
+  </div>
+  <div class="grid" style="margin-top:16px">
+   <div class="card"><div class="metric-label">Potential ticket revenue</div><div class="metric" id="calcRevenue">£0.00</div></div>
+   <div class="card"><div class="metric-label">Estimated payment fees</div><div class="metric" id="calcFeeValue">£0.00</div></div>
+   <div class="card"><div class="metric-label">Potential 5% Paw Fund allocation</div><div class="metric" id="calcFund">£0.00</div></div>
+   <div class="card"><div class="metric-label">Estimated profit after Paw Fund</div><div class="metric" id="calcNetProfit">£0.00</div></div>
+  </div>
+  <div class="notice" id="calcStatus" role="status" aria-live="polite">Enter your figures to see the estimated profit margin against the 80% target.</div>
+  <p class="small">Assumes every available entry is sold. The Paw Fund estimate is 5% of positive profit before that allocation. Actual payment charges, tax, refunds, unsold entries and operating costs may change the result.</p>
+ </div>
 </section>
 
 <section id="view-settings" class="hidden">
@@ -536,6 +556,41 @@ async function loadAll(){
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
+function updateProfitCalculator(){
+ const ids=["calcPrice","calcQuantity","calcPrize","calcFees","calcMarketing","calcOther"];
+ const values=ids.map(id=>Number(value(id)));
+ const [price,quantity,prize,feeRate,marketing,other]=values;
+ const status=$("calcStatus");
+ if(values.some(v=>!Number.isFinite(v)||v<0)||!Number.isSafeInteger(quantity)||quantity<1||feeRate>100){
+  status.textContent="Please enter valid non-negative figures and a whole number of entries.";
+  status.style.background="#fff2c9";status.style.borderColor="#ead99e";
+  return;
+ }
+ const revenue=price*quantity;
+ const fees=revenue*feeRate/100;
+ const beforeFund=revenue-prize-fees-marketing-other;
+ const fund=Math.max(0,beforeFund)*0.05;
+ const net=beforeFund-fund;
+ const margin=revenue>0?(net/revenue)*100:0;
+ $("calcRevenue").textContent=money(revenue);
+ $("calcFeeValue").textContent=money(fees);
+ $("calcFund").textContent=money(fund);
+ $("calcNetProfit").textContent=money(net);
+ $("calcMargin").textContent=margin.toFixed(1)+"%";
+ if(revenue<=0){
+  status.textContent="Add a ticket price greater than £0 to calculate the profit margin.";
+  status.style.background="#fff2c9";status.style.borderColor="#ead99e";
+ }else if(margin>=80){
+  status.textContent="GREEN — estimated margin is "+margin.toFixed(1)+"%, meeting or exceeding the 80% target.";
+  status.style.background="#e8f5e9";status.style.borderColor="#9ac79e";
+ }else if(margin>=70){
+  status.textContent="AMBER — estimated margin is "+margin.toFixed(1)+"%. It is below the 80% target; review costs or pricing.";
+  status.style.background="#fff2c9";status.style.borderColor="#ead99e";
+ }else{
+  status.textContent="RED — estimated margin is "+margin.toFixed(1)+"%. It is well below the 80% target; review this competition before proceeding.";
+  status.style.background="#fdebea";status.style.borderColor="#e6aaa6";
+ }
+}
 function openComp(c){
  $("compForm").reset();
  $("compId").value=c?c.id:"";
@@ -619,6 +674,9 @@ async function logout(){
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
 $("refresh").addEventListener("click",loadAll);
+["calcPrice","calcQuantity","calcPrize","calcFees","calcMarketing","calcOther"].forEach(id=>{
+ $(id).addEventListener("input",updateProfitCalculator);
+});
 $("exportFinance").addEventListener("click",()=>{
  const rows=[["Date","Type","Category","Description","Amount","Competition ID"],
  ...transactions.map(t=>[t.transaction_date,t.type,t.category,t.description,t.amount,t.competition_id||""])];
@@ -632,6 +690,7 @@ $("exportFinance").addEventListener("click",()=>{
   const response=await fetch("/api/admin/session");
   if(!response.ok){location.replace("/admin/login");return}
   $("fDate").value=new Date().toISOString().slice(0,10);
+  updateProfitCalculator();
   await loadAll();
  }catch(e){$("loadMessage").textContent="Unable to check your session. Please sign in again."}
 })();
