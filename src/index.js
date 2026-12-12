@@ -697,8 +697,15 @@ export default {
 
       // Public website can only retrieve published competitions.
       if (path === "/api/competitions" && method === "GET") {
+        // Return only fields intended for public display. This avoids
+        // exposing future admin-only columns if the table is extended.
         const result = await env.DB.prepare(
-          "SELECT * FROM competitions WHERE status = 'live' ORDER BY id DESC"
+          `SELECT id, title, theme, description, prize, prize_value,
+                  ticket_quantity, ticket_price, start_date, closing_date,
+                  status, tickets_sold, image_url, gallery_images, rules
+           FROM competitions
+           WHERE status = 'live'
+           ORDER BY id DESC`
         ).all();
         return json(result.results || []);
       }
