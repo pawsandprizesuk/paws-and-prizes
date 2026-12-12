@@ -234,12 +234,16 @@ document.getElementById("login").addEventListener("submit",async function(e){
  const message=document.getElementById("message");
  button.disabled=true;message.textContent="Signing in...";
  try{
-  const r=await fetch("/api/admin/login",{method:"POST",
+  const r=await fetch("/api/admin/login",{method:"POST",credentials:"same-origin",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({email:document.getElementById("email").value,
    password:document.getElementById("password").value})});
   const data=await r.json();
   if(!r.ok)throw new Error(data.error||"Sign in failed.");
+  const check=await fetch("/api/admin/session",{method:"GET",credentials:"same-origin",cache:"no-store"});
+  if(!check.ok){
+   throw new Error("Your details were accepted, but this browser did not keep the secure sign-in session. Please check Safari's privacy settings and try again.");
+  }
   location.replace("/admin");
  }catch(err){message.textContent=err.message||"Unable to sign in."}
  finally{button.disabled=false}
