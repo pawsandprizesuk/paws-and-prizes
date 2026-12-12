@@ -460,6 +460,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
    <div class="card"><div class="metric-label">Estimated payment fees</div><div class="metric" id="calcFeeValue">£0.00</div></div>
    <div class="card"><div class="metric-label">Potential 5% Paw Fund allocation</div><div class="metric" id="calcFund">£0.00</div></div>
    <div class="card"><div class="metric-label">Estimated profit after Paw Fund</div><div class="metric" id="calcNetProfit">£0.00</div></div>
+   <div class="card"><div class="metric-label">Profit margin</div><div class="metric" id="calcMargin">0.0%</div></div>
   </div>
   <div class="notice" id="calcStatus" role="status" aria-live="polite">Enter your figures to see the estimated profit margin against the 80% target.</div>
   <p class="small">Assumes every available entry is sold. The Paw Fund estimate is 5% of positive profit before that allocation. Actual payment charges, tax, refunds, unsold entries and operating costs may change the result.</p>
