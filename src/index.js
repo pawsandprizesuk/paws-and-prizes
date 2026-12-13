@@ -1,5 +1,7 @@
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
+// Flip only after customer accounts, approved payments, email, safeguards and end-to-end tests are complete.
+const PLATFORM_LAUNCH_READY = false;
 
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
@@ -153,6 +155,7 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS activity_log (
@@ -421,6 +424,10 @@ document.getElementById("login").addEventListener("submit",async function(e){
 </script></body></html>`;
 }
 
+function maintenancePage() {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw">🐾</div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
+}
+
 function dashboardPage() {
   return `<!doctype html>
 <html lang="en">
@@ -527,6 +534,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <div>
  <div class="nav-label">BUSINESS</div>
  <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
+ <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
@@ -584,7 +592,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
-  <div class="field"><label for="cSold">Tickets sold</label><input id="cSold" type="number" min="0" step="1" value="0"></div>
+  <div class="field"><label>Tickets sold</label><input value="Calculated from the ticket register" disabled></div>
   <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
   <div class="field full"><label for="cPhotoFile">Use your own photo (optional)</label><input id="cPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"><p class="small">Choose a prize or product photo. It will be cropped into branded competition artwork in your browser.</p></div>
   <div class="field full"><button class="btn" type="button" id="createArtwork">Create competition artwork</button> <span id="artworkMessage" class="small" role="status"></span></div>
@@ -737,6 +745,26 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
 </section>
 
+<section id="view-business-plan" class="hidden">
+ <h1>Business Plan &amp; Launch HQ</h1><p class="sub">Your step-by-step business roadmap. Tick off work as it is genuinely completed and keep evidence for approvals.</p>
+ <div class="panel"><div class="panel-head"><div><h2>Pre-launch progress</h2><p class="small">Progress is saved in your private admin settings. A tick is your record, not independent legal or provider approval.</p></div><span class="pill draft" id="planProgressLabel">0% complete</span></div><div class="progress"><span id="planProgressBar" style="width:0%"></span></div><div id="planChecklist" class="plan-checklist"></div><div class="actions"><button class="btn primary" id="savePlanProgress">Save progress</button><span id="planMessage" role="status"></span></div></div>
+ <div class="panel"><h2>Full business plan and master checklist</h2><p>The full working document covers the business model, website, customer journey, automation, legal and regulatory review, finance, payment providers, brand, social media, customer protection, prize sourcing, Paw Fund, security, testing and launch operations.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/chatgpt/automation-foundation/BUSINESS_PLAN_AND_LAUNCH_CHECKLIST.md" target="_blank" rel="noopener">Open the complete business plan and master checklist</a></p></div>
+ <div class="panel"><h2>Social media setup</h2><p>We will create and secure the brand's social accounts in stages. This dashboard tracks the work; it cannot create accounts or accept platform terms on your behalf.</p><ul><li>Facebook Page and Meta business portfolio</li><li>Instagram professional account linked to Meta</li><li>TikTok account, subject to the content and advertising plan</li><li>YouTube channel for explainers and winner updates</li><li>Consistent handles, profile images, bios, contact details, MFA and recovery records</li><li>30-day content calendar, post templates, moderation rules and launch announcement</li></ul></div>
+ <div class="panel"><h2>Office shortcuts</h2><p>Jump straight into the area you need to manage.</p><div class="office-shortcuts">
+ <button class="btn" data-goto="competitions">🏆 Competitions</button><button class="btn" data-goto="orders">👥 Customers &amp; orders</button><button class="btn" data-goto="finances">£ Finance</button><button class="btn" data-goto="tickets">🎟 Tickets &amp; winners</button><button class="btn" data-goto="pawfund">🐾 Paw Fund</button><button class="btn" data-goto="website">🖥 Website</button><button class="btn" data-goto="reports">Reports</button><button class="btn" data-goto="settings">Settings &amp; launch control</button>
+ </div></div>
+ <div class="panel"><h2>Social media &amp; marketing workspace</h2><p>Keep the brand voice, audience, content plan and launch campaign notes together in your office. These notes save privately in admin; publishing posts and creating social accounts remain separate actions.</p>
+ <form id="socialPlanForm" class="form-grid">
+ <label>Who are we speaking to?<textarea id="socialAudience" rows="2" placeholder="UK pet owners, animal lovers and prize-competition fans"></textarea></label>
+ <label>Brand message and tone<textarea id="socialMessage" rows="2" placeholder="Friendly, transparent, pet-first and trustworthy"></textarea></label>
+ <label>Content pillars<textarea id="socialPillars" rows="3" placeholder="Pets and community; competitions; winners; Paw Fund; transparency"></textarea></label>
+ <label>First 30-day content plan<textarea id="socialCalendar" rows="5" placeholder="Week 1: introduce the brand..."></textarea></label>
+ <label>Launch campaign and outreach<textarea id="socialLaunch" rows="4" placeholder="Launch announcement, local pet businesses, community groups..."></textarea></label>
+ <label>Marketing budget and measures<textarea id="socialBudget" rows="3" placeholder="Set a small test budget only after approvals; track reach, visits, registrations and conversions."></textarea></label>
+ <div class="actions"><button class="btn primary" id="saveSocialPlan" type="submit">Save marketing plan</button><span id="socialPlanMessage" role="status"></span></div>
+ </form></div>
+</section>
+
 <section id="view-health" class="hidden">
  <h1>Business health check</h1><p class="sub">A practical checklist based on the records currently in your dashboard.</p>
  <div class="notice">These are reminders, not legal, accounting or payment verification. Review each item before launch.</div>
@@ -803,6 +831,25 @@ table{min-width:640px}footer{padding-bottom:32px}}
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
  </form>
+ <div class="panel" id="launchPanel">
+  <div class="panel-head"><div><h2>Website launch control</h2><p class="small">The public website stays in setup mode until you deliberately launch it here.</p></div><span class="pill draft" id="launchModeBadge">SETUP MODE</span></div>
+  <div id="launchStatus" class="notice">Loading launch readiness…</div>
+  <h3>Before going live, confirm each item is complete</h3>
+  <div class="form-grid" id="launchChecklist">
+   <div class="field full"><label><input type="checkbox" data-launch-check="legal_review" style="width:auto;margin-right:8px"> Legal review completed; competition structure and rules approved.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="business_registered" style="width:auto;margin-right:8px"> Business registration, banking and required tax arrangements completed.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="payment_approval" style="width:auto;margin-right:8px"> Specialist payment provider has approved this exact business model in writing and checkout has been tested.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="email_verified" style="width:auto;margin-right:8px"> Customer email sending domain is verified and transactional emails have been tested.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="terms_privacy" style="width:auto;margin-right:8px"> Terms, privacy, cookies and free-entry route information are published and reviewed.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="age_controls" style="width:auto;margin-right:8px"> Age and eligibility checks are implemented and tested.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="customer_protection" style="width:auto;margin-right:8px"> Spend limits, customer pauses/self-exclusion and complaints handling are ready.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="draw_testing" style="width:auto;margin-right:8px"> Entry allocation, free-entry parity, draw records and winner workflow have passed end-to-end tests.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="security_backup" style="width:auto;margin-right:8px"> Security review, access controls and database backup/recovery checks completed.</label></div>
+  </div>
+  <div class="actions"><button class="btn" id="saveLaunchChecklist">Save checklist</button><button class="btn primary" id="goLiveButton" disabled>Make Website Live</button><button class="btn danger" id="maintenanceButton">Switch to maintenance mode</button></div>
+  <p class="small">These boxes are your confirmation that each requirement is genuinely complete; this dashboard does not independently certify legal or provider approval. You can return the site to maintenance mode at any time.</p>
+  <div id="launchMessage" role="status" class="small"></div>
+ </div>
  <div class="panel"><h2>Admin access</h2><p>Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
  <div class="panel"><h2>Integrations still to connect</h2><p>Payment provider, verified orders and ticket allocation, customer emails, refunds, auditable draws, and automated accounting are not active yet.</p></div>
 </section>
@@ -1065,6 +1112,225 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
  $("sNotes").value=ownerSettings.internal_notes||"";
 }
+const PLAN_GROUPS=[
+ ["1. Business setup and ownership",[
+ "Choose the business structure with professional guidance",
+ "Check Paws & Prizes name availability and trademark conflicts",
+ "Register the business/entity and trading name where required",
+ "Confirm business and service address arrangements",
+ "Open and configure dedicated business banking",
+ "Set up bookkeeping software, chart of accounts and receipt storage",
+ "Confirm tax registrations, reporting dates and VAT position",
+ "Review insurance needs and obtain suitable cover",
+ "Create supplier and professional-adviser records",
+ "Set up secure business email, domain renewals and password manager",
+ "Enable multi-factor authentication and document account recovery",
+ "Create an owner access and permissions policy"
+ ]],
+ ["2. Legal, regulatory and consumer protection",[
+ "Obtain written legal review of the exact prize competition model",
+ "Confirm whether the structure is a prize competition or free draw and whether any licensing applies",
+ "Review paid and free entry routes for equal treatment and prominence",
+ "If relying on skill, have the skill question/challenge legally reviewed",
+ "Approve competition terms, eligibility, age, entry limits and closing rules",
+ "Approve prize descriptions, availability, delivery and substitution terms",
+ "Approve minimum-entry, extension, cancellation and refund rules",
+ "Approve draw method, audit trail and winner announcement process",
+ "Review advertising, influencer, affiliate and promotional claims",
+ "Review consumer rights, complaints and dispute resolution",
+ "Review privacy notice, lawful bases, retention and data subject rights",
+ "Confirm ICO/data protection fee obligations",
+ "Review cookie consent, analytics and marketing tracking",
+ "Review email/SMS marketing consent and unsubscribe processes",
+ "Review accessibility and plain-English disclosures",
+ "Approve responsible-play and vulnerable-customer procedures",
+ "Store adviser sign-offs and final approved policy documents"
+ ]],
+ ["3. Payments, accounting and financial controls",[
+ "Identify specialist payment providers that assess prize competition businesses",
+ "Obtain written approval for this exact business model before integration",
+ "Confirm provider fees, reserves, settlement delays and chargeback terms",
+ "Select hosted checkout; never store raw card details in our platform",
+ "Configure sandbox and live credentials securely outside source code",
+ "Implement signed webhook verification",
+ "Implement duplicate-event protection and immutable payment event records",
+ "Allocate paid tickets only after verified successful payment",
+ "Implement failed, cancelled, partial and full refund handling",
+ "Implement chargeback/dispute handling and reconciliation",
+ "Reconcile provider settlements to bank receipts",
+ "Separate gross sales, fees, refunds, chargebacks and cleared cash",
+ "Build competition-level cost, margin and break-even calculations",
+ "Define prize, marketing, operating and tax reserve policies",
+ "Confirm Paw Fund calculation basis with accountant/legal adviser",
+ "Keep internal pot allocations separate from actual bank transfers",
+ "Build monthly bookkeeping exports and reconciliation reports"
+ ]],
+ ["4. Public website and customer journey",[
+ "Finish mobile-first homepage, navigation and responsive layouts",
+ "Complete About, Contact and FAQ pages",
+ "Publish approved competition rules and free-entry instructions",
+ "Publish approved terms, privacy, cookies and complaints information",
+ "Build competition listing and individual competition pages",
+ "Build draft, preview, publish, pause and close competition states",
+ "Build secure customer registration and email verification",
+ "Build login, logout, password reset and session expiry",
+ "Build customer profile and communication preferences",
+ "Build customer order history, receipts and ticket display",
+ "Build customer support contact and complaint tracking",
+ "Build the saved pet companion with name, species and personality",
+ "Add pet companion reactions and accessible reduced-motion behaviour",
+ "Add search metadata, sitemap, social preview cards and canonical URLs",
+ "Test every public page and form on iPhone, Android and desktop"
+ ]],
+ ["5. Competition operations and ticket automation",[
+ "Create competition setup form with required-field validation",
+ "Add prize cost, ticket price, ticket cap and closing configuration",
+ "Add clear free-entry route information to each competition",
+ "Prevent publishing until required content and approvals are present",
+ "Connect hosted checkout to the competition and customer account",
+ "Allocate unique ticket numbers atomically after verified payment",
+ "Prevent duplicate tickets from webhook retries",
+ "Prevent ticket sales exceeding the competition capacity",
+ "Accept and record valid free entries using reviewed rules",
+ "Calculate live eligible entry totals from the ticket register",
+ "Update competition progress automatically as entries change",
+ "Handle refunds and chargebacks against affected entries",
+ "Create competition close and eligibility reconciliation workflow",
+ "Create auditable draw records and winner selection workflow",
+ "Prevent duplicate draws and preserve immutable draw evidence",
+ "Create winner notification, response deadline and fulfilment workflow"
+ ]],
+ ["6. Customer protection, privacy and support",[
+ "Implement 18+ eligibility controls and age verification approach",
+ "Implement spend controls and zero-limit option where applicable",
+ "Implement temporary pause and self-exclusion controls",
+ "Ensure excluded customers are suppressed from promotional messaging",
+ "Create complaints, dispute and vulnerable-customer escalation process",
+ "Create support response templates and response-time targets",
+ "Implement secure account recovery, rate limiting and session protection",
+ "Create privacy request workflow for access, correction and deletion",
+ "Define data retention and secure deletion schedules",
+ "Test accessible forms, readable content and keyboard navigation",
+ "Document how sensitive customer cases are handled"
+ ]],
+ ["7. Brand, domain and creative assets",[
+ "Approve final logo, icon, colours, fonts and tone of voice",
+ "Confirm domain ownership, DNS, HTTPS and renewal settings",
+ "Create favicon and website/social profile image assets",
+ "Create reusable competition, story, winner and Paw Fund templates",
+ "Create brand guidelines and approved wording",
+ "Set up image rights/licensing and asset storage process",
+ "Configure branded email sending domain",
+ "Verify SPF, DKIM and DMARC records",
+ "Test website preview images and social sharing metadata"
+ ]],
+ ["8. Social media accounts and community",[
+ "Check and reserve consistent Paws & Prizes social handles",
+ "Create Facebook Page and complete its business information",
+ "Create Meta business portfolio and connect the Facebook Page",
+ "Create Instagram professional account and link it to Meta",
+ "Create TikTok account if included in the approved channel plan",
+ "Create YouTube channel for explainers and winner updates if needed",
+ "Add consistent bios, logos, cover images, contact details and website links",
+ "Enable MFA and store recovery codes securely",
+ "Set page roles and remove unnecessary administrator access",
+ "Review platform promotion and advertising rules",
+ "Prepare pinned introduction and how-it-works posts",
+ "Prepare Paw Fund explainer and transparency posts",
+ "Prepare 30-day social content calendar",
+ "Create response templates for comments, DMs and complaints",
+ "Create moderation, scam impersonation and escalation policy",
+ "Do not announce pages publicly until profiles and policies are checked"
+ ]],
+ ["9. Marketing, launch campaign and growth",[
+ "Define target audience, positioning and trust messages",
+ "Set marketing budget and approval limits",
+ "Plan organic content themes and sustainable posting cadence",
+ "Prepare launch announcement and countdown content",
+ "Prepare competition launch creative and clear terms/free-entry links",
+ "Prepare email welcome and customer update journeys",
+ "Plan local vet, pet shop and animal-community outreach",
+ "Create referral/affiliate proposal only after legal and provider review",
+ "Review paid advertising eligibility and platform restrictions",
+ "Set up consent-compliant analytics and campaign tracking",
+ "Define weekly marketing performance measures",
+ "Prepare a first 30-day post-launch marketing review"
+ ]],
+ ["10. Prizes, suppliers and winner fulfilment",[
+ "Create supplier due-diligence and contact register",
+ "Verify prize availability, condition, value and purchase evidence",
+ "Record supplier invoices, warranties and delivery costs",
+ "Confirm delivery geography, insurance and any customs arrangements",
+ "Set prize fulfilment funding and reserve policy",
+ "Create winner identity and eligibility verification process",
+ "Create winner contact and response deadline workflow",
+ "Record dispatch, tracking and proof of delivery",
+ "Define unclaimed prize and alternative winner process in reviewed rules",
+ "Define damaged, delayed or unavailable prize process",
+ "Obtain consent before publishing winner names, images or testimonials",
+ "Track outstanding prizes and fulfilment liabilities"
+ ]],
+ ["11. Paw Fund governance and reporting",[
+ "Confirm the Paw Fund's legal description and avoid implying charitable status without authority",
+ "Confirm the allocation percentage and calculation basis with advisers",
+ "Define application eligibility, evidence and award limits",
+ "Create application form and applicant privacy information",
+ "Define fair review criteria and conflict-of-interest controls",
+ "Keep applications closed until process and funding are ready",
+ "Create decision, payment evidence and recipient verification records",
+ "Separate calculated allocations from actual payments",
+ "Prepare privacy-safe public impact updates",
+ "Create periodic Paw Fund reconciliation and reporting"
+ ]],
+ ["12. Security, reliability and technical operations",[
+ "Complete platform threat model and independent security review",
+ "Secure admin authentication, sessions and access permissions",
+ "Keep API keys and credentials in approved secret stores only",
+ "Add input validation, rate limits and CSRF protections",
+ "Add audit logs for owner and automated actions",
+ "Add Worker error, webhook and background-job monitoring",
+ "Configure database backups and perform a restore test",
+ "Test payment idempotency and concurrent ticket allocation",
+ "Test duplicate webhook, refund and chargeback edge cases",
+ "Document incident response and data breach escalation",
+ "Test deployment rollback and maintenance mode",
+ "Document system operations and recovery procedures"
+ ]],
+ ["13. Testing, launch approval and ongoing management",[
+ "Create separate test environment and use dummy customer/payment data",
+ "Test registration, email verification and password recovery",
+ "Test successful, failed, cancelled and duplicate sandbox payments",
+ "Confirm no tickets issue for unverified or failed payments",
+ "Test paid and free-entry parity and allocation",
+ "Test sold-out, close, extension and cancellation scenarios",
+ "Test refunds, chargebacks and financial reconciliation",
+ "Test draw audit, winner notification and prize fulfilment",
+ "Test Paw Fund applications and owner review",
+ "Test every admin section on mobile and desktop",
+ "Complete accessibility, performance and security checks",
+ "Run full mock launch and reconcile every figure",
+ "Obtain final legal, payment-provider and accounting sign-offs",
+ "Review public website and confirm all terms match deployed behaviour",
+ "Take final database backup and deployment snapshot",
+ "Confirm customer support cover and escalation contacts",
+ "Use the admin launch control only after all critical gates pass",
+ "Monitor initial transactions and reconcile before scaling",
+ "Establish daily exception review and weekly business review",
+ "Establish monthly bookkeeping, security and customer-protection review"
+ ]]
+];
+function renderSocialPlan(){
+ const fields={socialAudience:"social_audience",socialMessage:"social_message",socialPillars:"social_pillars",socialCalendar:"social_calendar",socialLaunch:"social_launch",socialBudget:"social_budget"};
+ Object.entries(fields).forEach(([id,key])=>{const el=$(id);if(el)el.value=ownerSettings[key]||""});
+}
+function renderPlanChecklist(){
+ renderSocialPlan();
+ const host=$("planChecklist");if(!host)return;
+ let progress={};try{progress=JSON.parse(ownerSettings.plan_progress||"{}")}catch{}
+ host.innerHTML=PLAN_GROUPS.map(([group,tasks],g)=>'<div class="plan-group"><h3>'+group+'</h3>'+tasks.map((task,t)=>{const key=g+"_"+t;return '<label class="plan-task"><input type="checkbox" data-plan-task="'+key+'" '+(progress[key]?'checked':'')+'> <span>'+task+'</span></label>'}).join("")+'</div>').join("");
+ const boxes=host.querySelectorAll("[data-plan-task]"),done=[...boxes].filter(x=>x.checked).length,pct=boxes.length?Math.round(done/boxes.length*100):0;
+ $("planProgressLabel").textContent=pct+"% complete";$("planProgressBar").style.width=pct+"%";
+}
 function renderWebsiteForm(){
  document.querySelectorAll("[data-content-key]").forEach(field=>{
   const key=field.dataset.contentKey;
@@ -1103,12 +1369,13 @@ function render(){
  $("loadMessage").className="notice";
 }
 async function loadAll(){
+ loadLaunchControl();
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1121,7 +1388,7 @@ function openComp(c,duplicate=false){
  $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
- $("cSold").value=duplicate?0:num(c?.tickets_sold);
+
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
  $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
@@ -1203,7 +1470,7 @@ $("compForm").addEventListener("submit",async e=>{
   prize:value("cPrize"),prize_value:Number(value("cPrizeValue")||0),
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
-  tickets_sold:Number(value("cSold")||0),image_url:value("cImage"),
+  image_url:value("cImage"),
   gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
  };
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
@@ -1276,12 +1543,56 @@ document.addEventListener("click",async e=>{
   catch(err){alert(err.message)}
  }
 });
+async function loadLaunchControl(){
+ try{
+  const state=await api("/api/admin/launch");
+  const checks=state.checklist||{};
+  document.querySelectorAll("[data-launch-check]").forEach(input=>{input.checked=checks[input.dataset.launchCheck]===true;});
+  const live=state.site_mode==="live",platformReady=state.platform_ready===true;
+  $("launchModeBadge").textContent=live?"WEBSITE LIVE":"SETUP MODE";
+  $("launchModeBadge").className="pill "+(live?"live":"draft");
+  $("launchStatus").textContent=live?"Your public website is live. Switch to maintenance mode whenever you need to pause public access.":platformReady?"Your public website is in setup mode. Complete and save every launch check before going live.":"Your public website is in setup mode. Core customer accounts, approved payments, email delivery and automated safeguards are still being built and tested, so the live switch is locked.";
+  $("goLiveButton").disabled=live||!platformReady||!Array.from(document.querySelectorAll("[data-launch-check]")).every(input=>input.checked);
+  $("maintenanceButton").disabled=!live;
+ }catch(err){$("launchStatus").textContent="Unable to load launch settings: "+err.message;$("goLiveButton").disabled=true;}
+}
+$("saveLaunchChecklist").addEventListener("click",async()=>{
+ const checks={};document.querySelectorAll("[data-launch-check]").forEach(input=>checks[input.dataset.launchCheck]=input.checked);
+ try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"save_checklist",checklist:checks})});setMessage("launchMessage","Launch checklist saved. The website remains in its current mode.",true);await loadLaunchControl();}
+ catch(err){setMessage("launchMessage",err.message);}
+});
+$("goLiveButton").addEventListener("click",async()=>{
+ const allChecked=Array.from(document.querySelectorAll("[data-launch-check]")).every(input=>input.checked);
+ if(!allChecked){setMessage("launchMessage","Complete every launch check first.");return;}
+ if(!confirm("Make the public Paws & Prizes website live? Only continue after every legal, registration, provider and technical requirement is genuinely complete."))return;
+ try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"go_live"})});setMessage("launchMessage","Website is now live.",true);await loadLaunchControl();}
+ catch(err){setMessage("launchMessage",err.message);}
+});
+$("maintenanceButton").addEventListener("click",async()=>{
+ if(!confirm("Switch the public website to maintenance mode? Your private admin will remain available."))return;
+ try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"maintenance"})});setMessage("launchMessage","Website switched to maintenance mode.",true);await loadLaunchControl();}
+ catch(err){setMessage("launchMessage",err.message);}
+});
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
+});
+$("savePlanProgress").addEventListener("click",async()=>{
+ const progress={};document.querySelectorAll("[data-plan-task]").forEach(box=>{progress[box.dataset.planTask]=box.checked});
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress:JSON.stringify(progress)};
+ const button=$("savePlanProgress");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
+ catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
+});
+$("socialPlanForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={social_audience:value("socialAudience"),social_message:value("socialMessage"),social_pillars:value("socialPillars"),social_calendar:value("socialCalendar"),social_launch:value("socialLaunch"),social_budget:value("socialBudget")};
+ const button=$("saveSocialPlan");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};setMessage("socialPlanMessage","Marketing plan saved in your private admin.",true)}
+ catch(err){setMessage("socialPlanMessage",err.message)}finally{button.disabled=false}
 });
 $("websiteForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -1491,6 +1802,13 @@ export default {
         return page(dashboardPage());
       }
 
+      // Public pages stay hidden until the owner deliberately launches the website.
+      if (["/","/index.html","/competition.html"].includes(path)) {
+        await ensureTables(env);
+        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if (mode?.setting_value !== "live") return page(maintenancePage());
+      }
+
       // Public website content is editable from the private admin dashboard.
       if (path === "/api/site-content" && method === "GET") {
         await ensureTables(env);
@@ -1502,10 +1820,13 @@ export default {
         )));
       }
 
-      // Public website can only retrieve published competitions.
+      // Public website can only retrieve published competitions after launch.
       if (path === "/api/competitions" && method === "GET") {
+        await ensureTables(env);
+        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if (mode?.setting_value !== "live") return json([]);
         const result = await env.DB.prepare(
-          "SELECT * FROM competitions WHERE status = 'live' ORDER BY id DESC"
+          "SELECT c.*, (SELECT COUNT(*) FROM competition_entries e WHERE e.competition_id=c.id AND e.entry_status='eligible') AS tickets_sold FROM competitions c WHERE c.status = 'live' ORDER BY c.id DESC"
         ).all();
         return json(result.results || []);
       }
@@ -1526,8 +1847,9 @@ export default {
       const adminPayouts = path === "/api/admin/payouts";
       const adminTickets = path === "/api/admin/tickets";
       const adminDraws = path === "/api/admin/draws";
+      const adminLaunch = path === "/api/admin/launch";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -1542,6 +1864,39 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminLaunch) {
+          const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('site_mode','launch_checklist')").all();
+          const state = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
+          let checklist = {};
+          try { checklist = JSON.parse(state.launch_checklist || "{}"); } catch {}
+          if (method === "GET") return json({site_mode:state.site_mode || "setup",checklist,platform_ready:PLATFORM_LAUNCH_READY});
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          if (!data || typeof data.action !== "string") return json({error:"Choose a launch action."},400);
+          const required = ["legal_review","business_registered","payment_approval","email_verified","terms_privacy","age_controls","customer_protection","draw_testing","security_backup"];
+          if (data.action === "save_checklist") {
+            if (!data.checklist || typeof data.checklist !== "object" || Array.isArray(data.checklist)) return json({error:"Invalid launch checklist."},400);
+            const clean = {};
+            for (const key of required) clean[key] = data.checklist[key] === true;
+            await env.DB.prepare("UPDATE owner_settings SET setting_value=?,updated_at=CURRENT_TIMESTAMP WHERE setting_key='launch_checklist'").bind(JSON.stringify(clean)).run();
+            await logActivity(env,"Launch checklist updated",required.filter(key => clean[key]).length+" of "+required.length+" checks confirmed");
+            return json({ok:true,checklist:clean,site_mode:state.site_mode || "setup"});
+          }
+          if (data.action === "go_live") {
+            if (!PLATFORM_LAUNCH_READY) return json({error:"The customer account, payment, email and automated protection systems are not yet complete and tested. The website cannot be made live yet."},409);
+            if (!required.every(key => checklist[key] === true)) return json({error:"The launch checklist is incomplete. Save all nine confirmations before going live."},409);
+            await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
+            await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
+            return json({ok:true,site_mode:"live"});
+          }
+          if (data.action === "maintenance") {
+            await env.DB.prepare("UPDATE owner_settings SET setting_value='setup',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
+            await logActivity(env,"Website placed in maintenance mode","Public website access paused by owner");
+            return json({ok:true,site_mode:"setup"});
+          }
+          return json({error:"Unknown launch action."},400);
+        }
 
         if(adminPayouts){
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM customer_payouts ORDER BY id DESC").all();return json(result.results||[])}
@@ -1765,7 +2120,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
@@ -1821,7 +2176,7 @@ export default {
         if (adminCompetitionList) {
           if (method === "GET") {
             const result = await env.DB.prepare(
-              "SELECT * FROM competitions ORDER BY id DESC"
+              "SELECT c.*, (SELECT COUNT(*) FROM competition_entries e WHERE e.competition_id=c.id AND e.entry_status='eligible') AS tickets_sold FROM competitions c ORDER BY c.id DESC"
             ).all();
             return json(result.results || []);
           }
@@ -1830,7 +2185,7 @@ export default {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
 
-            const fields = FIELDS.filter(f => f in data);
+            const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
             const result = await env.DB.prepare(
               "INSERT INTO competitions (" + fields.join(",") + ") VALUES (" +
               fields.map(() => "?").join(",") + ")"
