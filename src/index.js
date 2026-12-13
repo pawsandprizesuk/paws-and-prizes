@@ -1159,7 +1159,7 @@ async function createCompetitionArtwork(){
   ctx.fillStyle="rgba(20,20,18,.62)";ctx.fillRect(0,0,1200,675);
   ctx.fillStyle="#f4c542";ctx.font="bold 34px Arial";ctx.fillText("PAWS & PRIZES",70,90);
   ctx.fillStyle="#ffffff";ctx.font="bold 62px Arial";const title=(value("cTitle").trim()||"YOUR NEXT PRIZE").toUpperCase();
-  const words=title.split(/\s+/);let line="",y=250,lines=[];for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1040&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);
+  const words=title.split(/\\s+/);let line="",y=250,lines=[];for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1040&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);
   lines.slice(0,3).forEach(t=>{ctx.fillText(t,70,y);y+=76});
   ctx.fillStyle="#f4c542";ctx.font="bold 42px Arial";ctx.fillText((value("cPrize").trim()||"WIN A GREAT PRIZE").slice(0,42),70,Math.min(540,y+45));
   ctx.fillStyle="#ffffff";ctx.font="28px Arial";ctx.fillText("ENTER FOR YOUR CHANCE TO WIN",70,620);
@@ -1306,7 +1306,7 @@ $("fundPaymentForm").addEventListener("submit",async e=>{
  catch(err){setMessage("fundPaymentMessage",err.message)}finally{if(button)button.disabled=false}
 });
 $("ticketEntryForm").addEventListener("submit",async e=>{
- e.preventDefault();const numbers=value("teNumbers").split(/[\s,;]+/).filter(Boolean).map(Number);
+ e.preventDefault();const numbers=value("teNumbers").split(/[\\s,;]+/).filter(Boolean).map(Number);
  if(numbers.some(n=>!Number.isInteger(n))){setMessage("ticketEntryMessage","Enter whole ticket numbers separated by commas or spaces.");return;}
  const data={competition_id:Number(value("teCompetition")),order_reference:value("teOrder").trim(),customer_name:value("teName").trim(),customer_email:value("teEmail").trim(),payment_reference:value("tePayment").trim(),ticket_numbers:numbers};
  try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await loadAll()}catch(err){setMessage("ticketEntryMessage",err.message)}
@@ -1540,7 +1540,7 @@ export default {
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM customer_payouts ORDER BY id DESC").all();return json(result.results||[])}
           if(method==="POST"){
             const data=await body(request),amount=Number(data?.amount);
-            if(!data||typeof data.customer_name!=="string"||!data.customer_name.trim()||typeof data.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customer_email)||!Number.isFinite(amount)||amount<=0||typeof data.requested_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.requested_date))return json({error:"Check the customer, amount and request date."},400);
+            if(!data||typeof data.customer_name!=="string"||!data.customer_name.trim()||typeof data.customer_email!=="string"||!/^[^\\s@]+@[^\\s@]+\.[^\\s@]+$/.test(data.customer_email)||!Number.isFinite(amount)||amount<=0||typeof data.requested_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.requested_date))return json({error:"Check the customer, amount and request date."},400);
             const route=amount>1000?"manual_review":"auto_queue";
             const result=await env.DB.prepare("INSERT INTO customer_payouts (customer_name,customer_email,amount,requested_date,payout_method,status,admin_notes) VALUES (?,?,?,?,?,?,?)").bind(data.customer_name.trim().slice(0,160),data.customer_email.trim().toLowerCase().slice(0,200),amount,data.requested_date,String(data.payout_method||"").slice(0,200),route,String(data.admin_notes||"").slice(0,2000)).run();
             await logActivity(env,"Customer cash withdrawal recorded","Request #"+result.meta?.last_row_id+" · £"+amount.toFixed(2)+" · "+route);
@@ -1584,7 +1584,7 @@ export default {
           if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_entries ORDER BY competition_id DESC,ticket_number ASC LIMIT 5000").all();return json(rows.results||[])}
           if(method==="POST"){
             const d=await body(request),cid=Number(d?.competition_id),nums=d?.ticket_numbers;
-            if(!Number.isInteger(cid)||cid<1||!Array.isArray(nums)||!nums.length||nums.length>500||typeof d.customer_name!=="string"||!d.customer_name.trim()||typeof d.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.customer_email)||typeof d.order_reference!=="string"||typeof d.payment_reference!=="string")return json({error:"Check the customer, order and ticket details."},400);
+            if(!Number.isInteger(cid)||cid<1||!Array.isArray(nums)||!nums.length||nums.length>500||typeof d.customer_name!=="string"||!d.customer_name.trim()||typeof d.customer_email!=="string"||!/^[^\\s@]+@[^\\s@]+\.[^\\s@]+$/.test(d.customer_email)||typeof d.order_reference!=="string"||typeof d.payment_reference!=="string")return json({error:"Check the customer, order and ticket details."},400);
             const c=await env.DB.prepare("SELECT id,status,ticket_quantity,tickets_sold FROM competitions WHERE id=?").bind(cid).first();
             if(!c||!["live","closed"].includes(c.status))return json({error:"Tickets can only be recorded against a live or closed competition."},400);
             const list=nums.map(Number),unique=[...new Set(list)];
@@ -1728,7 +1728,7 @@ export default {
           if (method === "POST") {
             const data = await body(request);
             if (!data || typeof data.customer_name !== "string" || !data.customer_name.trim() ||
-                typeof data.customer_email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customer_email) ||
+                typeof data.customer_email !== "string" || !/^[^\\s@]+@[^\\s@]+\.[^\\s@]+$/.test(data.customer_email) ||
                 !Number.isFinite(Number(data.amount)) || Number(data.amount) < 0 ||
                 !["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) {
               return json({error:"Check the customer and order details."},400);
@@ -1769,7 +1769,7 @@ export default {
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
             const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
-            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\\s@]+@[^\\s@]+\.[^\\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
             await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
             return json({ok:true,updated:entries.length});
