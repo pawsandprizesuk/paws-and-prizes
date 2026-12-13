@@ -430,6 +430,13 @@
     <div class="footer-inner">
       <div class="footer-brand">🐾 Paws & Prizes</div>
       <div class="footer-note">Big prizes. More hope. One paw at a time.</div>
+      <nav aria-label="Legal and contact links" style="display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:14px;font-size:.9rem;">
+        <a href="/competition-rules.html">Competition rules</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/cookies.html">Cookies</a>
+        <a href="/contact.html">Contact</a>
+      </nav>
     </div>
   </footer>
 
@@ -797,10 +804,17 @@
       });
 
       document.getElementById("enter-button").addEventListener("click", () => {
-        // Deliberately no checkout, ticket reservation or payment yet.
-        alert(
-          "Paws & Prizes is still in pre-launch testing. No entry has been created and no payment has been taken."
-        );
+        // Save a local preview only. This does not reserve tickets or create an order.
+        const key = "pp_basket_v1";
+        let basket = [];
+        try { basket = JSON.parse(localStorage.getItem(key) || "[]"); } catch (_) {}
+        if (!Array.isArray(basket)) basket = [];
+        const existing = basket.find(item => String(item.id) === String(competition.id));
+        if (existing) existing.quantity = Math.min(Number(existing.quantity || 0) + quantity, inventory.remaining);
+        else basket.push({ id: competition.id, title: competition.title, price: ticketPrice, quantity });
+        localStorage.setItem(key, JSON.stringify(basket));
+        alert("Added to your basket preview. No tickets are reserved and no payment has been taken.");
+        window.location.href = "/basket.html";
       });
     }
 
@@ -857,5 +871,6 @@
 
     loadCompetition();
   </script>
+<script src="/app-shell.js"></script>
 </body>
 </html>
