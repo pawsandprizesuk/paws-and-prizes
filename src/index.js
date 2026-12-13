@@ -869,7 +869,7 @@ export default {
       const adminOrders = path === "/api/admin/orders";
       const privateAPI = adminCompetitionList || adminTransactionList ||
         adminApplications || adminSiteContent || adminSettings || adminOrders ||
-        /^\\/api\\/admin\\/orders\\/\\d+$/.test(path) ||
+        /^\/api\/admin\/orders\/\d+$/.test(path) ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
       if (privateAPI) {
@@ -888,7 +888,7 @@ export default {
           if (method === "POST") {
             const data = await body(request);
             if (!data || typeof data.customer_name !== "string" || !data.customer_name.trim() ||
-                typeof data.customer_email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(data.customer_email) ||
+                typeof data.customer_email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customer_email) ||
                 !Number.isFinite(Number(data.amount)) || Number(data.amount) < 0 ||
                 !["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) {
               return json({error:"Check the customer and order details."},400);
@@ -906,7 +906,7 @@ export default {
           }
           return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
         }
-        const orderMatch=path.match(/^\\/api\\/admin\\/orders\\/(\\d+)$/);
+        const orderMatch=path.match(/^\/api\/admin\/orders\/(\d+)$/);
         if(orderMatch&&method==="PATCH"){
           const data=await body(request);
           if(!data||!["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) return json({error:"Choose a valid order status."},400);
