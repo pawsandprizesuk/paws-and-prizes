@@ -1684,7 +1684,7 @@ export default {
       }
 
       // Public pages stay hidden until the owner deliberately launches the website.
-      if (["/","/index.html","/competition.html"].includes(path)) {
+      if (path === "/competition.html") {
         await ensureTables(env);
         const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
         if (mode?.setting_value !== "live") return page(maintenancePage());
