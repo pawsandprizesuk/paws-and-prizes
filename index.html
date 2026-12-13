@@ -1035,6 +1035,16 @@
             Number(comp.tickets_sold || 0)
           );
 
+          const prizeMarkers = (() => {
+            try {
+              const parsed = JSON.parse(comp.prize_icons || "[]");
+              return Array.isArray(parsed) ? parsed.slice(0, 10) : [];
+            } catch {
+              return [];
+            }
+          })();
+
+
 
           return `
 
@@ -1071,6 +1081,12 @@
                     )
                   }
                 </p>
+                ${prizeMarkers.length ? `
+                  <div class="competition-meta" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;border-top:0;padding-top:0;">
+                    ${prizeMarkers.map(marker => `<span style="display:inline-flex;align-items:center;gap:6px;background:#fff5cf;border:1px solid #f4c542;border-radius:999px;padding:6px 10px;font-size:13px;font-weight:700;color:#29271f;">${escapeHtml(String(marker.emoji || ""))} ${escapeHtml(String(marker.label || ("Prize rank " + marker.rank)))}</span>`).join("")}
+                  </div>
+                ` : ""}
+
 
 
                 <div class="competition-meta">
