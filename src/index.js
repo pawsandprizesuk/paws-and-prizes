@@ -535,6 +535,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <div class="nav-label">BUSINESS</div>
  <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
  <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
+ <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
@@ -743,6 +744,56 @@ table{min-width:640px}footer{padding-bottom:32px}}
  </div>
  <div class="panel"><h2>Application management</h2><p class="small">When the public form is built and opened, submissions will appear here for review. Sensitive applicant information must remain private.</p><div id="applications" class="table-wrap"></div></div>
  <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
+</section>
+
+<section id="view-pawsome-pal" class="hidden">
+ <h1>My Pawsome Pal</h1><p class="sub">Design and manage the companion experience that every customer will receive with their account.</p>
+ <div class="notice"><strong>Build status: prototype and specification</strong><p>Customer accounts are not live yet. This preview demonstrates the experience; it does not create or save customer pets. We will connect it to secure customer profiles before launch.</p></div>
+ <div class="panel">
+  <div class="panel-head"><div><h2>Companion preview</h2><p class="small">Try the welcome and winner reactions.</p></div><span class="pill draft">Design preview</span></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;align-items:center">
+   <div style="background:linear-gradient(145deg,#fff5d5,#fffdf7);border:1px solid #efdfa7;border-radius:18px;padding:24px;text-align:center">
+    <div id="palAvatar" style="font-size:92px;line-height:1.3" aria-live="polite">🐶</div>
+    <div id="palBubble" style="display:inline-block;background:#fff;border:1px solid #eee2c3;border-radius:16px;padding:12px 16px;font-weight:800;margin:8px 0">Welcome back, best friend!</div>
+    <div id="palNameDisplay" style="font-size:20px;font-weight:900">Your pet</div>
+   </div>
+   <div>
+    <div class="field"><label for="palName">Pet name</label><input id="palName" maxlength="24" placeholder="e.g. Biscuit" value="Biscuit"></div>
+    <div class="field" style="margin-top:12px"><label for="palType">Choose an animal</label><select id="palType"><option value="🐶">Dog</option><option value="🐱">Cat</option><option value="🐰">Rabbit</option><option value="🐹">Guinea pig</option></select></div>
+    <div class="field" style="margin-top:12px"><label for="palPersonality">Personality</label><select id="palPersonality"><option value="cheeky">Cheeky</option><option value="cuddly">Cuddly</option><option value="playful">Playful</option><option value="sleepy">Sleepy</option></select></div>
+    <div class="actions"><button class="btn primary" type="button" id="palWelcome">Preview welcome</button><button class="btn" type="button" id="palWin">Preview win celebration 🎉</button><button class="btn" type="button" id="palTreat">Give a free treat</button></div>
+   </div>
+  </div>
+ </div>
+ <div class="panel"><h2>How the finished feature will work</h2>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
+   <div class="card"><h3>🐾 Included at sign-up</h3><p class="small">Every eligible customer can choose an animal, name it and pick a personality. No extra charge.</p></div>
+   <div class="card"><h3>💛 Free care</h3><p class="small">Daily treats, play and affection. Pets never become sad, ill or neglected if someone takes a break.</p></div>
+   <div class="card"><h3>🏆 Verified wins</h3><p class="small">A celebration appears only after the competition result is verified and linked to that customer.</p></div>
+   <div class="card"><h3>🐕 Feed a Friend</h3><p class="small">Optional paid virtual food may support Paw Fund, with clear amounts, fees and donation records. It will not affect competition entries or odds.</p></div>
+  </div>
+ </div>
+ <div class="panel"><h2>Build sequence and launch gates</h2><ol>
+  <li>Build secure adult customer registration, login, email verification, password reset and account sessions.</li>
+  <li>Create customer pet profiles in D1, linked to the authenticated customer ID.</li>
+  <li>Build accessible animated pet artwork, greetings, personality dialogue and free care interactions.</li>
+  <li>Connect verified competition-winner events to the correct customer and show the celebration on their account.</li>
+  <li>Complete privacy, security, accessibility and mobile testing.</li>
+  <li>Only then assess Feed a Friend payment-provider approval, transparent Paw Fund accounting and donation transfers.</li>
+ </ol><p class="small">No paid pet food, real customer pet profiles or win notifications are active in this prototype. The public website remains in setup mode until all platform launch gates are complete.</p></div>
+ <script>
+ (function(){
+  var type=document.getElementById("palType"),name=document.getElementById("palName"),avatar=document.getElementById("palAvatar"),bubble=document.getElementById("palBubble"),display=document.getElementById("palNameDisplay"),personality=document.getElementById("palPersonality");
+  if(!type||type.dataset.ready==="1")return;type.dataset.ready="1";
+  function refresh(){avatar.textContent=type.value;display.textContent=name.value.trim()||"Your pet";}
+  function say(message,celebrate){refresh();bubble.textContent=message;avatar.style.transform=celebrate?"translateY(-10px) rotate(-8deg) scale(1.12)":"translateY(0)";avatar.style.transition="transform .25s ease";if(celebrate){setTimeout(function(){avatar.style.transform="translateY(0) rotate(0) scale(1)"},700)}}
+  name.addEventListener("input",refresh);type.addEventListener("change",refresh);
+  document.getElementById("palWelcome").addEventListener("click",function(){var n=name.value.trim()||"best friend";var lines={cheeky:"About time! I saved you a spot, "+n+"!",cuddly:"Welcome back, "+n+"! Big cuddles!",playful:"You're here! Playtime, "+n+"!",sleepy:"Mmm... oh! Hello, "+n+"!"};say(lines[personality.value],false)});
+  document.getElementById("palWin").addEventListener("click",function(){say("WE WON! You're amazing! 🎉🏆",true)});
+  document.getElementById("palTreat").addEventListener("click",function(){say("Yum! Thank you for my treat! 💛",true)});
+  refresh();
+ })();
+ </script>
 </section>
 
 <section id="view-business-plan" class="hidden">
