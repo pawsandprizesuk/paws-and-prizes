@@ -411,7 +411,8 @@ document.getElementById("login").addEventListener("submit",async function(e){
     if(openAdminSection(name)){
       event.preventDefault();
       event.stopImmediatePropagation();
-      window.scrollTo(0,0);
+      window.scrollTo({top:0,left:0,behavior:"smooth"});
+      if(button.scrollIntoView) button.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"});
     }
   },true);
   var initial=decodeURIComponent((location.hash||"").slice(1));
@@ -492,11 +493,22 @@ td{overflow-wrap:anywhere}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 footer{color:#888;font-size:12px;padding:22px 0}
 @media(max-width:900px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);
-display:flex;gap:4px;overflow-x:auto;padding:8px}.nav-label{display:none}.nav{white-space:nowrap;width:auto}
+display:flex;gap:4px;overflow-x:auto;padding:8px;scrollbar-width:thin;overscroll-behavior-x:contain}
+aside>div{display:flex;align-items:center;gap:5px;min-width:max-content}.nav-label{display:none}
+.nav{white-space:nowrap;width:auto;min-height:44px;flex:0 0 auto}
 main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){header{padding:0 14px}.brand{font-size:17px}main{padding:14px}
-.grid{gap:9px}.card{padding:13px}.metric{font-size:22px}.form-grid,.two{grid-template-columns:1fr}
-.field.full{grid-column:auto}h1{font-size:24px}.header-right .btn{padding:8px;font-size:12px}}
+@media(max-width:560px){header{height:60px;padding:0 12px;gap:8px}.brand{font-size:15px;white-space:nowrap}
+.header-right{gap:6px}.header-right .small{display:none}.header-right .btn{min-height:40px;padding:8px 10px;font-size:12px}
+aside{position:sticky;top:60px;z-index:4;background:#fff;padding:7px 9px;box-shadow:0 3px 8px rgba(0,0,0,.05)}
+aside>div{gap:5px}.nav{min-height:44px;padding:10px 12px;font-size:13px;border:1px solid #eee8d9;border-radius:9px}
+.nav.active{border-color:var(--gold);background:#fff5d1}
+main{padding:14px 12px}.grid{gap:9px}.card{padding:13px}.metric{font-size:22px}
+.form-grid,.two{grid-template-columns:1fr}.field.full{grid-column:auto}
+h1{font-size:23px}h2{font-size:18px}.panel{padding:14px;margin:13px 0}
+.btn{min-height:42px;padding:10px 12px}.actions{gap:8px}.actions .btn{flex:1 1 auto}
+input,select,textarea{min-height:44px;font-size:16px}textarea{min-height:110px}
+.table-wrap{max-width:100%;-webkit-overflow-scrolling:touch}
+table{min-width:640px}footer{padding-bottom:32px}}
 </style>
 </head>
 <body>
