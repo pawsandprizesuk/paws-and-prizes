@@ -797,23 +797,29 @@ table{min-width:640px}footer{padding-bottom:32px}}
 </section>
 
 <section id="view-business-plan" class="hidden">
- <h1>Business Plan &amp; Launch HQ</h1><p class="sub">Your step-by-step business roadmap. Tick off work as it is genuinely completed and keep evidence for approvals.</p>
- <div class="panel"><div class="panel-head"><div><h2>Pre-launch progress</h2><p class="small">Progress is saved in your private admin settings. A tick is your record, not independent legal or provider approval.</p></div><span class="pill draft" id="planProgressLabel">0% complete</span></div><div class="progress"><span id="planProgressBar" style="width:0%"></span></div><div id="planChecklist" class="plan-checklist"></div><div class="actions"><button class="btn primary" id="savePlanProgress">Save progress</button><span id="planMessage" role="status"></span></div></div>
- <div class="panel"><h2>Full business plan and master checklist</h2><p>The full working document covers the business model, website, customer journey, automation, legal and regulatory review, finance, payment providers, brand, social media, customer protection, prize sourcing, Paw Fund, security, testing and launch operations.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/chatgpt/automation-foundation/BUSINESS_PLAN_AND_LAUNCH_CHECKLIST.md" target="_blank" rel="noopener">Open the complete business plan and master checklist</a></p></div>
- <div class="panel"><h2>Social media setup</h2><p>We will create and secure the brand's social accounts in stages. This dashboard tracks the work; it cannot create accounts or accept platform terms on your behalf.</p><ul><li>Facebook Page and Meta business portfolio</li><li>Instagram professional account linked to Meta</li><li>TikTok account, subject to the content and advertising plan</li><li>YouTube channel for explainers and winner updates</li><li>Consistent handles, profile images, bios, contact details, MFA and recovery records</li><li>30-day content calendar, post templates, moderation rules and launch announcement</li></ul></div>
- <div class="panel"><h2>Office shortcuts</h2><p>Jump straight into the area you need to manage.</p><div class="office-shortcuts">
- <button class="btn" data-goto="competitions">🏆 Competitions</button><button class="btn" data-goto="orders">👥 Customers &amp; orders</button><button class="btn" data-goto="finances">£ Finance</button><button class="btn" data-goto="tickets">🎟 Tickets &amp; winners</button><button class="btn" data-goto="pawfund">🐾 Paw Fund</button><button class="btn" data-goto="website">🖥 Website</button><button class="btn" data-goto="reports">Reports</button><button class="btn" data-goto="settings">Settings &amp; launch control</button>
- </div></div>
- <div class="panel"><h2>Social media &amp; marketing workspace</h2><p>Keep the brand voice, audience, content plan and launch campaign notes together in your office. These notes save privately in admin; publishing posts and creating social accounts remain separate actions.</p>
- <form id="socialPlanForm" class="form-grid">
- <label>Who are we speaking to?<textarea id="socialAudience" rows="2" placeholder="UK pet owners, animal lovers and prize-competition fans"></textarea></label>
- <label>Brand message and tone<textarea id="socialMessage" rows="2" placeholder="Friendly, transparent, pet-first and trustworthy"></textarea></label>
- <label>Content pillars<textarea id="socialPillars" rows="3" placeholder="Pets and community; competitions; winners; Paw Fund; transparency"></textarea></label>
- <label>First 30-day content plan<textarea id="socialCalendar" rows="5" placeholder="Week 1: introduce the brand..."></textarea></label>
- <label>Launch campaign and outreach<textarea id="socialLaunch" rows="4" placeholder="Launch announcement, local pet businesses, community groups..."></textarea></label>
- <label>Marketing budget and measures<textarea id="socialBudget" rows="3" placeholder="Set a small test budget only after approvals; track reach, visits, registrations and conversions."></textarea></label>
- <div class="actions"><button class="btn primary" id="saveSocialPlan" type="submit">Save marketing plan</button><span id="socialPlanMessage" role="status"></span></div>
- </form></div>
+ <h1>Business Plan &amp; Launch HQ</h1>
+ <p class="sub">Your simple step-by-step guide. You do not need to know everything today — just follow the next job.</p>
+ <div class="panel" style="border-left:5px solid var(--gold)">
+  <h2>Your current position</h2>
+  <p><strong>Already done:</strong> the Paws &amp; Prizes website foundation, private admin dashboard, competition manager foundations, finance/Paw Fund records, business roadmap, social planning area and the public My Pawsome Pal preview are in the project.</p>
+  <p><strong>Not ready to trade yet:</strong> legal approval, an approved payment provider, customer accounts, secure checkout, ticket automation and full testing still need completing. Keep the site in setup mode.</p>
+  <p><strong>Our provisional launch target: 1 June 2027.</strong> This is a planning date, not a promise. We will move it if a solicitor, payment provider or technical test says more time is needed.</p>
+ </div>
+ <div class="panel">
+  <h2>Your launch countdown</h2>
+  <div class="plan-group"><h3>STEP 1 · 14–20 December 2026 · Get a business adviser</h3><p><strong>Your job:</strong> Contact Business Lincolnshire and ask for a free start-up adviser. Explain that you are building a UK online prize competition business and are a complete beginner.</p><p><strong>Ask for help with:</strong> business structure, start-up funding, a simple cash-flow plan and which professionals you need next.</p><p><strong>Contact:</strong> <a href="mailto:businesslincolnshire@lincolnshire.gov.uk">businesslincolnshire@lincolnshire.gov.uk</a> · 01522 782067 · <a href="https://www.businesslincolnshire.com/starting-a-business/start-up-accelerator/" target="_blank" rel="noopener">Start-Up Accelerator</a>.</p></div>
+  <div class="plan-group"><h3>STEP 2 · 21 December 2026–18 January 2027 · Check the legal model</h3><p><strong>Your job:</strong> Find a solicitor who understands UK prize competitions. Ask for a fixed-fee review before spending money on checkout or prizes.</p><p><strong>Ask:</strong> Is our exact model lawful? Do we need a genuine skill test or a free-entry route? What must the rules say? How should draws, refunds, age checks and advertising work?</p><p><strong>Why:</strong> the legal structure determines how the website, payment provider and competitions must work. A simple question is not automatically enough.</p></div>
+  <div class="plan-group"><h3>STEP 3 · 19 January–15 February 2027 · Set up the business and money</h3><p><strong>Your job:</strong> After professional guidance, speak to an accountant. Decide the right business structure, arrange banking and bookkeeping, and understand tax/VAT.</p><p><strong>Ask:</strong> What structure fits? What records do I keep? What can I afford? How do I calculate profit and the Paw Fund contribution?</p><p>Do not pay for registrations or extras until you understand the costs.</p></div>
+  <div class="plan-group"><h3>STEP 4 · 16 February–31 March 2027 · Payment approval and website</h3><p><strong>Your job:</strong> Apply to providers that assess prize competition businesses. Give them the full legally reviewed model and get written approval before we connect payments.</p><p><strong>Website work:</strong> secure customer sign-up/login, saved Pawsome Pal profiles, approved checkout, verified payments, ticket allocation, free-entry handling, refunds and winner records.</p><p>No written payment approval means no live checkout.</p></div>
+  <div class="plan-group"><h3>STEP 5 · 1 April–10 May 2027 · Prizes and marketing</h3><p><strong>Your job:</strong> Choose one affordable first prize, confirm availability and keep proof. Create Facebook and Instagram pages, secure them with two-step login and prepare a month of posts.</p><p>Finish customer support, privacy/complaints information, age checks, customer-protection controls and Paw Fund wording. Start with one carefully costed competition.</p></div>
+  <div class="plan-group"><h3>STEP 6 · 11–24 May 2027 · Private testing</h3><p><strong>Your job:</strong> Run a full practice journey with test accounts and test payments. Check failed payments never create tickets, refunds work, free entries are handled correctly, winners are recorded and figures reconcile.</p><p>Get final solicitor, payment-provider and accountant sign-offs. Test on your phone and check backups/security.</p></div>
+  <div class="plan-group"><h3>STEP 7 · 25–31 May 2027 · Final launch decision</h3><p><strong>Your job:</strong> Check every launch gate, confirm the prize and support cover, schedule launch posts and take a final backup.</p><p>Only then use the admin launch control. If anything important is not approved or tested, postpone. A safe later launch is better than a rushed one.</p></div>
+ </div>
+ <div class="panel"><h2>Who to contact — in this order</h2><ol><li><strong>Business adviser — first:</strong> Business Lincolnshire, <a href="mailto:businesslincolnshire@lincolnshire.gov.uk">businesslincolnshire@lincolnshire.gov.uk</a>, 01522 782067. Free start-up guidance and signposting.</li><li><strong>Solicitor — second:</strong> find one with specific prize competition/promotional law experience. Ask for a fixed-fee review of the exact model and terms.</li><li><strong>Accountant — third:</strong> a small-business accountant who explains company setup, bookkeeping, tax, VAT and cash flow in plain English.</li><li><strong>Payment provider — after legal advice:</strong> approach specialist providers and disclose the full model. Get written acceptance before integration.</li><li><strong>Prize suppliers — once the model is clear:</strong> obtain written quotes/availability and keep invoices or supply agreements.</li></ol><p><strong>What to say to the adviser:</strong> “I am starting Paws &amp; Prizes UK, an online pet-themed prize competition website. I have built an early website and admin system, but I have never run a business before. I need help understanding the right legal business structure, funding, cash-flow planning and the order I should do everything in. Can I have a start-up adviser appointment?”</p></div>
+ <div class="panel"><h2>Your simple business plan</h2><p><strong>What we offer:</strong> carefully managed online prize competitions for UK adults, with clear rules and fair entry arrangements.</p><p><strong>Who it is for:</strong> adult pet lovers and people who enjoy prize competitions.</p><p><strong>Why customers may choose us:</strong> friendly pet-themed branding, clear competition information, a personal Pawsome Pal and transparent Paw Fund updates.</p><p><strong>How we earn:</strong> only through a legally approved competition model and approved payment provider. Every competition must cover its prize, fees, marketing, refunds, operating costs and tax before we assume there is profit.</p><p><strong>How we start:</strong> one affordable prize and one competition. Test the process, look after customers and grow only when the figures and systems prove reliable.</p><p><strong>Our promise:</strong> never promise a prize we cannot supply, never treat estimated sales as cleared money and never imply the Paw Fund is a registered charity unless that is legally true.</p></div>
+ <div class="panel"><h2>Simple jobs to tick off</h2><p class="small">Tick a job only when it is genuinely done. Progress saves in your private admin.</p><div class="panel-head"><span class="pill draft" id="planProgressLabel">0% complete</span><span class="small">Launch preparation</span></div><div class="progress"><span id="planProgressBar" style="width:0%"></span></div><div id="planChecklist" class="plan-checklist"></div><div class="actions"><button class="btn primary" id="savePlanProgress">Save my progress</button><span id="planMessage" role="status"></span></div></div>
+ <div class="panel"><h2>Detailed notes (for professionals)</h2><p>The detailed technical and compliance document stays available if a solicitor, accountant or developer needs it. You do not need to work through it yourself.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/main/BUSINESS_PLAN_AND_LAUNCH_CHECKLIST.md" target="_blank" rel="noopener">Open the detailed reference document</a></p></div>
+ <div class="panel"><h2>Local business support</h2><p><a href="https://www.businesslincolnshire.com/starting-a-business/start-up-accelerator/" target="_blank" rel="noopener">Business Lincolnshire Start-Up Accelerator</a> offers one-to-one advice, workshops and practical start-up support.</p><p><a href="https://www.lincoln.gov.uk/business-licensing/business-support-advice" target="_blank" rel="noopener">City of Lincoln Council business support</a> also offers free one-to-one business guidance.</p></div>
 </section>
 
 <section id="view-health" class="hidden">
@@ -1164,210 +1170,34 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
 }
 const PLAN_GROUPS=[
- ["1. Business setup and ownership",[
- "Choose the business structure with professional guidance",
- "Check Paws & Prizes name availability and trademark conflicts",
- "Register the business/entity and trading name where required",
- "Confirm business and service address arrangements",
- "Open and configure dedicated business banking",
- "Set up bookkeeping software, chart of accounts and receipt storage",
- "Confirm tax registrations, reporting dates and VAT position",
- "Review insurance needs and obtain suitable cover",
- "Create supplier and professional-adviser records",
- "Set up secure business email, domain renewals and password manager",
- "Enable multi-factor authentication and document account recovery",
- "Create an owner access and permissions policy"
+ ["1. First calls",[
+  "Contact Business Lincolnshire and book a start-up adviser",
+  "Explain Paws & Prizes and ask for a simple action plan",
+  "Ask about free support, grants and start-up training"
  ]],
- ["2. Legal, regulatory and consumer protection",[
- "Obtain written legal review of the exact prize competition model",
- "Confirm whether the structure is a prize competition or free draw and whether any licensing applies",
- "Review paid and free entry routes for equal treatment and prominence",
- "If relying on skill, have the skill question/challenge legally reviewed",
- "Approve competition terms, eligibility, age, entry limits and closing rules",
- "Approve prize descriptions, availability, delivery and substitution terms",
- "Approve minimum-entry, extension, cancellation and refund rules",
- "Approve draw method, audit trail and winner announcement process",
- "Review advertising, influencer, affiliate and promotional claims",
- "Review consumer rights, complaints and dispute resolution",
- "Review privacy notice, lawful bases, retention and data subject rights",
- "Confirm ICO/data protection fee obligations",
- "Review cookie consent, analytics and marketing tracking",
- "Review email/SMS marketing consent and unsubscribe processes",
- "Review accessibility and plain-English disclosures",
- "Approve responsible-play and vulnerable-customer procedures",
- "Store adviser sign-offs and final approved policy documents"
+ ["2. Legal and business setup",[
+  "Find a solicitor experienced in UK prize competitions",
+  "Get written advice on the exact competition model and entry route",
+  "Ask an accountant which business structure and registrations are right",
+  "Set up business banking, bookkeeping and tax records after advice"
  ]],
- ["3. Payments, accounting and financial controls",[
- "Identify specialist payment providers that assess prize competition businesses",
- "Obtain written approval for this exact business model before integration",
- "Confirm provider fees, reserves, settlement delays and chargeback terms",
- "Select hosted checkout; never store raw card details in our platform",
- "Configure sandbox and live credentials securely outside source code",
- "Implement signed webhook verification",
- "Implement duplicate-event protection and immutable payment event records",
- "Allocate paid tickets only after verified successful payment",
- "Implement failed, cancelled, partial and full refund handling",
- "Implement chargeback/dispute handling and reconciliation",
- "Reconcile provider settlements to bank receipts",
- "Separate gross sales, fees, refunds, chargebacks and cleared cash",
- "Build competition-level cost, margin and break-even calculations",
- "Define prize, marketing, operating and tax reserve policies",
- "Confirm Paw Fund calculation basis with accountant/legal adviser",
- "Keep internal pot allocations separate from actual bank transfers",
- "Build monthly bookkeeping exports and reconciliation reports"
+ ["3. Payment and website",[
+  "Get written approval from a suitable payment provider",
+  "Finish secure customer accounts and saved Pawsome Pal profiles",
+  "Finish approved checkout, payment verification and ticket allocation",
+  "Finish free-entry, refund, draw and winner processes"
  ]],
- ["4. Public website and customer journey",[
- "Finish mobile-first homepage, navigation and responsive layouts",
- "Complete About, Contact and FAQ pages",
- "Publish approved competition rules and free-entry instructions",
- "Publish approved terms, privacy, cookies and complaints information",
- "Build competition listing and individual competition pages",
- "Build draft, preview, publish, pause and close competition states",
- "Build secure customer registration and email verification",
- "Build login, logout, password reset and session expiry",
- "Build customer profile and communication preferences",
- "Build customer order history, receipts and ticket display",
- "Build customer support contact and complaint tracking",
- "Build the saved pet companion with name, species and personality",
- "Add pet companion reactions and accessible reduced-motion behaviour",
- "Add search metadata, sitemap, social preview cards and canonical URLs",
- "Test every public page and form on iPhone, Android and desktop"
+ ["4. Prizes and launch preparation",[
+  "Choose one affordable first prize and confirm it is available",
+  "Finish rules, privacy, complaints and customer-protection information",
+  "Create and secure social media pages",
+  "Prepare the first month of posts and customer support replies"
  ]],
- ["5. Competition operations and ticket automation",[
- "Create competition setup form with required-field validation",
- "Add prize cost, ticket price, ticket cap and closing configuration",
- "Add clear free-entry route information to each competition",
- "Prevent publishing until required content and approvals are present",
- "Connect hosted checkout to the competition and customer account",
- "Allocate unique ticket numbers atomically after verified payment",
- "Prevent duplicate tickets from webhook retries",
- "Prevent ticket sales exceeding the competition capacity",
- "Accept and record valid free entries using reviewed rules",
- "Calculate live eligible entry totals from the ticket register",
- "Update competition progress automatically as entries change",
- "Handle refunds and chargebacks against affected entries",
- "Create competition close and eligibility reconciliation workflow",
- "Create auditable draw records and winner selection workflow",
- "Prevent duplicate draws and preserve immutable draw evidence",
- "Create winner notification, response deadline and fulfilment workflow"
- ]],
- ["6. Customer protection, privacy and support",[
- "Implement 18+ eligibility controls and age verification approach",
- "Implement spend controls and zero-limit option where applicable",
- "Implement temporary pause and self-exclusion controls",
- "Ensure excluded customers are suppressed from promotional messaging",
- "Create complaints, dispute and vulnerable-customer escalation process",
- "Create support response templates and response-time targets",
- "Implement secure account recovery, rate limiting and session protection",
- "Create privacy request workflow for access, correction and deletion",
- "Define data retention and secure deletion schedules",
- "Test accessible forms, readable content and keyboard navigation",
- "Document how sensitive customer cases are handled"
- ]],
- ["7. Brand, domain and creative assets",[
- "Approve final logo, icon, colours, fonts and tone of voice",
- "Confirm domain ownership, DNS, HTTPS and renewal settings",
- "Create favicon and website/social profile image assets",
- "Create reusable competition, story, winner and Paw Fund templates",
- "Create brand guidelines and approved wording",
- "Set up image rights/licensing and asset storage process",
- "Configure branded email sending domain",
- "Verify SPF, DKIM and DMARC records",
- "Test website preview images and social sharing metadata"
- ]],
- ["8. Social media accounts and community",[
- "Check and reserve consistent Paws & Prizes social handles",
- "Create Facebook Page and complete its business information",
- "Create Meta business portfolio and connect the Facebook Page",
- "Create Instagram professional account and link it to Meta",
- "Create TikTok account if included in the approved channel plan",
- "Create YouTube channel for explainers and winner updates if needed",
- "Add consistent bios, logos, cover images, contact details and website links",
- "Enable MFA and store recovery codes securely",
- "Set page roles and remove unnecessary administrator access",
- "Review platform promotion and advertising rules",
- "Prepare pinned introduction and how-it-works posts",
- "Prepare Paw Fund explainer and transparency posts",
- "Prepare 30-day social content calendar",
- "Create response templates for comments, DMs and complaints",
- "Create moderation, scam impersonation and escalation policy",
- "Do not announce pages publicly until profiles and policies are checked"
- ]],
- ["9. Marketing, launch campaign and growth",[
- "Define target audience, positioning and trust messages",
- "Set marketing budget and approval limits",
- "Plan organic content themes and sustainable posting cadence",
- "Prepare launch announcement and countdown content",
- "Prepare competition launch creative and clear terms/free-entry links",
- "Prepare email welcome and customer update journeys",
- "Plan local vet, pet shop and animal-community outreach",
- "Create referral/affiliate proposal only after legal and provider review",
- "Review paid advertising eligibility and platform restrictions",
- "Set up consent-compliant analytics and campaign tracking",
- "Define weekly marketing performance measures",
- "Prepare a first 30-day post-launch marketing review"
- ]],
- ["10. Prizes, suppliers and winner fulfilment",[
- "Create supplier due-diligence and contact register",
- "Verify prize availability, condition, value and purchase evidence",
- "Record supplier invoices, warranties and delivery costs",
- "Confirm delivery geography, insurance and any customs arrangements",
- "Set prize fulfilment funding and reserve policy",
- "Create winner identity and eligibility verification process",
- "Create winner contact and response deadline workflow",
- "Record dispatch, tracking and proof of delivery",
- "Define unclaimed prize and alternative winner process in reviewed rules",
- "Define damaged, delayed or unavailable prize process",
- "Obtain consent before publishing winner names, images or testimonials",
- "Track outstanding prizes and fulfilment liabilities"
- ]],
- ["11. Paw Fund governance and reporting",[
- "Confirm the Paw Fund's legal description and avoid implying charitable status without authority",
- "Confirm the allocation percentage and calculation basis with advisers",
- "Define application eligibility, evidence and award limits",
- "Create application form and applicant privacy information",
- "Define fair review criteria and conflict-of-interest controls",
- "Keep applications closed until process and funding are ready",
- "Create decision, payment evidence and recipient verification records",
- "Separate calculated allocations from actual payments",
- "Prepare privacy-safe public impact updates",
- "Create periodic Paw Fund reconciliation and reporting"
- ]],
- ["12. Security, reliability and technical operations",[
- "Complete platform threat model and independent security review",
- "Secure admin authentication, sessions and access permissions",
- "Keep API keys and credentials in approved secret stores only",
- "Add input validation, rate limits and CSRF protections",
- "Add audit logs for owner and automated actions",
- "Add Worker error, webhook and background-job monitoring",
- "Configure database backups and perform a restore test",
- "Test payment idempotency and concurrent ticket allocation",
- "Test duplicate webhook, refund and chargeback edge cases",
- "Document incident response and data breach escalation",
- "Test deployment rollback and maintenance mode",
- "Document system operations and recovery procedures"
- ]],
- ["13. Testing, launch approval and ongoing management",[
- "Create separate test environment and use dummy customer/payment data",
- "Test registration, email verification and password recovery",
- "Test successful, failed, cancelled and duplicate sandbox payments",
- "Confirm no tickets issue for unverified or failed payments",
- "Test paid and free-entry parity and allocation",
- "Test sold-out, close, extension and cancellation scenarios",
- "Test refunds, chargebacks and financial reconciliation",
- "Test draw audit, winner notification and prize fulfilment",
- "Test Paw Fund applications and owner review",
- "Test every admin section on mobile and desktop",
- "Complete accessibility, performance and security checks",
- "Run full mock launch and reconcile every figure",
- "Obtain final legal, payment-provider and accounting sign-offs",
- "Review public website and confirm all terms match deployed behaviour",
- "Take final database backup and deployment snapshot",
- "Confirm customer support cover and escalation contacts",
- "Use the admin launch control only after all critical gates pass",
- "Monitor initial transactions and reconcile before scaling",
- "Establish daily exception review and weekly business review",
- "Establish monthly bookkeeping, security and customer-protection review"
+ ["5. Testing and launch",[
+  "Test the customer journey with dummy accounts and test payments",
+  "Check failed payments, refunds, free entries, ticket limits and winner records",
+  "Get final solicitor, payment-provider and accountant sign-offs",
+  "Take a backup and launch only when every critical check passes"
  ]]
 ];
 function renderSocialPlan(){
