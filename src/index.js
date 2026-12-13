@@ -589,7 +589,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
-  <div class="field"><label for="cSold">Tickets sold</label><input id="cSold" type="number" min="0" step="1" value="0"></div>
+  <div class="field"><label>Tickets sold</label><input value="Calculated from the ticket register" disabled></div>
   <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
   <div class="field full"><label for="cPhotoFile">Use your own photo (optional)</label><input id="cPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"><p class="small">Choose a prize or product photo. It will be cropped into branded competition artwork in your browser.</p></div>
   <div class="field full"><button class="btn" type="button" id="createArtwork">Create competition artwork</button> <span id="artworkMessage" class="small" role="status"></span></div>
@@ -1146,7 +1146,7 @@ function openComp(c,duplicate=false){
  $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
- $("cSold").value=duplicate?0:num(c?.tickets_sold);
+
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
  $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
@@ -1228,7 +1228,7 @@ $("compForm").addEventListener("submit",async e=>{
   prize:value("cPrize"),prize_value:Number(value("cPrizeValue")||0),
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
-  tickets_sold:Number(value("cSold")||0),image_url:value("cImage"),
+  image_url:value("cImage"),
   gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
  };
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
@@ -1570,7 +1570,7 @@ export default {
         const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
         if (mode?.setting_value !== "live") return json([]);
         const result = await env.DB.prepare(
-          "SELECT * FROM competitions WHERE status = 'live' ORDER BY id DESC"
+          "SELECT c.*, (SELECT COUNT(*) FROM competition_entries e WHERE e.competition_id=c.id AND e.entry_status='eligible') AS tickets_sold FROM competitions c WHERE c.status = 'live' ORDER BY c.id DESC"
         ).all();
         return json(result.results || []);
       }
@@ -1919,7 +1919,7 @@ export default {
         if (adminCompetitionList) {
           if (method === "GET") {
             const result = await env.DB.prepare(
-              "SELECT * FROM competitions ORDER BY id DESC"
+              "SELECT c.*, (SELECT COUNT(*) FROM competition_entries e WHERE e.competition_id=c.id AND e.entry_status='eligible') AS tickets_sold FROM competitions c ORDER BY c.id DESC"
             ).all();
             return json(result.results || []);
           }
@@ -1928,7 +1928,7 @@ export default {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
 
-            const fields = FIELDS.filter(f => f in data);
+            const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
             const result = await env.DB.prepare(
               "INSERT INTO competitions (" + fields.join(",") + ") VALUES (" +
               fields.map(() => "?").join(",") + ")"
