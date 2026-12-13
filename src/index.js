@@ -936,6 +936,7 @@ export default {
               Number(data.amount),data.status,String(data.payment_reference||"").slice(0,200),
               String(data.admin_notes||"").slice(0,3000)
             ).run();
+            await logActivity(env,"Order record added","Order #"+result.meta?.last_row_id+" · "+data.customer_name.trim().slice(0,120));
             return json({ok:true,id:result.meta?.last_row_id},201);
           }
           return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
@@ -946,6 +947,7 @@ export default {
           if(!data||!["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) return json({error:"Choose a valid order status."},400);
           const result=await env.DB.prepare("UPDATE customer_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,Number(orderMatch[1])).run();
           if(!result.meta?.changes)return json({error:"Order record not found."},404);
+          await logActivity(env,"Order status updated","Order #"+Number(orderMatch[1])+" · "+data.status);
           return json({ok:true});
         }
 
@@ -963,6 +965,7 @@ export default {
             const fund=Number(data.paw_fund_percent), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
             if (!Number.isFinite(fund)||fund<0||fund>100||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
+            await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
             return json({ok:true,updated:entries.length});
           }
           return json({error:"Method not allowed."},405,{Allow:"GET, PUT"});
@@ -996,6 +999,7 @@ export default {
                 "INSERT INTO site_content (content_key, content_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(content_key) DO UPDATE SET content_value=excluded.content_value, updated_at=CURRENT_TIMESTAMP"
               ).bind(key, value).run();
             }
+            await logActivity(env,"Website content updated",entries.length+" content field(s) changed");
             return json({ ok: true, updated: entries.length });
           }
           return json({ error: "Method not allowed." }, 405, { Allow: "GET, PUT" });
@@ -1019,6 +1023,8 @@ export default {
               fields.map(() => "?").join(",") + ")"
             ).bind(...fields.map(f => data[f])).run();
 
+            await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
+            await logActivity(env,"Finance transaction added",data.type+" · "+data.category+" · £"+Number(data.amount).toFixed(2));
             return json({ ok: true, id: result.meta?.last_row_id }, 201);
           }
 
@@ -1042,6 +1048,7 @@ export default {
             ).bind(...fields.map(f => data[f]), id).run();
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
             return json({ ok: true, id });
           }
 
@@ -1050,6 +1057,7 @@ export default {
               "DELETE FROM competitions WHERE id = ?"
             ).bind(id).run();
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            await logActivity(env,"Competition deleted","Competition #"+id);
             return json({ ok: true, id });
           }
 
@@ -1098,6 +1106,7 @@ export default {
             "DELETE FROM finance_transactions WHERE id = ?"
           ).bind(Number(txMatch[1])).run();
           if (!result.meta?.changes) return json({ error: "Transaction not found." }, 404);
+          await logActivity(env,"Finance transaction deleted","Transaction #"+Number(txMatch[1]));
           return json({ ok: true });
         }
 
@@ -1128,6 +1137,7 @@ export default {
             data.admin_notes.slice(0,5000), Number(appMatch[1])).run();
 
           if (!result.meta?.changes) return json({ error: "Application not found." }, 404);
+          await logActivity(env,"Paw Fund application updated","Application #"+Number(appMatch[1])+" · "+data.status);
           return json({ ok: true });
         }
 
