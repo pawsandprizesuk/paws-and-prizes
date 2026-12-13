@@ -562,7 +562,6 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
    <div class="field"><label for="sBusiness">Business name</label><input id="sBusiness" maxlength="120" placeholder="Paws &amp; Prizes UK"></div>
    <div class="field"><label for="sEmail">Customer support email</label><input id="sEmail" type="email" maxlength="200" placeholder="pawsandprizesuk@gmail.com"></div>
    <div class="field"><label for="sFund">Paw Fund allocation (%) of after-tax profit</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
-   <div class="field"><label for="sPrizeReserve">Prize reserve (%) of recorded income</label><input id="sPrizeReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sVatReserve">VAT reserve (%) of recorded income</label><input id="sVatReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sOpsReserve">Operating reserve (%) of recorded income</label><input id="sOpsReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sPayrollReserve">Staff &amp; payroll reserve (%) of recorded income</label><input id="sPayrollReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
@@ -640,7 +639,7 @@ function renderHealth(){
  const fundPercent=num(ownerSettings.paw_fund_percent??5);
  const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const reserves=income*(num(ownerSettings.prize_reserve_percent??0)+num(ownerSettings.vat_reserve_percent??0)+num(ownerSettings.operating_reserve_percent??0)+num(ownerSettings.payroll_reserve_percent??0))/100;
+ const reserves=income*(num(ownerSettings.??0)+num(ownerSettings.vat_reserve_percent??0)+num(ownerSettings.operating_reserve_percent??0)+num(ownerSettings.payroll_reserve_percent??0))/100;
  const afterTax=Math.max(0,income-expenses-reserves)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
  const estimated=afterTax*fundPercent/100;
  const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
@@ -686,7 +685,7 @@ function renderMoneyPots(){
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
  const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
  const prize=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
- const taxableEstimate=Math.max(0,income-expenses-prize-vat-ops-payroll);
+ const taxableEstimate=Math.max(0,income-expenses);
  const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
  const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
  const remaining=Math.max(0,afterTax-fund);
@@ -696,7 +695,7 @@ function renderSettingsForm(){
  $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
  $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
  $("sFund").value=ownerSettings.paw_fund_percent??"5";
- $("sPrizeReserve").value=ownerSettings.prize_reserve_percent??"0";$("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
+$("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
@@ -717,8 +716,7 @@ function render(){
  const expenses=transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+num(t.amount),0);
  const profit=income-expenses;
  const allocationRate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
- const reserves=income*(allocationRate("prize_reserve_percent")+allocationRate("vat_reserve_percent")+allocationRate("operating_reserve_percent")+allocationRate("payroll_reserve_percent"));
- const estimatedAfterTax=Math.max(0,profit-reserves)*(1-allocationRate("corporation_tax_reserve_percent"));
+ const estimatedAfterTax=Math.max(0,profit)*(1-allocationRate("corporation_tax_reserve_percent"));
  const fund=estimatedAfterTax*allocationRate("paw_fund_percent");
  $("mTurnover").textContent=money(turnover);$("mIncome").textContent=money(income);
  $("mExpenses").textContent=money(expenses);$("mProfit").textContent=money(profit);
@@ -1070,7 +1068,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","prize_reserve_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
@@ -1080,7 +1078,7 @@ export default {
             if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Invalid owner settings."},400);
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
-            const fund=Number(data.paw_fund_percent), reserveKeys=["prize_reserve_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
+            const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
             if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
             await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
