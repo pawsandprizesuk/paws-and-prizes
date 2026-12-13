@@ -1,6 +1,7 @@
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
-// Flip only after customer accounts, approved payments, email, safeguards and end-to-end tests are complete.
+// Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
+// Keep this false until customer accounts, approved payments, email, safeguards and tests are complete.
 const PLATFORM_LAUNCH_READY = false;
 
 const FIELDS = [
