@@ -38,6 +38,9 @@ let selectedPet="dog";try{const saved=localStorage.getItem("pp_profile_pet_v1");
 const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="'+petPhotos[selectedPet]+'" alt="Your chosen animal companion" loading="lazy" /></button>';
 document.body.appendChild(mascot);
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
+const accountNavPhoto=nav.querySelector('a[href="/account.html"] .pp-nav-photo');
+window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion";if(accountNavPhoto){accountNavPhoto.src=petPhotos[pet];accountNavPhoto.alt="Your chosen "+pet+" companion"}});
+if(accountNavPhoto){accountNavPhoto.src=petPhotos[selectedPet];accountNavPhoto.alt="Your chosen "+selectedPet+" companion"}
 companion.addEventListener("click",()=>{const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
 })();
 
