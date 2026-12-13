@@ -2,6 +2,13 @@
   "name": "paws-and-prizes",
   "main": "./src/index.js",
   "compatibility_date": "2026-10-02",
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true
+    }
+  },
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
