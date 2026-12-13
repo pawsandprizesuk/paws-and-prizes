@@ -382,6 +382,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
  <button class="nav" data-view="website">🖥 &nbsp; Website editor</button>
  <div class="nav-label">MANAGEMENT</div>
+ <button class="nav" data-view="health">✓ &nbsp; Business health check</button>
  <button class="nav" data-view="activity">🕘 &nbsp; Activity log</button>
  <button class="nav" data-view="reports">▤ &nbsp; Reports</button>
  <button class="nav" data-view="settings">⚙ &nbsp; Settings</button>
@@ -501,6 +502,12 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
 </section>
 
+<section id="view-health" class="hidden">
+ <h1>Business health check</h1><p class="sub">A practical checklist based on the records currently in your dashboard.</p>
+ <div class="notice">These are reminders, not legal, accounting or payment verification. Review each item before launch.</div>
+ <div class="panel"><div class="panel-head"><h2>Items needing attention</h2><button class="btn" id="refreshHealth">Refresh check</button></div><div id="healthSummary" class="grid"></div><div id="healthItems"></div></div>
+</section>
+
 <section id="view-activity" class="hidden">
  <h1>Owner activity log</h1><p class="sub">A private timeline of important changes made in this dashboard.</p>
  <div class="notice">This records actions performed through the admin dashboard from the point this feature is deployed. It is not a record of earlier activity or a security access log.</div>
@@ -607,6 +614,34 @@ function applicationTable(items){
  return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
  items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
 }
+function renderHealth(){
+ const issues=[];
+ const today=new Date();today.setHours(0,0,0,0);
+ competitions.forEach(c=>{
+  const label=c.title||("Competition #"+c.id);
+  if(!String(c.description||"").trim())issues.push(["warning",label,"Add a clear competition description."]);
+  if(!String(c.image_url||"").trim())issues.push(["warning",label,"Add a main competition image."]);
+  if(!String(c.rules||"").trim())issues.push(["warning",label,"Add and review the competition rules before publishing."]);
+  if(c.closing_date){const d=new Date(c.closing_date);if(!Number.isNaN(d.getTime())&&d<today&&c.status==="live")issues.push(["urgent",label,"The closing date has passed but this competition is still marked live."])}
+  if(num(c.tickets_sold)>num(c.ticket_quantity))issues.push(["urgent",label,"Recorded tickets sold exceed the ticket quantity."]);
+  if(c.status==="live"&&(!c.start_date||!c.closing_date))issues.push(["warning",label,"Check that start and closing dates are set."]);
+ });
+ const awaiting=orders.filter(o=>["awaiting_payment","manual_check"].includes(o.status));
+ if(awaiting.length)issues.push(["warning","Customer orders",awaiting.length+" order record(s) still need payment review or a status update."]);
+ const fundPercent=num(ownerSettings.paw_fund_percent??5);
+ const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
+ const estimated=Math.max(0,income-expenses)*fundPercent/100;
+ const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
+ if(estimated>fundPaid)issues.push(["info","Paw Fund", "Estimated allocation is "+money(estimated)+". Recorded Paw Fund payments are "+money(fundPaid)+". Check whether a transfer is due and record it only once made."]);
+ if(!transactions.length)issues.push(["warning","Finances","No finance transactions are recorded. Enter costs and income, then reconcile against actual provider and bank records."]);
+ else issues.push(["info","Finance reconciliation","Check that all income, fees, refunds and expenses match your payment provider and bank statements."]);
+ if(!competitions.length)issues.push(["info","Launch preparation","No competitions have been created yet."]);
+ const urgent=issues.filter(x=>x[0]==="urgent").length;
+ const warning=issues.filter(x=>x[0]==="warning").length;
+ $("healthSummary").innerHTML='<div class="card"><div class="metric-label">Items to review</div><div class="metric">'+issues.length+'</div></div><div class="card"><div class="metric-label">Urgent</div><div class="metric">'+urgent+'</div></div><div class="card"><div class="metric-label">Warnings</div><div class="metric">'+warning+'</div></div><div class="card"><div class="metric-label">Informational</div><div class="metric">'+(issues.length-urgent-warning)+'</div></div>';
+ $("healthItems").innerHTML=issues.length?'<table><thead><tr><th>Priority</th><th>Area</th><th>What to check</th></tr></thead><tbody>'+issues.map(x=>'<tr><td><strong>'+({urgent:"Urgent",warning:"Review",info:"Info"}[x[0]])+'</strong></td><td>'+esc(x[1])+'</td><td>'+esc(x[2])+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No checklist issues detected in the records currently loaded. This is not a guarantee that the business is ready to launch.</div>';
+}
 function renderActivity(){
  const target=$("activityTable");
  if(!activity.length){target.innerHTML='<div class="empty">No activity has been recorded yet.</div>';return}
@@ -669,7 +704,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];render();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];render();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -791,6 +826,7 @@ async function logout(){
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
 $("refresh").addEventListener("click",loadAll);
+$("refreshHealth").addEventListener("click",()=>renderHealth());
 $("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
 $("exportFinance").addEventListener("click",()=>{
  const rows=[["Date","Type","Category","Description","Amount","Competition ID"],
