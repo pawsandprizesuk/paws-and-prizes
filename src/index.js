@@ -694,6 +694,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  </div>
  <div class="grid" id="customerSummary"></div>
  <div class="panel"><div class="panel-head"><h2>Customer directory</h2><span class="small">Customers grouped by email from saved order records</span></div><div id="customersTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Founding member testers</h2><span class="small" id="testMemberCount">Loading…</span></div><p class="small">Private pre-launch accounts only. These members have not made purchases or received real competition entries.</p><div id="testMembersTable" class="table-wrap"></div></div>
  <div class="panel"><div class="panel-head"><h2>Orders</h2><span id="orderCount" class="small">0 records</span></div><div class="form-grid" style="margin-bottom:14px"><div class="field full"><label for="orderSearch">Search orders or customers</label><input id="orderSearch" type="search" placeholder="Search name, email, order reference or competition"></div></div><div id="ordersTable" class="table-wrap"></div></div>
 </section>
 
@@ -1046,7 +1047,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -1158,6 +1159,15 @@ function renderPayouts(){
  const counts={auto_queue:0,manual_review:0,approved:0,processing:0,paid:0,rejected:0};payouts.forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++});
  $("payoutSummary").innerHTML=[["Automatic queue",counts.auto_queue],["Manual review",counts.manual_review],["Approved",counts.approved],["Processing",counts.processing],["Paid",counts.paid]].map(([k,v])=>'<div class="card"><div class="metric-label">'+k+'</div><div class="metric">'+v+'</div></div>').join("");
  $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
+}
+function renderTestMembers(){
+ const count=$("testMemberCount"),target=$("testMembersTable");
+ if(!count||!target)return;
+ count.textContent=testMembers.length+" registered";
+ target.innerHTML=testMembers.length?
+  '<table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Registered</th><th>Last sign-in</th></tr></thead><tbody>'+
+  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td>'+esc(m.created_at||"—")+'</td><td>'+esc(m.last_login_at||"Not signed in yet")+'</td></tr>').join("")+
+  '</tbody></table>':'<div class="empty">No founding members have registered yet. Once invited testers create accounts, they will appear here.</div>';
 }
 function renderOrders(){
  const list=$("ordersTable"), query=String($("orderSearch")?.value||"").trim().toLowerCase();
@@ -1335,9 +1345,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
