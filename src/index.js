@@ -1207,7 +1207,7 @@ function renderSocialPlan(){
 function renderPlanChecklist(){
  renderSocialPlan();
  const host=$("planChecklist");if(!host)return;
- let progress={};try{progress=JSON.parse(ownerSettings.plan_progress||"{}")}catch{}
+ let progress={};try{progress=JSON.parse(ownerSettings.plan_progress_v2||"{}")}catch{}
  host.innerHTML=PLAN_GROUPS.map(([group,tasks],g)=>'<div class="plan-group"><h3>'+group+'</h3>'+tasks.map((task,t)=>{const key=g+"_"+t;return '<label class="plan-task"><input type="checkbox" data-plan-task="'+key+'" '+(progress[key]?'checked':'')+'> <span>'+task+'</span></label>'}).join("")+'</div>').join("");
  const boxes=host.querySelectorAll("[data-plan-task]"),done=[...boxes].filter(x=>x.checked).length,pct=boxes.length?Math.round(done/boxes.length*100):0;
  $("planProgressLabel").textContent=pct+"% complete";$("planProgressBar").style.width=pct+"%";
@@ -1463,7 +1463,7 @@ $("settingsForm").addEventListener("submit",async e=>{
 });
 $("savePlanProgress").addEventListener("click",async()=>{
  const progress={};document.querySelectorAll("[data-plan-task]").forEach(box=>{progress[box.dataset.planTask]=box.checked});
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress:JSON.stringify(progress)};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress_v2:JSON.stringify(progress)};
  const button=$("savePlanProgress");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
  catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
@@ -2001,7 +2001,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v2","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
