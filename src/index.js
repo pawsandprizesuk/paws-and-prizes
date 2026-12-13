@@ -298,6 +298,11 @@ async function ensureTables(env) {
       UNIQUE(member_id, pet_type)
     )
   `).run();
+  const testPetColumns = await env.DB.prepare("PRAGMA table_info(test_pets)").all();
+  const testPetColumnNames = new Set((testPetColumns.results || []).map(column => column.name));
+  if (testPetColumnNames.size && !testPetColumnNames.has("is_active")) {
+    await env.DB.prepare("ALTER TABLE test_pets ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0").run();
+  }
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS test_sessions (
       token_hash TEXT PRIMARY KEY,
@@ -1781,11 +1786,16 @@ export default {
         if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
         await ensureTables(env);const member=await testMember(request,env);
         if(!member)return json({error:"Please sign in first."},401);
-        if(method==="GET"){const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();return json(pets.results||[]);}
-        const data=await body(request),allowed=["dog","mainecoon","rabbit","hamster","parrot","beardeddragon","ferret"];
+        if(method==="GET"){
+          const pets=await env.DB.prepare("SELECT pet_type,pet_name,is_active FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
+          return json(pets.results||[]);
+        }
+        const data=await body(request);
+        const allowed=["dog","mainecoon","cat","rabbit","hamster","guineapig","rat","mouse","ferret","chinchilla","hedgehog","parrot","budgie","cockatiel","beardeddragon","gecko","tortoise","snake"];
         if(!data||!allowed.includes(data.pet_type)||typeof data.pet_name!=="string"||data.pet_name.length>60)return json({error:"Choose a valid pet type and name."},400);
-        await env.DB.prepare("INSERT INTO test_pets(member_id,pet_type,pet_name) VALUES(?,?,?) ON CONFLICT(member_id,pet_type) DO UPDATE SET pet_name=excluded.pet_name,updated_at=CURRENT_TIMESTAMP").bind(member.id,data.pet_type,data.pet_name.trim()).run();
-        return json({ok:true});
+        await env.DB.prepare("UPDATE test_pets SET is_active=0 WHERE member_id=?").bind(member.id).run();
+        await env.DB.prepare("INSERT INTO test_pets(member_id,pet_type,pet_name,is_active) VALUES(?,?,?,1) ON CONFLICT(member_id,pet_type) DO UPDATE SET pet_name=excluded.pet_name,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(member.id,data.pet_type,data.pet_name.trim()).run();
+        return json({ok:true,active_pet:data.pet_type});
       }
 
       if (path === "/api/health" && method === "GET") {
