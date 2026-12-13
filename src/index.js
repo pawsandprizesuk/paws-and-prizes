@@ -153,6 +153,22 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_reference TEXT,
+      customer_name TEXT NOT NULL,
+      customer_email TEXT NOT NULL,
+      competition_id INTEGER,
+      amount REAL NOT NULL DEFAULT 0 CHECK(amount >= 0),
+      status TEXT NOT NULL DEFAULT 'awaiting_payment',
+      payment_reference TEXT,
+      admin_notes TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
 }
 
 function cleanCompetition(input) {
@@ -346,6 +362,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="nav-label">BUSINESS</div>
  <button class="nav active" data-view="overview">▦ &nbsp; Overview</button>
  <button class="nav" data-view="competitions">🏆 &nbsp; Competitions</button>
+ <button class="nav" data-view="orders">👥 &nbsp; Customers &amp; orders</button>
  <button class="nav" data-view="finances">£ &nbsp; Finances</button>
  <button class="nav" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</button>
  <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
@@ -404,6 +421,24 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <p id="compMessage" role="status"></p>
  </form></div>
  <div class="panel"><div class="panel-head"><h2>All competitions</h2><span class="small" id="compCount">0 competitions</span></div><div id="allComps" class="table-wrap"></div></div>
+</section>
+
+<section id="view-orders" class="hidden">
+ <h1>Customers &amp; orders</h1><p class="sub">Keep a manual record of customer enquiries and order details while the payment system is being selected.</p>
+ <div class="notice"><strong>Manual records only:</strong> this page does not take payments, confirm transactions, allocate tickets or prove that money has arrived. Do not mark an order as paid based only on a customer message.</div>
+ <div class="panel"><h2>Add an order record</h2>
+  <form id="orderForm"><div class="form-grid">
+   <div class="field"><label for="oName">Customer name *</label><input id="oName" maxlength="160" required></div>
+   <div class="field"><label for="oEmail">Customer email *</label><input id="oEmail" type="email" maxlength="200" required></div>
+   <div class="field"><label for="oCompetition">Competition ID (optional)</label><select id="oCompetition"><option value="">No competition selected</option></select></div>
+   <div class="field"><label for="oAmount">Order amount (£)</label><input id="oAmount" type="number" min="0" step="0.01" value="0"></div>
+   <div class="field"><label for="oReference">Your order reference (optional)</label><input id="oReference" maxlength="100"></div>
+   <div class="field"><label for="oStatus">Record status</label><select id="oStatus"><option value="awaiting_payment">Awaiting payment</option><option value="manual_check">Needs manual check</option><option value="cancelled">Cancelled</option><option value="refunded_manual">Refund recorded manually</option></select></div>
+   <div class="field full"><label for="oPaymentRef">Payment reference / evidence note (optional)</label><input id="oPaymentRef" maxlength="200" placeholder="Reference only — not independently verified"></div>
+   <div class="field full"><label for="oNotes">Private admin notes</label><textarea id="oNotes" maxlength="3000"></textarea></div>
+  </div><div class="actions"><button class="btn primary" type="submit" id="saveOrder">Save order record</button><span id="orderMessage" role="status"></span></div></form>
+ </div>
+ <div class="panel"><div class="panel-head"><h2>Customer and order records</h2><span id="orderCount" class="small">0 records</span></div><div id="ordersTable" class="table-wrap"></div></div>
 </section>
 
 <section id="view-finances" class="hidden">
@@ -511,7 +546,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -550,6 +585,16 @@ function applicationTable(items){
  if(!items.length)return '<div class="empty">No applications recorded. Applications are currently closed.</div>';
  return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
  items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
+}
+function renderOrders(){
+ const list=$("ordersTable");
+ $("orderCount").textContent=orders.length+" records";
+ if(!orders.length){list.innerHTML='<div class="empty">No customer or order records yet.</div>';return}
+ list.innerHTML='<table><thead><tr><th>Customer</th><th>Competition</th><th>Amount</th><th>Status</th><th>Reference / notes</th><th>Added</th></tr></thead><tbody>'+
+ orders.map(o=>'<tr><td><strong>'+esc(o.customer_name)+'</strong><div class="small">'+esc(o.customer_email)+'</div><div class="small">Order #'+o.id+'</div></td><td>'+esc(competitions.find(c=>String(c.id)===String(o.competition_id))?.title|| (o.competition_id?'Competition #'+o.competition_id:'—'))+'</td><td>'+money(o.amount)+'</td><td><select data-order-status="'+o.id+'">'+[['awaiting_payment','Awaiting payment'],['manual_check','Needs manual check'],['cancelled','Cancelled'],['refunded_manual','Refund recorded manually']].map(([v,l])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select><button class="btn" data-order-save="'+o.id+'">Update</button></td><td>'+esc(o.order_reference||'—')+'<div class="small">'+esc(o.payment_reference||'')+'</div><div class="small">'+esc(o.admin_notes||'')+'</div></td><td>'+esc(o.created_at||'')+'</td></tr>').join('')+'</tbody></table>';
+ const select=$("oCompetition"), current=select.value;
+ select.innerHTML='<option value="">No competition selected</option>'+competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' (#'+c.id+')</option>').join('');
+ select.value=current;
 }
 function renderSettingsForm(){
  $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
@@ -596,9 +641,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};render();renderWebsiteForm();renderSettingsForm();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];render();renderWebsiteForm();renderSettingsForm();renderOrders();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -666,6 +711,20 @@ document.addEventListener("click",async e=>{
   const award=Number(document.querySelector('[data-appaward="'+id+'"]').value||0);
   const notes=document.querySelector('[data-appnotes="'+id+'"]').value;
   try{await api("/api/admin/fund-applications/"+id,{method:"PATCH",body:JSON.stringify({status,award_amount:award,admin_notes:notes})});await loadAll()}
+  catch(err){alert(err.message)}
+ }
+});
+$("orderForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={customer_name:value("oName").trim(),customer_email:value("oEmail").trim(),competition_id:value("oCompetition")?Number(value("oCompetition")):null,amount:value("oAmount"),order_reference:value("oReference").trim(),status:value("oStatus"),payment_reference:value("oPaymentRef").trim(),admin_notes:value("oNotes").trim()};
+ const button=$("saveOrder");button.disabled=true;
+ try{await api("/api/admin/orders",{method:"POST",body:JSON.stringify(data)});$("orderForm").reset();$("oAmount").value="0";setMessage("orderMessage","Order record saved. No payment or ticket has been verified or issued.",true);await loadAll()}
+ catch(err){setMessage("orderMessage",err.message)}finally{button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const save=e.target.closest("[data-order-save]");
+ if(save){const id=save.dataset.orderSave;const status=document.querySelector('[data-order-status="'+id+'"]').value;
+  try{await api("/api/admin/orders/"+id,{method:"PATCH",body:JSON.stringify({status})});await loadAll()}
   catch(err){alert(err.message)}
  }
 });
@@ -807,8 +866,10 @@ export default {
       const adminApplications = path === "/api/admin/fund-applications";
       const adminSiteContent = path === "/api/admin/site-content";
       const adminSettings = path === "/api/admin/settings";
+      const adminOrders = path === "/api/admin/orders";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders ||
+        /^\\/api\\/admin\\/orders\\/\\d+$/.test(path) ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
       if (privateAPI) {
@@ -818,6 +879,41 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminOrders) {
+          if (method === "GET") {
+            const result = await env.DB.prepare("SELECT * FROM customer_orders ORDER BY id DESC").all();
+            return json(result.results || []);
+          }
+          if (method === "POST") {
+            const data = await body(request);
+            if (!data || typeof data.customer_name !== "string" || !data.customer_name.trim() ||
+                typeof data.customer_email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(data.customer_email) ||
+                !Number.isFinite(Number(data.amount)) || Number(data.amount) < 0 ||
+                !["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) {
+              return json({error:"Check the customer and order details."},400);
+            }
+            const result = await env.DB.prepare(
+              "INSERT INTO customer_orders (order_reference,customer_name,customer_email,competition_id,amount,status,payment_reference,admin_notes) VALUES (?,?,?,?,?,?,?,?)"
+            ).bind(
+              String(data.order_reference||"").slice(0,100),data.customer_name.trim().slice(0,160),
+              data.customer_email.trim().toLowerCase().slice(0,200),
+              Number.isInteger(Number(data.competition_id))&&Number(data.competition_id)>0?Number(data.competition_id):null,
+              Number(data.amount),data.status,String(data.payment_reference||"").slice(0,200),
+              String(data.admin_notes||"").slice(0,3000)
+            ).run();
+            return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const orderMatch=path.match(/^\\/api\\/admin\\/orders\\/(\\d+)$/);
+        if(orderMatch&&method==="PATCH"){
+          const data=await body(request);
+          if(!data||!["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) return json({error:"Choose a valid order status."},400);
+          const result=await env.DB.prepare("UPDATE customer_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,Number(orderMatch[1])).run();
+          if(!result.meta?.changes)return json({error:"Order record not found."},404);
+          return json({ok:true});
+        }
 
         if (adminSettings) {
           const allowed = new Set(["business_name","support_email","paw_fund_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
