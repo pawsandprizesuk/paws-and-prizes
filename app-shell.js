@@ -2,7 +2,7 @@
 const photo=(src,alt,extra="")=>'<span class="pp-nav-photo-wrap '+extra+'"><img class="pp-nav-photo" src="'+src+'" alt="'+alt+'" loading="lazy" />'+(extra==="pp-nav-trophy"?'<span class="pp-nav-trophy" aria-hidden="true">🏆</span>':"")+'</span>';
 const iconHome=photo("https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=240&h=240&fit=crop&crop=faces&q=90","Dog");
 const iconCompetition=photo("https://images.unsplash.com/photo-1552053831-71594a27632d?w=240&h=240&fit=crop&crop=faces&q=90","Dog");
-const iconCommunity=photo("https://images.unsplash.com/photo-1573865526739-10659fec78a5?w=240&h=240&fit=crop&crop=faces&q=90","Cat");
+const iconCommunity=photo("https://www.publicdomainpictures.net/pictures/770000/velka/dog-and-cat-peeking-17730444098V6.jpg","Dog and cat together");
 const iconBasket=photo("https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=240&h=240&fit=crop&crop=faces&q=90","Rabbit");
 const iconAccount=photo("https://images.unsplash.com/photo-1558391656-72115af13d76?w=240&h=240&fit=crop&crop=faces&q=90","Fluffy cat");
 const items=[["/","Home",iconHome],["/competitions.html","Competitions",iconCompetition],["/community.html","Community",iconCommunity],["/basket.html","Basket",iconBasket],["/account.html","Account",iconAccount]];
