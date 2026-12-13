@@ -1,0 +1,19 @@
+{
+  "name": "Paws & Prizes UK",
+  "short_name": "Paws & Prizes",
+  "description": "Big prizes. More hope.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbf8ef",
+  "theme_color": "#f4c84b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
