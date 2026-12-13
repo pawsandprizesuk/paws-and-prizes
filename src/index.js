@@ -653,7 +653,7 @@ $("websiteForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={};
  document.querySelectorAll("[data-content-key]").forEach(field=>{
-  if(field.value.trim()) data[field.dataset.contentKey]=field.value.trim();
+  data[field.dataset.contentKey]=field.value.trim();
  });
  const button=$("saveWebsite");button.disabled=true;
  try{
@@ -794,7 +794,7 @@ export default {
         if (adminSiteContent) {
           const allowed = new Set([
             "hero_eyebrow", "hero_copy", "hero_badge_title", "hero_badge_copy",
-            "hope_title", "hope_copy", "hope_image", "fund_title", "fund_copy",
+            "hero_image", "hope_title", "hope_copy", "hope_image", "fund_title", "fund_copy",
             "fund_card_title", "fund_card_copy", "fund_image"
           ]);
           if (method === "GET") {
