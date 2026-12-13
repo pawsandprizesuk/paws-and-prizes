@@ -103,7 +103,7 @@ async function validSession(request, secret) {
 
 function cookie(value, age = SESSION_SECONDS) {
   return COOKIE + "=" + value +
-    "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + age;
+    "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + age;
 }
 
 async function body(request) {
@@ -234,7 +234,7 @@ document.getElementById("login").addEventListener("submit",async function(e){
  const message=document.getElementById("message");
  button.disabled=true;message.textContent="Signing in...";
  try{
-  const r=await fetch("/api/admin/login",{method:"POST",
+  const r=await fetch("/api/admin/login",{method:"POST",credentials:"same-origin",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({email:document.getElementById("email").value,
    password:document.getElementById("password").value})});
@@ -629,7 +629,7 @@ $("exportFinance").addEventListener("click",()=>{
 });
 (async()=>{
  try{
-  const response=await fetch("/api/admin/session");
+  const response=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});
   if(!response.ok){location.replace("/admin/login");return}
   $("fDate").value=new Date().toISOString().slice(0,10);
   await loadAll();
