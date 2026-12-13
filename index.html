@@ -177,7 +177,18 @@
       .hero-actions .button{width:100%}
     }
     @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
-  </style>
+  
+    /* Keep the hero photograph completely clear: its information cards sit beneath it. */
+    .hero-art{display:flex;flex-direction:column;gap:12px;min-height:0}
+    .hero-photo{position:relative;inset:auto;height:520px;min-height:0}
+    .floating-card,.floating-card.top,.floating-card.bottom{position:relative;inset:auto;align-self:flex-start;max-width:min(100%,340px)}
+    .floating-card.bottom{align-self:flex-end}
+    @media(max-width:760px){
+      .hero-art{min-height:0;gap:10px}
+      .hero-photo{inset:auto;height:390px}
+      .floating-card,.floating-card.top,.floating-card.bottom{position:relative;inset:auto;max-width:calc(100% - 8px)}
+    }
+</style>
 </head>
 <body>
   <div class="announcement">🐾 A little excitement. A lot of heart. &nbsp;·&nbsp; We're getting ready to open</div>
@@ -354,7 +365,7 @@
     }
     function placeholder(title){
       const label=encodeURIComponent(String(title||"Paws & Prizes").slice(0,45));
-      return "https://placehold.co/900x600/f4c84b/171b18?text="+label;
+      return "https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=900&q=85";
     }
     function render(items){
       if(!Array.isArray(items)||!items.length){
