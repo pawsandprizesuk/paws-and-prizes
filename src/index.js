@@ -198,6 +198,9 @@ async function ensureTables(env) {
     )
   `).run();
 
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -252,6 +255,9 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  const winnerColumns = await env.DB.prepare("PRAGMA table_info(competition_winners)").all();
+  const winnerColumnNames = new Set((winnerColumns.results || []).map(column => column.name));
+  if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await env.DB.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
   const competitionColumns = await env.DB.prepare("PRAGMA table_info(competitions)").all();
   const competitionColumnNames = new Set((competitionColumns.results || []).map(column => column.name));
   if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
@@ -649,6 +655,8 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="field full"><label for="wNotes">Private admin notes</label><textarea id="wNotes" maxlength="3000"></textarea></div>
  </div><div class="actions"><button class="btn primary" type="submit">Save winner record</button><span id="winnerMessage" role="status"></span></div></form></div>
  <div class="panel"><h2>Winner and fulfilment register</h2><div id="winnerTable" class="table-wrap"></div></div>
+ <div class="panel"><h2>Record verified paid ticket entries</h2><p class="small">Use only after payment has been confirmed. Enter the ticket numbers allocated by your checkout process. This remains a manual import until a payment provider is integrated.</p><form id="ticketEntryForm"><div class="form-grid"><div class="field"><label for="teCompetition">Competition *</label><select id="teCompetition" required></select></div><div class="field"><label for="teOrder">Order reference *</label><input id="teOrder" required maxlength="100"></div><div class="field"><label for="teName">Customer name *</label><input id="teName" required maxlength="160"></div><div class="field"><label for="teEmail">Customer email *</label><input id="teEmail" type="email" required maxlength="200"></div><div class="field"><label for="tePayment">Payment reference *</label><input id="tePayment" required maxlength="200"></div><div class="field full"><label for="teNumbers">Allocated ticket numbers *</label><textarea id="teNumbers" required placeholder="17, 204, 811"></textarea></div></div><div class="actions"><button class="btn primary">Record verified tickets</button><span id="ticketEntryMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Run the competition draw</h2><p class="small">Only closed competitions with a fully reconciled ticket register can be drawn. The system uses Web Crypto, selects unique winners without replacement, stores a SHA-256 entry snapshot and blocks repeat draws.</p><form id="drawForm"><div class="field"><label for="dCompetition">Closed competition *</label><select id="dCompetition" required></select></div><div class="actions"><button class="btn primary">Run secure draw</button><span id="drawMessage" role="status"></span></div></form><div id="drawResults"></div></div>
  <div class="panel"><h2>Competition ticket summary</h2><div id="ticketTable" class="table-wrap"></div></div>
 </section>
 
@@ -750,7 +758,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -832,6 +840,15 @@ function renderActivity(){
  const target=$("activityTable");
  if(!activity.length){target.innerHTML='<div class="empty">No activity has been recorded yet.</div>';return}
  target.innerHTML='<table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>'+activity.map(item=>'<tr><td>'+esc(item.created_at)+'</td><td><strong>'+esc(item.action)+'</strong></td><td>'+esc(item.details||"—")+'</td></tr>').join("")+'</tbody></table>';
+}
+function renderTicketOperations(){
+ const options=competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");
+ const a=$("teCompetition"),av=a.value;a.innerHTML='<option value="">Choose competition</option>'+options;a.value=av;
+ const available=competitions.filter(c=>c.status==="closed"&&!drawRecords.some(d=>Number(d.competition_id)===Number(c.id)));
+ const b=$("dCompetition"),bv=b.value;b.innerHTML='<option value="">Choose closed competition</option>'+available.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");b.value=bv;
+ const counts={};ticketEntries.forEach(e=>{if(e.entry_status==="eligible")counts[e.competition_id]=(counts[e.competition_id]||0)+1});
+ $("ticketTable").innerHTML='<table><thead><tr><th>Competition</th><th>Status</th><th>Capacity</th><th>Eligible entries</th><th>Draw</th></tr></thead><tbody>'+competitions.map(c=>{const d=drawRecords.find(x=>Number(x.competition_id)===Number(c.id));return '<tr><td>'+esc(c.title)+' · #'+c.id+'</td><td>'+statusPill(c.status)+'</td><td>'+num(c.ticket_quantity)+'</td><td>'+ (counts[c.id]||0)+'</td><td>'+(d?'Draw #'+d.id:c.status==="closed"?"Ready":"Not closed")+'</td></tr>'}).join("")+'</tbody></table>';
+ $("drawResults").innerHTML=drawRecords.map(d=>{let w=[];try{w=JSON.parse(d.results_json)}catch{}return '<div class="notice"><strong>Draw #'+d.id+' · '+esc(competitions.find(c=>Number(c.id)===Number(d.competition_id))?.title||"Competition")+'</strong><div class="small">'+d.entries_count+' entries · SHA-256 '+esc(d.entries_hash)+'</div>'+w.map(x=>'<p>'+esc(x.emoji)+' Rank '+x.rank+': <strong>'+esc(x.customer_name)+'</strong> · Ticket #'+x.ticket_number+' · '+esc(x.label)+'</p>').join("")+'</div>'}).join("")||'<div class="empty">No draws recorded.</div>';
 }
 function renderWinners(){
  const compOptions=competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");
@@ -947,9 +964,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderPayouts();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1151,6 +1168,17 @@ $("fundPaymentForm").addEventListener("submit",async e=>{
  try{await api("/api/admin/fund-payments",{method:"POST",body:JSON.stringify(data)});$("fundPaymentForm").reset();setMessage("fundPaymentMessage","Payment recorded. Remember to reconcile it to your bank record.",true);await loadAll()}
  catch(err){setMessage("fundPaymentMessage",err.message)}finally{if(button)button.disabled=false}
 });
+$("ticketEntryForm").addEventListener("submit",async e=>{
+ e.preventDefault();const numbers=value("teNumbers").split(/[\s,;]+/).filter(Boolean).map(Number);
+ if(numbers.some(n=>!Number.isInteger(n))){setMessage("ticketEntryMessage","Enter whole ticket numbers separated by commas or spaces.");return;}
+ const data={competition_id:Number(value("teCompetition")),order_reference:value("teOrder").trim(),customer_name:value("teName").trim(),customer_email:value("teEmail").trim(),payment_reference:value("tePayment").trim(),ticket_numbers:numbers};
+ try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await loadAll()}catch(err){setMessage("ticketEntryMessage",err.message)}
+});
+$("drawForm").addEventListener("submit",async e=>{
+ e.preventDefault();const c=competitions.find(x=>Number(x.id)===Number(value("dCompetition")));if(!c)return;
+ if(!confirm("Run the final draw for "+c.title+"? This permanently records the result and blocks another draw."))return;
+ try{await api("/api/admin/draws",{method:"POST",body:JSON.stringify({competition_id:Number(c.id)})});setMessage("drawMessage","Draw completed and recorded.",true);await loadAll()}catch(err){setMessage("drawMessage",err.message)}
+});
 $("winnerForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={competition_id:Number(value("wCompetition")),winner_name:value("wName").trim(),winner_email:value("wEmail").trim(),draw_date:value("wDrawDate"),verification_status:value("wVerification"),contact_status:value("wContact"),prize_status:value("wPrizeStatus"),dispatch_reference:value("wTracking").trim(),admin_notes:value("wNotes").trim()};
  try{await api("/api/admin/winners",{method:"POST",body:JSON.stringify(data)});$("winnerForm").reset();setMessage("winnerMessage","Winner record saved.",true);await loadAll()}catch(err){setMessage("winnerMessage",err.message)}
@@ -1306,8 +1334,10 @@ export default {
       const adminWinners = path === "/api/admin/winners";
       const adminFundPayments = path === "/api/admin/fund-payments";
       const adminPayouts = path === "/api/admin/payouts";
+      const adminTickets = path === "/api/admin/tickets";
+      const adminDraws = path === "/api/admin/draws";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
@@ -1366,6 +1396,55 @@ export default {
           return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
         }
 
+        if(adminTickets){
+          if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_entries ORDER BY competition_id DESC,ticket_number ASC LIMIT 5000").all();return json(rows.results||[])}
+          if(method==="POST"){
+            const d=await body(request),cid=Number(d?.competition_id),nums=d?.ticket_numbers;
+            if(!Number.isInteger(cid)||cid<1||!Array.isArray(nums)||!nums.length||nums.length>500||typeof d.customer_name!=="string"||!d.customer_name.trim()||typeof d.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.customer_email)||typeof d.order_reference!=="string"||typeof d.payment_reference!=="string")return json({error:"Check the customer, order and ticket details."},400);
+            const c=await env.DB.prepare("SELECT id,status,ticket_quantity,tickets_sold FROM competitions WHERE id=?").bind(cid).first();
+            if(!c||!["live","closed"].includes(c.status))return json({error:"Tickets can only be recorded against a live or closed competition."},400);
+            const list=nums.map(Number),unique=[...new Set(list)];
+            if(unique.length!==list.length||unique.some(n=>!Number.isInteger(n)||n<1||n>Number(c.ticket_quantity)))return json({error:"Ticket numbers must be unique whole numbers within the competition range."},400);
+            if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"The draw is complete; entries are locked."},409);
+            const exists=await env.DB.prepare("SELECT id FROM competition_entries WHERE competition_id=? AND ticket_number IN ("+unique.map(()=>"?").join(",")+")").bind(cid,...unique).all();
+            if((exists.results||[]).length)return json({error:"One or more ticket numbers are already assigned."},409);
+            await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
+            await env.DB.prepare("UPDATE competitions SET tickets_sold=MAX(tickets_sold,(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible')) WHERE id=?").bind(cid,cid).run();
+            await logActivity(env,"Verified ticket entries recorded","Competition #"+cid+" · "+unique.length+" tickets · Order "+d.order_reference.slice(0,80));
+            return json({ok:true,added:unique.length},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        if(adminDraws){
+          if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_draws ORDER BY id DESC").all();return json(rows.results||[])}
+          if(method==="POST"){
+            const d=await body(request),cid=Number(d?.competition_id);
+            if(!Number.isInteger(cid)||cid<1)return json({error:"Choose a competition."},400);
+            const c=await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(cid).first();
+            if(!c||c.status!=="closed")return json({error:"Close the competition before running the draw."},400);
+            if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"A draw has already been recorded. A second draw is blocked."},409);
+            const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
+            if(!entries.length)return json({error:"No eligible paid ticket entries have been recorded."},400);
+            if(Number(c.tickets_sold)!==entries.length)return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);
+            let prizes=[];try{prizes=JSON.parse(c.prize_icons||"[]")}catch{}
+            if(!Array.isArray(prizes)||!prizes.length)prizes=[{rank:1,emoji:"🏆",label:"Main prize"}];
+            prizes=prizes.slice(0,10).sort((a,b)=>Number(a.rank)-Number(b.rank));
+            if(entries.length<prizes.length)return json({error:"There are fewer eligible tickets than prize ranks."},400);
+            const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference})));
+            const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(snapshot));
+            const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+            const pool=entries.slice(),winners=[];
+            function randomIndex(max){const limit=Math.floor(4294967296/max)*max,b=new Uint32Array(1);do{crypto.getRandomValues(b)}while(b[0]>=limit);return b[0]%max}
+            for(const p of prizes){const e=pool.splice(randomIndex(pool.length),1)[0];winners.push({rank:Number(p.rank),emoji:String(p.emoji||""),label:String(p.label||""),ticket_number:Number(e.ticket_number),customer_name:e.customer_name,customer_email:e.customer_email,entry_id:e.id,order_reference:e.order_reference})}
+            const date=new Date().toISOString().slice(0,10);
+            const saved=await env.DB.prepare("INSERT INTO competition_draws (competition_id,draw_date,entries_count,entries_hash,results_json,random_method) VALUES (?,?,?,?,?,?)").bind(cid,date,entries.length,hash,JSON.stringify(winners),"Web Crypto getRandomValues with unbiased rejection sampling; winners selected without replacement").run();
+            const drawId=saved.meta?.last_row_id;
+            for(const w of winners)await env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes,ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(cid,w.customer_name,w.customer_email,date,"pending","not_contacted","not_started","","Draw #"+drawId+" · entry #"+w.entry_id,w.ticket_number).run();
+            await logActivity(env,"Secure competition draw completed","Competition #"+cid+" · "+entries.length+" entries · "+winners.length+" winners · SHA-256 "+hash);
+            return json({ok:true,draw_id:drawId,entries_count:entries.length,entries_hash:hash,results:winners},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
         if(adminWinners){
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM competition_winners ORDER BY draw_date DESC,id DESC").all();return json(result.results||[])}
           if(method==="POST"){
