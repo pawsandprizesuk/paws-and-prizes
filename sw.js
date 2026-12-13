@@ -1,5 +1,5 @@
 const CACHE_NAME = "paws-prizes-shell-v1";
-const APP_SHELL = ["/", "/app-shell.js", "/app-shell.css", "/manifest.webmanifest", "/pwa-icon.svg"];
+const APP_SHELL = ["/", "/app-shell.js", "/app-shell.css", "/manifest.webmanifest", "/pwa-icon.svg", "/offline.html"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
@@ -13,7 +13,7 @@ self.addEventListener("fetch", event => {
   // Never cache admin, account, API, checkout, or other personalised/dynamic responses.
   if (url.pathname.startsWith("/admin") || url.pathname.startsWith("/api/") || ["/account.html", "/basket.html", "/login.html", "/register.html"].includes(url.pathname)) return;
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match("/")));
+    event.respondWith(fetch(request).catch(() => caches.match(request).then(cached => cached || caches.match("/offline.html"))));
     return;
   }
   if (APP_SHELL.includes(url.pathname)) {
