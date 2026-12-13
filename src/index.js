@@ -2366,7 +2366,7 @@ export default {
       return json({ error: "Website assets are unavailable." }, 500);
 
     } catch (error) {
-      console.error("Paws & Prizes Worker error:", error);
+      console.error("Paws & Prizes Worker error:", error?.name || "Error", error?.message || String(error), error?.stack || "");
       return json({ error: "Something went wrong. Please try again." }, 500);
     }
   }
