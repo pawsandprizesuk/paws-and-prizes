@@ -808,6 +808,25 @@ table{min-width:640px}footer{padding-bottom:32px}}
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
  </form>
+ <div class="panel" id="launchPanel">
+  <div class="panel-head"><div><h2>Website launch control</h2><p class="small">The public website stays in setup mode until you deliberately launch it here.</p></div><span class="pill draft" id="launchModeBadge">SETUP MODE</span></div>
+  <div id="launchStatus" class="notice">Loading launch readiness…</div>
+  <h3>Before going live, confirm each item is complete</h3>
+  <div class="form-grid" id="launchChecklist">
+   <div class="field full"><label><input type="checkbox" data-launch-check="legal_review" style="width:auto;margin-right:8px"> Legal review completed; competition structure and rules approved.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="business_registered" style="width:auto;margin-right:8px"> Business registration, banking and required tax arrangements completed.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="payment_approval" style="width:auto;margin-right:8px"> Specialist payment provider has approved this exact business model in writing and checkout has been tested.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="email_verified" style="width:auto;margin-right:8px"> Customer email sending domain is verified and transactional emails have been tested.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="terms_privacy" style="width:auto;margin-right:8px"> Terms, privacy, cookies and free-entry route information are published and reviewed.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="age_controls" style="width:auto;margin-right:8px"> Age and eligibility checks are implemented and tested.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="customer_protection" style="width:auto;margin-right:8px"> Spend limits, customer pauses/self-exclusion and complaints handling are ready.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="draw_testing" style="width:auto;margin-right:8px"> Entry allocation, free-entry parity, draw records and winner workflow have passed end-to-end tests.</label></div>
+   <div class="field full"><label><input type="checkbox" data-launch-check="security_backup" style="width:auto;margin-right:8px"> Security review, access controls and database backup/recovery checks completed.</label></div>
+  </div>
+  <div class="actions"><button class="btn" id="saveLaunchChecklist">Save checklist</button><button class="btn primary" id="goLiveButton" disabled>Make Website Live</button><button class="btn danger" id="maintenanceButton">Switch to maintenance mode</button></div>
+  <p class="small">These boxes are your confirmation that each requirement is genuinely complete; this dashboard does not independently certify legal or provider approval. You can return the site to maintenance mode at any time.</p>
+  <div id="launchMessage" role="status" class="small"></div>
+ </div>
  <div class="panel"><h2>Admin access</h2><p>Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
  <div class="panel"><h2>Integrations still to connect</h2><p>Payment provider, verified orders and ticket allocation, customer emails, refunds, auditable draws, and automated accounting are not active yet.</p></div>
 </section>
@@ -1108,6 +1127,7 @@ function render(){
  $("loadMessage").className="notice";
 }
 async function loadAll(){
+ loadLaunchControl();
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
@@ -1280,6 +1300,36 @@ document.addEventListener("click",async e=>{
   try{await api("/api/admin/orders/"+id,{method:"PATCH",body:JSON.stringify({status})});await loadAll()}
   catch(err){alert(err.message)}
  }
+});
+async function loadLaunchControl(){
+ try{
+  const state=await api("/api/admin/launch");
+  const checks=state.checklist||{};
+  document.querySelectorAll("[data-launch-check]").forEach(input=>{input.checked=checks[input.dataset.launchCheck]===true;});
+  const live=state.site_mode==="live";
+  $("launchModeBadge").textContent=live?"WEBSITE LIVE":"SETUP MODE";
+  $("launchModeBadge").className="pill "+(live?"live":"draft");
+  $("launchStatus").textContent=live?"Your public website is live. Switch to maintenance mode whenever you need to pause public access.":"Your public website is in setup mode. Visitors see a coming-soon page; your private admin remains available.";
+  $("goLiveButton").disabled=live||!Array.from(document.querySelectorAll("[data-launch-check]")).every(input=>input.checked);
+  $("maintenanceButton").disabled=!live;
+ }catch(err){$("launchStatus").textContent="Unable to load launch settings: "+err.message;$("goLiveButton").disabled=true;}
+}
+$("saveLaunchChecklist").addEventListener("click",async()=>{
+ const checks={};document.querySelectorAll("[data-launch-check]").forEach(input=>checks[input.dataset.launchCheck]=input.checked);
+ try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"save_checklist",checklist:checks})});setMessage("launchMessage","Launch checklist saved. The website remains in its current mode.",true);await loadLaunchControl();}
+ catch(err){setMessage("launchMessage",err.message);}
+});
+$("goLiveButton").addEventListener("click",async()=>{
+ const allChecked=Array.from(document.querySelectorAll("[data-launch-check]")).every(input=>input.checked);
+ if(!allChecked){setMessage("launchMessage","Complete every launch check first.");return;}
+ if(!confirm("Make the public Paws & Prizes website live? Only continue after every legal, registration, provider and technical requirement is genuinely complete."))return;
+ try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"go_live"})});setMessage("launchMessage","Website is now live.",true);await loadLaunchControl();}
+ catch(err){setMessage("launchMessage",err.message);}
+});
+$("maintenanceButton").addEventListener("click",async()=>{
+ if(!confirm("Switch the public website to maintenance mode? Your private admin will remain available."))return;
+ try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"maintenance"})});setMessage("launchMessage","Website switched to maintenance mode.",true);await loadLaunchControl();}
+ catch(err){setMessage("launchMessage",err.message);}
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
