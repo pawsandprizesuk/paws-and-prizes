@@ -395,7 +395,7 @@ document.getElementById("login").addEventListener("submit",async function(e){
     var sections=document.querySelectorAll("main section[id^='view-']");
     for(var i=0;i<sections.length;i++) sections[i].classList.add("hidden");
     target.classList.remove("hidden");
-    var nav=document.querySelectorAll("button.nav[data-view]");
+    var nav=document.querySelectorAll(".nav[data-view]");
     for(var j=0;j<nav.length;j++){
       var active=nav[j].getAttribute("data-view")===name;
       nav[j].classList.toggle("active",active);
@@ -405,7 +405,7 @@ document.getElementById("login").addEventListener("submit",async function(e){
     return true;
   }
   document.addEventListener("click",function(event){
-    var button=event.target && event.target.closest ? event.target.closest("button.nav[data-view], [data-goto]") : null;
+    var button=event.target && event.target.closest ? event.target.closest(".nav[data-view], [data-goto]") : null;
     if(!button) return;
     var name=button.getAttribute("data-view") || button.getAttribute("data-goto");
     if(openAdminSection(name)){
@@ -444,7 +444,9 @@ position:sticky;top:0;z-index:5}
 aside{padding:20px 12px;background:#fff;border-right:1px solid var(--line)}
 .nav-label{padding:10px 12px;color:#929292;font-size:11px;font-weight:800;letter-spacing:1px}
 .nav{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:12px;
-border:0;border-radius:9px;background:transparent;color:#555;margin:2px 0}
+border:0;border-radius:9px;background:transparent;color:#555;margin:2px 0;text-decoration:none}
+main:has(section:target) section:not(:target){display:none!important}
+main section:target{display:block!important}
 .nav:hover,.nav.active{background:#fff5d1;color:#272727;font-weight:700}
 main{padding:28px;min-width:0;max-width:1500px;width:100%;margin:auto}
 h1{font-size:28px;line-height:1.2;margin:0 0 8px}
@@ -507,20 +509,20 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 <aside>
  <div>
  <div class="nav-label">BUSINESS</div>
- <button class="nav active" data-view="overview">▦ &nbsp; Overview</button>
- <button class="nav" data-view="competitions">🏆 &nbsp; Competitions</button>
- <button class="nav" data-view="orders">👥 &nbsp; Customers &amp; orders</button>
- <button class="nav" data-view="payouts">💷 &nbsp; Customer payouts</button>
- <button class="nav" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</button>
- <button class="nav" data-view="finances">£ &nbsp; Finances</button>
- <button class="nav" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</button>
- <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
- <button class="nav" data-view="website">🖥 &nbsp; Website editor</button>
+ <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
+ <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
+ <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
+ <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
+ <a class="nav" href="#view-people" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</a>
+ <a class="nav" href="#view-finances" data-view="finances">£ &nbsp; Finances</a>
+ <a class="nav" href="#view-tickets" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</a>
+ <a class="nav" href="#view-pawfund" data-view="pawfund">🐾 &nbsp; Paw Fund</a>
+ <a class="nav" href="#view-website" data-view="website">🖥 &nbsp; Website editor</a>
  <div class="nav-label">MANAGEMENT</div>
- <button class="nav" data-view="health">✓ &nbsp; Business health check</button>
- <button class="nav" data-view="activity">🕘 &nbsp; Activity log</button>
- <button class="nav" data-view="reports">▤ &nbsp; Reports</button>
- <button class="nav" data-view="settings">⚙ &nbsp; Settings</button>
+ <a class="nav" href="#view-health" data-view="health">✓ &nbsp; Business health check</a>
+ <a class="nav" href="#view-activity" data-view="activity">🕘 &nbsp; Activity log</a>
+ <a class="nav" href="#view-reports" data-view="reports">▤ &nbsp; Reports</a>
+ <a class="nav" href="#view-settings" data-view="settings">⚙ &nbsp; Settings</a>
  </div>
 </aside>
 <main>
