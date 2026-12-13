@@ -1866,8 +1866,9 @@ export default {
       const adminTickets = path === "/api/admin/tickets";
       const adminDraws = path === "/api/admin/draws";
       const adminLaunch = path === "/api/admin/launch";
+      const adminTestMembers = path === "/api/admin/test-members";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -1882,6 +1883,12 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminTestMembers) {
+          if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
+          const rows=await env.DB.prepare("SELECT id,display_name,email,status,created_at,last_login_at FROM test_members ORDER BY id DESC LIMIT 250").all();
+          return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
+        }
 
         if (adminLaunch) {
           const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('site_mode','launch_checklist')").all();
