@@ -63,6 +63,10 @@ Keep customer checkout disabled until a specialist payment provider has approved
 5. **Lifecycle automation:** scheduled reminders, closure workflow, draw preparation, winner communications, fulfilment tracking, Paw Fund calculations, owner digest.
 6. **Launch hardening:** security, privacy, age/eligibility controls, responsible-play controls, backups, legal review, payment-provider approval, and full end-to-end tests.
 
+## Website launch control
+
+The development branch adds an owner-only launch control in Admin → Settings. The site defaults to setup mode, public homepage/competition pages show a coming-soon screen, and the public competition API returns no competitions until the owner switches the site live. The launch button requires all nine saved checklist confirmations (legal review, business registration, written payment-provider approval and tested checkout, verified email, terms/privacy/free-entry information, age controls, customer protections, draw testing, and security/backups). The owner can switch back to maintenance mode at any time. These are owner attestations, not independent verification; the feature does not itself implement the outstanding payment/customer systems or make them launch-ready.
+
 ## Current status
 
 The existing site has a private admin dashboard, competition records, manual order/finance records, ticket register, draw records, and activity log. These are useful foundations but are not yet a live payment-to-ticket-to-ledger automation chain. No live customer checkout or automatic ticket allocation should be advertised until the full chain is integrated and tested.
