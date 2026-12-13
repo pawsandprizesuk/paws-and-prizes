@@ -314,7 +314,7 @@ const TEST_COOKIE = "pp_test_session";
 const TEST_SESSION_SECONDS = 60 * 60 * 24 * 7;
 async function passwordDigest(password, salt) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:310000,hash:"SHA-256"},material,256);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:100000,hash:"SHA-256"},material,256);
   return b64(new Uint8Array(bits));
 }
 async function testTokenHash(token) {
