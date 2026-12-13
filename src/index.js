@@ -176,6 +176,28 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS staff_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, role_title TEXT NOT NULL DEFAULT '',
+      worker_type TEXT NOT NULL CHECK(worker_type IN ('employee','contractor')),
+      pay_basis TEXT NOT NULL CHECK(pay_basis IN ('hourly','monthly','annual','per_shift','fixed')),
+      rate_amount REAL NOT NULL DEFAULT 0 CHECK(rate_amount >= 0), start_date TEXT,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
+      notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS payroll_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER NOT NULL, pay_period TEXT NOT NULL,
+      payment_date TEXT NOT NULL, gross_amount REAL NOT NULL DEFAULT 0 CHECK(gross_amount >= 0),
+      employer_cost REAL NOT NULL DEFAULT 0 CHECK(employer_cost >= 0),
+      pension_amount REAL NOT NULL DEFAULT 0 CHECK(pension_amount >= 0),
+      status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','paid')),
+      notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_reference TEXT,
@@ -389,6 +411,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <button class="nav active" data-view="overview">▦ &nbsp; Overview</button>
  <button class="nav" data-view="competitions">🏆 &nbsp; Competitions</button>
  <button class="nav" data-view="orders">👥 &nbsp; Customers &amp; orders</button>
+ <button class="nav" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</button>
  <button class="nav" data-view="finances">£ &nbsp; Finances</button>
  <button class="nav" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</button>
  <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
@@ -469,6 +492,34 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   </div><div class="actions"><button class="btn primary" type="submit" id="saveOrder">Save order record</button><span id="orderMessage" role="status"></span></div></form>
  </div>
  <div class="panel"><div class="panel-head"><h2>Customer and order records</h2><span id="orderCount" class="small">0 records</span></div><div id="ordersTable" class="table-wrap"></div></div>
+</section>
+
+<section id="view-people" class="hidden">
+ <h1>People &amp; payroll</h1><p class="sub">Private register of employees and contractors, with planned and recorded pay costs.</p>
+ <div class="notice"><strong>Manual records only.</strong> This is not payroll software and does not calculate PAYE, National Insurance, pension duties, holiday pay or payslips. Do not store National Insurance numbers, bank details or other highly sensitive personal data here.</div>
+ <div class="panel"><h2>Add a person</h2><form id="staffForm"><div class="form-grid">
+ <div class="field"><label for="staffName">Full name *</label><input id="staffName" maxlength="160" required></div>
+ <div class="field"><label for="staffRole">Role / job title</label><input id="staffRole" maxlength="120"></div>
+ <div class="field"><label for="staffType">Working arrangement</label><select id="staffType"><option value="employee">Employee</option><option value="contractor">Contractor</option></select></div>
+ <div class="field"><label for="staffBasis">Pay basis</label><select id="staffBasis"><option value="hourly">Hourly</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="per_shift">Per shift</option><option value="fixed">Fixed / agreed amount</option></select></div>
+ <div class="field"><label for="staffRate">Rate (£)</label><input id="staffRate" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="staffStart">Start date</label><input id="staffStart" type="date"></div>
+ <div class="field"><label for="staffStatus">Status</label><select id="staffStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+ <div class="field full"><label for="staffNotes">Private notes (no bank or NI details)</label><textarea id="staffNotes" maxlength="2000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Add to people register</button><span id="staffMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>People register</h2><div id="staffTable" class="table-wrap"></div></div>
+ <div class="panel"><h2>Record planned or completed pay</h2><form id="payrollForm"><div class="form-grid">
+ <div class="field"><label for="payStaff">Person *</label><select id="payStaff" required><option value="">Choose a person</option></select></div>
+ <div class="field"><label for="payPeriod">Pay period *</label><input id="payPeriod" maxlength="60" required placeholder="e.g. December 2026"></div>
+ <div class="field"><label for="payDate">Payment date *</label><input id="payDate" type="date" required></div>
+ <div class="field"><label for="payGross">Gross pay / contractor fee (£)</label><input id="payGross" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="payEmployer">Employer costs (£)</label><input id="payEmployer" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="payPension">Employer pension (£)</label><input id="payPension" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="payStatus">Record status</label><select id="payStatus"><option value="planned">Planned</option><option value="paid">Paid</option></select></div>
+ <div class="field full"><label for="payNotes">Reference / notes</label><input id="payNotes" maxlength="500"></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Save pay record</button><span id="payMessage" role="status"></span></div></form></div>
+ <div class="grid"><div class="card"><div class="metric-label">Planned pay costs</div><div class="metric" id="payPlannedTotal">£0.00</div></div><div class="card"><div class="metric-label">Recorded paid costs</div><div class="metric" id="payPaidTotal">£0.00</div></div></div>
+ <div class="panel"><h2>Pay history</h2><div id="payrollTable" class="table-wrap"></div></div>
 </section>
 
 <section id="view-finances" class="hidden">
@@ -604,7 +655,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -677,6 +728,15 @@ function renderActivity(){
  const target=$("activityTable");
  if(!activity.length){target.innerHTML='<div class="empty">No activity has been recorded yet.</div>';return}
  target.innerHTML='<table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>'+activity.map(item=>'<tr><td>'+esc(item.created_at)+'</td><td><strong>'+esc(item.action)+'</strong></td><td>'+esc(item.details||"—")+'</td></tr>').join("")+'</tbody></table>';
+}
+function renderPeople(){
+ const total=e=>num(e.gross_amount)+num(e.employer_cost)+num(e.pension_amount);
+ $("staffTable").innerHTML=staffMembers.length?'<table><thead><tr><th>Name</th><th>Role</th><th>Type</th><th>Pay basis / rate</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+staffMembers.map(p=>'<tr><td><strong>'+esc(p.full_name)+'</strong><div class="small">#'+p.id+'</div></td><td>'+esc(p.role_title||"—")+'</td><td>'+esc(p.worker_type)+'</td><td>'+esc(p.pay_basis.replace("_"," "))+' · '+money(p.rate_amount)+'</td><td><select data-staff-status="'+p.id+'"><option value="active" '+(p.status==="active"?"selected":"")+'>Active</option><option value="inactive" '+(p.status==="inactive"?"selected":"")+'>Inactive</option></select> <button class="btn" data-staff-save="'+p.id+'">Save</button></td><td>'+esc(p.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No people added yet.</div>';
+ const select=$("payStaff"),selected=select.value;
+ select.innerHTML='<option value="">Choose a person</option>'+staffMembers.map(p=>'<option value="'+p.id+'">'+esc(p.full_name)+' · '+esc(p.worker_type)+'</option>').join('');select.value=selected;
+ $("payPlannedTotal").textContent=money(payrollEntries.filter(e=>e.status==="planned").reduce((n,e)=>n+total(e),0));
+ $("payPaidTotal").textContent=money(payrollEntries.filter(e=>e.status==="paid").reduce((n,e)=>n+total(e),0));
+ $("payrollTable").innerHTML=payrollEntries.length?'<table><thead><tr><th>Person</th><th>Period</th><th>Payment date</th><th>Gross / fee</th><th>Employer costs</th><th>Pension</th><th>Total cost</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+payrollEntries.map(e=>'<tr><td>'+esc(staffMembers.find(p=>String(p.id)===String(e.staff_id))?.full_name||("Person #"+e.staff_id))+'</td><td>'+esc(e.pay_period)+'</td><td>'+esc(e.payment_date)+'</td><td>'+money(e.gross_amount)+'</td><td>'+money(e.employer_cost)+'</td><td>'+money(e.pension_amount)+'</td><td><strong>'+money(total(e))+'</strong></td><td>'+statusPill(e.status)+'</td><td>'+esc(e.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No pay records yet.</div>';
 }
 function renderOrders(){
  const list=$("ordersTable");
@@ -772,9 +832,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];render();renderMoneyPots();renderPotLedger();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -920,6 +980,19 @@ $("websiteForm").addEventListener("submit",async e=>{
  }catch(err){setMessage("websiteMessage",err.message)}
  finally{button.disabled=false}
 });
+$("staffForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={full_name:value("staffName").trim(),role_title:value("staffRole").trim(),worker_type:value("staffType"),pay_basis:value("staffBasis"),rate_amount:Number(value("staffRate")),start_date:value("staffStart"),status:value("staffStatus"),notes:value("staffNotes").trim()};
+ try{await api("/api/admin/staff",{method:"POST",body:JSON.stringify(data)});$("staffForm").reset();$("staffRate").value="0";setMessage("staffMessage","Person added.",true);await loadAll()}catch(err){setMessage("staffMessage",err.message)}
+});
+$("payrollForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={staff_id:Number(value("payStaff")),pay_period:value("payPeriod").trim(),payment_date:value("payDate"),gross_amount:Number(value("payGross")),employer_cost:Number(value("payEmployer")),pension_amount:Number(value("payPension")),status:value("payStatus"),notes:value("payNotes").trim()};
+ try{await api("/api/admin/payroll",{method:"POST",body:JSON.stringify(data)});$("payrollForm").reset();$("payDate").value=new Date().toISOString().slice(0,10);setMessage("payMessage","Pay record saved.",true);await loadAll()}catch(err){setMessage("payMessage",err.message)}
+});
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-staff-save]");if(!b)return;
+ const id=b.dataset.staffSave,status=document.querySelector('[data-staff-status="'+id+'"]').value;
+ try{await api("/api/admin/staff/"+id,{method:"PATCH",body:JSON.stringify({status})});await loadAll()}catch(err){alert(err.message)}
+});
 $("potMovementForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={pot_key:value("potName"),movement_type:value("potAction"),amount:Number(value("potAmount")),movement_date:value("potDate"),note:value("potNote").trim()};
@@ -956,7 +1029,7 @@ $("exportFinance").addEventListener("click",()=>{
  try{
   const response=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});
   if(!response.ok){location.replace("/admin/login");return}
-  $("fDate").value=new Date().toISOString().slice(0,10);$("potDate").value=new Date().toISOString().slice(0,10);
+  $("fDate").value=new Date().toISOString().slice(0,10);$("potDate").value=new Date().toISOString().slice(0,10);$("payDate").value=new Date().toISOString().slice(0,10);
   await loadAll();
  }catch(e){$("loadMessage").textContent="Unable to check your session. Please sign in again."}
 })();
@@ -1048,8 +1121,11 @@ export default {
       const adminOrders = path === "/api/admin/orders";
       const adminActivity = path === "/api/admin/activity";
       const adminPotMovements = path === "/api/admin/pot-movements";
+      const adminStaff = path === "/api/admin/staff";
+      const adminPayroll = path === "/api/admin/payroll";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll ||
+        /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
@@ -1060,6 +1136,35 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminStaff) {
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM staff_members ORDER BY status ASC,full_name COLLATE NOCASE").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request);
+            if(!data||typeof data.full_name!=="string"||!data.full_name.trim()||!["employee","contractor"].includes(data.worker_type)||!["hourly","monthly","annual","per_shift","fixed"].includes(data.pay_basis)||!Number.isFinite(Number(data.rate_amount))||Number(data.rate_amount)<0||!["active","inactive"].includes(data.status)||typeof data.notes!=="string")return json({error:"Check the person details."},400);
+            const result=await env.DB.prepare("INSERT INTO staff_members (full_name,role_title,worker_type,pay_basis,rate_amount,start_date,status,notes) VALUES (?,?,?,?,?,?,?,?)").bind(data.full_name.trim().slice(0,160),String(data.role_title||"").slice(0,120),data.worker_type,data.pay_basis,Number(data.rate_amount),/^\d{4}-\d{2}-\d{2}$/.test(data.start_date||"")?data.start_date:null,data.status,data.notes.slice(0,2000)).run();
+            await logActivity(env,"Person added to register","Person #"+result.meta?.last_row_id+" · "+data.full_name.trim().slice(0,120));return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const staffMatch=path.match(/^\/api\/admin\/staff\/(\d+)$/);
+        if(staffMatch&&method==="PATCH"){
+          const data=await body(request);if(!data||!["active","inactive"].includes(data.status))return json({error:"Choose a valid status."},400);
+          const result=await env.DB.prepare("UPDATE staff_members SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,Number(staffMatch[1])).run();
+          if(!result.meta?.changes)return json({error:"Person not found."},404);
+          await logActivity(env,"People register updated","Person #"+Number(staffMatch[1])+" · "+data.status);return json({ok:true});
+        }
+        if(adminPayroll){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM payroll_entries ORDER BY payment_date DESC,id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request);const amounts=["gross_amount","employer_cost","pension_amount"].map(k=>Number(data?.[k]));
+            if(!data||!Number.isInteger(Number(data.staff_id))||Number(data.staff_id)<1||typeof data.pay_period!=="string"||!data.pay_period.trim()||typeof data.payment_date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(data.payment_date)||amounts.some(n=>!Number.isFinite(n)||n<0)||!["planned","paid"].includes(data.status)||typeof data.notes!=="string")return json({error:"Check the pay record details."},400);
+            const person=await env.DB.prepare("SELECT id FROM staff_members WHERE id=?").bind(Number(data.staff_id)).first();if(!person)return json({error:"Choose a person in the register."},400);
+            const result=await env.DB.prepare("INSERT INTO payroll_entries (staff_id,pay_period,payment_date,gross_amount,employer_cost,pension_amount,status,notes) VALUES (?,?,?,?,?,?,?,?)").bind(Number(data.staff_id),data.pay_period.trim().slice(0,60),data.payment_date,...amounts,data.status,data.notes.slice(0,500)).run();
+            await logActivity(env,"Pay record added","Pay record #"+result.meta?.last_row_id+" · "+data.status);return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
 
         if (adminPotMovements) {
           const potKeys=["prize","vat","operating","payroll","corporation_tax","paw_fund","retained_profit"];
