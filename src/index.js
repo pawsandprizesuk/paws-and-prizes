@@ -687,7 +687,7 @@ function renderMoneyPots(){
  const taxableEstimate=Math.max(0,income-expenses);
  const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
  const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
- const remaining=Math.max(0,afterTax-fund);
+ const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
 function renderSettingsForm(){
