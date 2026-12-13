@@ -1027,6 +1027,8 @@ function previewCompetition(){
  '<p>'+esc(c.description||"Add a description to tell customers about this competition.")+'</p>'+
  '<p><strong>Prize:</strong> '+esc(c.prize||"Not set")+(c.prize_value?' · '+money(c.prize_value):'')+'</p>'+
  '<p><strong>Ticket price:</strong> '+money(c.ticket_price)+' · <strong>Tickets:</strong> '+c.ticket_quantity.toLocaleString("en-GB")+'</p>'+
+ (markers.length?'<p><strong>Special prize markers:</strong> '+markers.map(m=>esc(m.emoji)+" "+esc(m.label||("Prize rank "+m.rank))).join(" · ")+'</p>':"")+
+ (c.prize_icons_error?'<p class="error">'+esc(c.prize_icons_error)+'</p>':"")+
  '<p><strong>Starts:</strong> '+esc(c.start_date||"Not set")+'<br><strong>Closes:</strong> '+esc(c.closing_date||"Not set")+'</p>'+
  '<h3>Competition rules</h3><p>'+esc(c.rules||"Rules have not been added yet.")+'</p>';
  $("compPreview").classList.remove("hidden");
