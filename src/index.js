@@ -176,6 +176,18 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS paw_fund_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      application_id INTEGER NOT NULL,
+      payment_date TEXT NOT NULL,
+      amount REAL NOT NULL CHECK(amount > 0),
+      payment_reference TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       competition_id INTEGER NOT NULL,
@@ -593,6 +605,15 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 <section id="view-pawfund" class="hidden">
  <h1>Paw Fund</h1><p class="sub">Support for animals and the people who care for them.</p>
  <div class="notice"><strong>Applications are CLOSED.</strong><p>There is currently no public application form. This remains closed until you choose to open the fund and have the application process ready.</p></div>
+ <div class="panel"><h2>Record an award payment</h2><p class="small">Record money only after it has actually been paid. Multiple payments can be recorded against one approved award.</p><form id="fundPaymentForm"><div class="form-grid">
+ <div class="field"><label for="fpApplication">Approved application *</label><select id="fpApplication" required><option value="">Choose an approved application</option></select></div>
+ <div class="field"><label for="fpDate">Payment date *</label><input id="fpDate" type="date" required></div>
+ <div class="field"><label for="fpAmount">Amount actually paid (£) *</label><input id="fpAmount" type="number" min="0.01" step="0.01" required></div>
+ <div class="field"><label for="fpReference">Bank / payment reference</label><input id="fpReference" maxlength="200"></div>
+ <div class="field full"><label for="fpNotes">Private notes</label><textarea id="fpNotes" maxlength="2000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Record payment</button><span id="fundPaymentMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Award payment position</h2><div id="fundPaymentSummary" class="grid"></div></div>
+ <div class="panel"><h2>Payment history</h2><div id="fundPaymentTable" class="table-wrap"></div></div>
  <div class="grid">
  <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="pPotential">£0.00</div><div class="small">Estimate from positive recorded ledger profit</div></div>
  <div class="card"><div class="metric-label">Applications recorded</div><div class="metric" id="pCount">0</div><div class="small">Applications already stored</div></div>
@@ -679,7 +700,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -713,6 +734,15 @@ function transactionTable(items){
  if(!items.length)return '<div class="empty">No finance transactions recorded yet.</div>';
  return '<table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Competition</th><th>Amount</th><th></th></tr></thead><tbody>'+
  items.map(t=>'<tr><td>'+esc(t.transaction_date)+'</td><td>'+esc(t.type)+'</td><td>'+esc(t.category)+'</td><td>'+esc(t.description)+'</td><td>'+esc(t.competition_id||"—")+'</td><td>'+money(t.amount)+'</td><td><button class="btn danger" data-txdelete="'+t.id+'">Delete</button></td></tr>').join("")+'</tbody></table>';
+}
+function renderFundPayments(){
+ const approved=applications.filter(a=>["approved","paid"].includes(a.status));
+ const select=$("fpApplication"),previous=select.value;
+ select.innerHTML='<option value="">Choose an approved application</option>'+approved.map(a=>'<option value="'+a.id+'">#'+a.id+' · '+esc(a.applicant_name)+' · Award '+money(a.award_amount)+'</option>').join("");select.value=previous;
+ const paidByApp={};fundPayments.forEach(p=>paidByApp[p.application_id]=(paidByApp[p.application_id]||0)+num(p.amount));
+ const totalAward=approved.reduce((n,a)=>n+num(a.award_amount),0),totalPaid=approved.reduce((n,a)=>n+(paidByApp[a.id]||0),0),remaining=Math.max(0,totalAward-totalPaid);
+ $("fundPaymentSummary").innerHTML=[["Approved awards",totalAward],["Payments recorded",totalPaid],["Award balance remaining",remaining]].map(([label,v])=>'<div class="card"><div class="metric-label">'+label+'</div><div class="metric">'+money(v)+'</div></div>').join("");
+ $("fundPaymentTable").innerHTML=fundPayments.length?'<table><thead><tr><th>Date</th><th>Applicant / application</th><th>Paid</th><th>Reference</th><th>Notes</th></tr></thead><tbody>'+fundPayments.map(p=>'<tr><td>'+esc(p.payment_date)+'</td><td>'+esc(applications.find(a=>String(a.id)===String(p.application_id))?.applicant_name||("Application #"+p.application_id))+'<div class="small">Application #'+p.application_id+'</div></td><td>'+money(p.amount)+'</td><td>'+esc(p.payment_reference||"—")+'</td><td>'+esc(p.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No award payments recorded yet.</div>';
 }
 function applicationTable(items){
  if(!items.length)return '<div class="empty">No applications recorded. Applications are currently closed.</div>';
@@ -851,7 +881,7 @@ function render(){
  $("allComps").innerHTML=compTable(competitions);$("compCount").textContent=competitions.length+" competitions";
  $("transactions").innerHTML=transactionTable(transactions);
  renderPrizeCommitments();
- $("applications").innerHTML=applicationTable(applications);
+ $("applications").innerHTML=applicationTable(applications);renderFundPayments();
  $("ticketTable").innerHTML=compTable(competitions);renderWinners();
  $("reportComps").innerHTML=compTable(competitions);
  $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
@@ -862,9 +892,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1009,6 +1039,12 @@ $("websiteForm").addEventListener("submit",async e=>{
   setMessage("websiteMessage","Website changes saved. Refresh the public website to see them.",true);
  }catch(err){setMessage("websiteMessage",err.message)}
  finally{button.disabled=false}
+});
+$("fundPaymentForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={application_id:Number(value("fpApplication")),payment_date:value("fpDate"),amount:Number(value("fpAmount")),payment_reference:value("fpReference").trim(),notes:value("fpNotes").trim()};
+ const button=e.submitter;if(button)button.disabled=true;
+ try{await api("/api/admin/fund-payments",{method:"POST",body:JSON.stringify(data)});$("fundPaymentForm").reset();setMessage("fundPaymentMessage","Payment recorded. Remember to reconcile it to your bank record.",true);await loadAll()}
+ catch(err){setMessage("fundPaymentMessage",err.message)}finally{if(button)button.disabled=false}
 });
 $("winnerForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={competition_id:Number(value("wCompetition")),winner_name:value("wName").trim(),winner_email:value("wEmail").trim(),draw_date:value("wDrawDate"),verification_status:value("wVerification"),contact_status:value("wContact"),prize_status:value("wPrizeStatus"),dispatch_reference:value("wTracking").trim(),admin_notes:value("wNotes").trim()};
@@ -1163,8 +1199,9 @@ export default {
       const adminStaff = path === "/api/admin/staff";
       const adminPayroll = path === "/api/admin/payroll";
       const adminWinners = path === "/api/admin/winners";
+      const adminFundPayments = path === "/api/admin/fund-payments";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
@@ -1177,6 +1214,24 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if(adminFundPayments){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM paw_fund_payments ORDER BY payment_date DESC,id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request),amount=Number(data?.amount);
+            if(!data||!Number.isInteger(Number(data.application_id))||Number(data.application_id)<1||typeof data.payment_date!=="string"||!/^d{4}-d{2}-d{2}$/.test(data.payment_date)||!Number.isFinite(amount)||amount<=0||typeof data.payment_reference!=="string"||typeof data.notes!=="string")return json({error:"Check the payment date, amount and application."},400);
+            const application=await env.DB.prepare("SELECT id,award_amount,status,applicant_name FROM fund_applications WHERE id=?").bind(Number(data.application_id)).first();
+            if(!application||!["approved","paid"].includes(application.status)||Number(application.award_amount)<=0)return json({error:"Choose an application with an approved award amount."},400);
+            const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM paw_fund_payments WHERE application_id=?").bind(Number(data.application_id)).first();
+            if(amount>Math.max(0,Number(application.award_amount)-Number(paid?.total||0))+0.000001)return json({error:"This payment is greater than the remaining approved award balance."},400);
+            const result=await env.DB.prepare("INSERT INTO paw_fund_payments (application_id,payment_date,amount,payment_reference,notes) VALUES (?,?,?,?,?)").bind(Number(data.application_id),data.payment_date,amount,data.payment_reference.trim().slice(0,200),data.notes.trim().slice(0,2000)).run();
+            const newPaid=Number(paid?.total||0)+amount;
+            if(newPaid+0.000001>=Number(application.award_amount))await env.DB.prepare("UPDATE fund_applications SET status='paid',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(Number(data.application_id)).run();
+            await logActivity(env,"Paw Fund award payment recorded","Application #"+Number(data.application_id)+" · £"+amount.toFixed(2));
+            return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
 
         if(adminWinners){
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM competition_winners ORDER BY draw_date DESC,id DESC").all();return json(result.results||[])}
