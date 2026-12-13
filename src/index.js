@@ -504,6 +504,7 @@ footer{color:#888;font-size:12px;padding:22px 0}
 .welcome-copy{position:relative;z-index:1}.welcome-kicker{font-size:11px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:#96700d;margin-bottom:7px}.admin-welcome h1{font-size:25px;margin:0 0 7px}.admin-welcome p{margin:0;color:#685b37;max-width:520px}.welcome-photo{height:150px;width:100%;object-fit:cover;border-radius:15px;box-shadow:0 8px 20px rgba(55,37,8,.14)}
 .pet-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 24px}.pet-tile{position:relative;min-height:118px;border-radius:15px;overflow:hidden;background:#f4e8c8}.pet-tile img{display:block;width:100%;height:118px;object-fit:cover;transition:transform .25s}.pet-tile span{position:absolute;left:9px;bottom:8px;padding:5px 9px;border-radius:20px;background:rgba(255,255,255,.92);font-size:11px;font-weight:800;color:#493b1c}
 .card,.panel{box-shadow:0 3px 14px rgba(62,48,14,.035)}.card{border-radius:15px}.panel{border-radius:16px}.nav.active{box-shadow:inset 3px 0 #e4bd39}
+.site-photo-preview-wrap{margin-top:9px;max-width:360px}.site-photo-preview{display:block;width:100%;max-height:190px;object-fit:cover;border:1px solid var(--line);border-radius:12px;background:#f8f3e7}.site-photo-preview[hidden]{display:none}
 @media(max-width:560px){.admin-welcome{grid-template-columns:1fr 112px;gap:10px;padding:15px;margin-bottom:18px;border-radius:16px}.admin-welcome h1{font-size:19px}.admin-welcome p{font-size:12px;line-height:1.4}.welcome-photo{height:112px;border-radius:12px}.welcome-kicker{font-size:9px}.pet-gallery{gap:7px;margin:14px 0 18px}.pet-tile,.pet-tile img{height:94px;min-height:94px}.pet-tile span{left:5px;bottom:5px;padding:4px 6px;font-size:9px}}
 @media(max-width:900px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);
 display:flex;gap:4px;overflow-x:auto;padding:8px;scrollbar-width:thin;overscroll-behavior-x:contain}
@@ -851,14 +852,14 @@ table{min-width:640px}footer{padding-bottom:32px}}
    <div class="field full"><label for="site_hero_copy">Intro text</label><textarea id="site_hero_copy" data-content-key="hero_copy"></textarea></div>
    <div class="field"><label for="site_hero_badge_title">Photo badge heading</label><input id="site_hero_badge_title" data-content-key="hero_badge_title"></div>
    <div class="field"><label for="site_hero_badge_copy">Photo badge text</label><input id="site_hero_badge_copy" data-content-key="hero_badge_copy"></div>
-   <div class="field full"><label for="site_hero_image">Hero image URL</label><input id="site_hero_image" type="url" data-content-key="hero_image" placeholder="https://..."></div>
+   <div class="field full"><label for="site_hero_image">Main hero photo</label><input id="site_hero_image" type="url" data-content-key="hero_image" data-photo-key="hero_image" placeholder="Paste image address (https://...)"><p class="small">Google Images: open the original image, then copy its image address. Use photos you own or have permission to use.</p><div class="site-photo-preview-wrap"><img id="preview_hero_image" class="site-photo-preview" alt="Hero photo preview" hidden></div></div>
   </div>
   <hr>
   <h2>Give hope section</h2>
   <div class="form-grid">
    <div class="field full"><label for="site_hope_title">Heading</label><textarea id="site_hope_title" data-content-key="hope_title"></textarea></div>
    <div class="field full"><label for="site_hope_copy">Text</label><textarea id="site_hope_copy" data-content-key="hope_copy"></textarea></div>
-   <div class="field full"><label for="site_hope_image">Image URL</label><input id="site_hope_image" type="url" data-content-key="hope_image" placeholder="https://..."></div>
+   <div class="field full"><label for="site_hope_image">Purpose section photo</label><input id="site_hope_image" type="url" data-content-key="hope_image" data-photo-key="hope_image" placeholder="Paste image address (https://...)"><div class="site-photo-preview-wrap"><img id="preview_hope_image" class="site-photo-preview" alt="Purpose photo preview" hidden></div></div>
   </div>
   <hr>
   <h2>Paw Fund section</h2>
@@ -867,6 +868,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
    <div class="field full"><label for="site_fund_copy">Main text</label><textarea id="site_fund_copy" data-content-key="fund_copy"></textarea></div>
    <div class="field"><label for="site_fund_card_title">Card heading</label><input id="site_fund_card_title" data-content-key="fund_card_title"></div>
    <div class="field"><label for="site_fund_card_copy">Card text</label><textarea id="site_fund_card_copy" data-content-key="fund_card_copy"></textarea></div>
+   <div class="field full"><label for="site_fund_image">Paw Fund veterinary / animal-care photo</label><input id="site_fund_image" type="url" data-content-key="fund_image" data-photo-key="fund_image" placeholder="Paste image address (https://...)"><div class="site-photo-preview-wrap"><img id="preview_fund_image" class="site-photo-preview" alt="Paw Fund photo preview" hidden></div></div>
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveWebsite">Save website changes</button><span id="websiteMessage" role="status"></span></div>
  </form>
@@ -1213,12 +1215,24 @@ function renderPlanChecklist(){
  const boxes=host.querySelectorAll("[data-plan-task]"),done=[...boxes].filter(x=>x.checked).length,pct=boxes.length?Math.round(done/boxes.length*100):0;
  $("planProgressLabel").textContent=pct+"% complete";$("planProgressBar").style.width=pct+"%";
 }
+function updateSitePhotoPreview(field){
+ const key=field.dataset.photoKey;
+ const preview=$("preview_"+key);
+ if(!preview)return;
+ const url=String(field.value||"").trim();
+ if(/^https:\/\//i.test(url)){
+  preview.src=url;preview.hidden=false;
+  preview.onerror=()=>{preview.hidden=true};
+ }else{preview.removeAttribute("src");preview.hidden=true}
+}
 function renderWebsiteForm(){
  document.querySelectorAll("[data-content-key]").forEach(field=>{
   const key=field.dataset.contentKey;
   field.value=siteContent[key] || "";
+  if(field.dataset.photoKey)updateSitePhotoPreview(field);
  });
 }
+document.querySelectorAll("[data-photo-key]").forEach(field=>field.addEventListener("input",()=>updateSitePhotoPreview(field)));
 function render(){
  const turnover=competitions.reduce((s,c)=>s+num(c.ticket_price)*num(c.tickets_sold),0);
  const sold=competitions.reduce((s,c)=>s+num(c.tickets_sold),0);
@@ -2044,6 +2058,12 @@ export default {
             if (!entries.length || entries.some(([key, value]) =>
               !allowed.has(key) || typeof value !== "string" || value.length > 5000
             )) return json({ error: "Check the website content fields." }, 400);
+            for (const key of ["hero_image","hope_image","fund_image"]) {
+              const image = data[key];
+              if (image && (image.length > 2048 || !/^https:\/\//i.test(image))) {
+                return json({ error: "Photo links must be secure HTTPS image addresses." }, 400);
+              }
+            }
             for (const [key, value] of entries) {
               await env.DB.prepare(
                 "INSERT INTO site_content (content_key, content_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(content_key) DO UPDATE SET content_value=excluded.content_value, updated_at=CURRENT_TIMESTAMP"

@@ -231,7 +231,7 @@
         </div>
         <div class="hero-art">
           <div class="hero-photo">
-            <img src="https://cdn.wenderpets.com/images/breeds/webp/goldendoodle.webp" alt="Lucky, an apricot Goldendoodle sitting for a professional portrait" fetchpriority="high">
+            <img id="homepageHeroPhoto" src="https://cdn.wenderpets.com/images/breeds/webp/goldendoodle.webp" alt="Lucky, an apricot Goldendoodle sitting for a professional portrait" fetchpriority="high">
             <div class="photo-label"><small>Meet Lucky</small><strong>A Little Luck. A Lot of Love.</strong></div>
           </div>
           <div class="floating-card top"><div class="float-icon">✨</div><strong>A feel-good kind of prize</strong><small>Fun with a purpose</small></div>
@@ -269,7 +269,7 @@
           <a class="button button-dark" href="/paw-fund.html">Find out about the Paw Fund <span aria-hidden="true">→</span></a>
         </div>
         <div class="purpose-art">
-          <img src="https://images.pexels.com/photos/18159519/pexels-photo-18159519/free-photo-of-portrait-of-a-little-cat.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260" alt="A ginger cat with bright green eyes in a professional portrait" loading="lazy">
+          <img id="homepagePurposePhoto" src="https://images.pexels.com/photos/18159519/pexels-photo-18159519/free-photo-of-portrait-of-a-little-cat.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260" alt="A ginger cat with bright green eyes in a professional portrait" loading="lazy">
           <div class="purpose-stamp">PETS FIRST<br>ALWAYS 🐾</div>
         </div>
       </div>
@@ -296,7 +296,7 @@
           <p class="section-intro">Our ambition is to help animals and pet families facing difficult times — from support with essential care to practical help when it's needed most. We'll share how the fund works, its eligibility criteria and updates openly once the programme is ready.</p>
         </div>
         <div class="fund-card">
-          <img class="fund-photo" src="https://images.pexels.com/photos/6235648/pexels-photo-6235648.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260" alt="A fluffy Pomeranian receiving a gentle veterinary check-up" loading="lazy">
+          <img id="homepageFundPhoto" class="fund-photo" src="https://images.pexels.com/photos/6235648/pexels-photo-6235648.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260" alt="A fluffy Pomeranian receiving a gentle veterinary check-up" loading="lazy">
           <div class="paw">🐾</div>
           <h3>Small wins can make a big difference.</h3>
           <p>We aim to allocate 5% of business profits to the Paw Fund. The fund's arrangements, reporting and application process will be published before it begins accepting applications.</p>
@@ -343,6 +343,19 @@
   <script>
     const grid=document.getElementById("competitionGrid");
     const menu=document.getElementById("siteNav");
+    async function loadHomepagePhotos(){
+      try{
+        const response=await fetch("/api/site-content",{headers:{"Accept":"application/json"}});
+        if(!response.ok)return;
+        const content=await response.json();
+        const photos=[["hero_image","homepageHeroPhoto"],["hope_image","homepagePurposePhoto"],["fund_image","homepageFundPhoto"]];
+        photos.forEach(([key,id])=>{
+          const url=String(content[key]||"").trim(),img=document.getElementById(id);
+          if(img&&/^https:\/\//i.test(url))img.src=url;
+        });
+      }catch(error){console.warn("Homepage photo settings could not be loaded.",error)}
+    }
+    loadHomepagePhotos();
     const menuButton=document.getElementById("menuToggle");
     document.getElementById("year").textContent=new Date().getFullYear();
 
