@@ -534,6 +534,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <div>
  <div class="nav-label">BUSINESS</div>
  <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
+ <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
@@ -742,6 +743,13 @@ table{min-width:640px}footer{padding-bottom:32px}}
  </div>
  <div class="panel"><h2>Application management</h2><p class="small">When the public form is built and opened, submissions will appear here for review. Sensitive applicant information must remain private.</p><div id="applications" class="table-wrap"></div></div>
  <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
+</section>
+
+<section id="view-business-plan" class="hidden">
+ <h1>Business Plan &amp; Launch HQ</h1><p class="sub">Your step-by-step business roadmap. Tick off work as it is genuinely completed and keep evidence for approvals.</p>
+ <div class="panel"><div class="panel-head"><div><h2>Pre-launch progress</h2><p class="small">Progress is saved in your private admin settings. A tick is your record, not independent legal or provider approval.</p></div><span class="pill draft" id="planProgressLabel">0% complete</span></div><div class="progress"><span id="planProgressBar" style="width:0%"></span></div><div id="planChecklist" class="plan-checklist"></div><div class="actions"><button class="btn primary" id="savePlanProgress">Save progress</button><span id="planMessage" role="status"></span></div></div>
+ <div class="panel"><h2>Full business plan and master checklist</h2><p>The full working document covers the business model, website, customer journey, automation, legal and regulatory review, finance, payment providers, brand, social media, customer protection, prize sourcing, Paw Fund, security, testing and launch operations.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/chatgpt/automation-foundation/BUSINESS_PLAN_AND_LAUNCH_CHECKLIST.md" target="_blank" rel="noopener">Open the complete business plan and master checklist</a></p></div>
+ <div class="panel"><h2>Social media setup</h2><p>We will create and secure the brand's social accounts in stages. This dashboard tracks the work; it cannot create accounts or accept platform terms on your behalf.</p><ul><li>Facebook Page and Meta business portfolio</li><li>Instagram professional account linked to Meta</li><li>TikTok account, subject to the content and advertising plan</li><li>YouTube channel for explainers and winner updates</li><li>Consistent handles, profile images, bios, contact details, MFA and recovery records</li><li>30-day content calendar, post templates, moderation rules and launch announcement</li></ul></div>
 </section>
 
 <section id="view-health" class="hidden">
@@ -1091,6 +1099,22 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
  $("sNotes").value=ownerSettings.internal_notes||"";
 }
+const PLAN_GROUPS=[
+ ["Business foundations",["Choose and register the business structure/name","Confirm business banking, bookkeeping, tax and insurance arrangements","Secure domain, business email, password manager and MFA"]],
+ ["Legal and compliance",["Obtain written legal review of the competition model and free-entry route","Approve competition terms, privacy, cookies, complaints and customer disclosures","Confirm age checks, customer protection and data-protection obligations"]],
+ ["Payments and automation",["Obtain written specialist payment-provider approval","Build hosted checkout, signed webhooks and idempotent payment records","Automate verified ticket allocation, refunds and reconciliation"]],
+ ["Website and customers",["Complete public pages and mobile testing","Build secure customer accounts, verification and recovery","Build saved pet companions, order history, tickets and notifications"]],
+ ["Brand and social media",["Finalise logo, colours, domain and brand assets","Create and secure Facebook and Instagram pages","Create other chosen social channels and profile assets","Prepare 30-day content calendar and moderation process"]],
+ ["Prizes and Paw Fund",["Verify prize suppliers, availability, invoices and fulfilment costs","Complete winner contact, dispatch and proof-of-delivery process","Approve Paw Fund criteria, privacy, records and transparent reporting"]],
+ ["Security and launch",["Complete security review, backups, monitoring and incident plan","Pass payment, free-entry, draw, refund and end-to-end tests","Complete launch rehearsal, reconcile records and obtain final sign-offs"]]
+];
+function renderPlanChecklist(){
+ const host=$("planChecklist");if(!host)return;
+ let progress={};try{progress=JSON.parse(ownerSettings.plan_progress||"{}")}catch{}
+ host.innerHTML=PLAN_GROUPS.map(([group,tasks],g)=>'<div class="plan-group"><h3>'+group+'</h3>'+tasks.map((task,t)=>{const key=g+"_"+t;return '<label class="plan-task"><input type="checkbox" data-plan-task="'+key+'" '+(progress[key]?'checked':'')+'> <span>'+task+'</span></label>'}).join("")+'</div>').join("");
+ const boxes=host.querySelectorAll("[data-plan-task]"),done=[...boxes].filter(x=>x.checked).length,pct=boxes.length?Math.round(done/boxes.length*100):0;
+ $("planProgressLabel").textContent=pct+"% complete";$("planProgressBar").style.width=pct+"%";
+}
 function renderWebsiteForm(){
  document.querySelectorAll("[data-content-key]").forEach(field=>{
   const key=field.dataset.contentKey;
@@ -1135,7 +1159,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1339,6 +1363,13 @@ $("settingsForm").addEventListener("submit",async e=>{
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
+});
+$("savePlanProgress").addEventListener("click",async()=>{
+ const progress={};document.querySelectorAll("[data-plan-task]").forEach(box=>{progress[box.dataset.planTask]=box.checked});
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress:JSON.stringify(progress)};
+ const button=$("savePlanProgress");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
+ catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
 });
 $("websiteForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -1866,7 +1897,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
