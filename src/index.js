@@ -750,6 +750,19 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <div class="panel"><div class="panel-head"><div><h2>Pre-launch progress</h2><p class="small">Progress is saved in your private admin settings. A tick is your record, not independent legal or provider approval.</p></div><span class="pill draft" id="planProgressLabel">0% complete</span></div><div class="progress"><span id="planProgressBar" style="width:0%"></span></div><div id="planChecklist" class="plan-checklist"></div><div class="actions"><button class="btn primary" id="savePlanProgress">Save progress</button><span id="planMessage" role="status"></span></div></div>
  <div class="panel"><h2>Full business plan and master checklist</h2><p>The full working document covers the business model, website, customer journey, automation, legal and regulatory review, finance, payment providers, brand, social media, customer protection, prize sourcing, Paw Fund, security, testing and launch operations.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/chatgpt/automation-foundation/BUSINESS_PLAN_AND_LAUNCH_CHECKLIST.md" target="_blank" rel="noopener">Open the complete business plan and master checklist</a></p></div>
  <div class="panel"><h2>Social media setup</h2><p>We will create and secure the brand's social accounts in stages. This dashboard tracks the work; it cannot create accounts or accept platform terms on your behalf.</p><ul><li>Facebook Page and Meta business portfolio</li><li>Instagram professional account linked to Meta</li><li>TikTok account, subject to the content and advertising plan</li><li>YouTube channel for explainers and winner updates</li><li>Consistent handles, profile images, bios, contact details, MFA and recovery records</li><li>30-day content calendar, post templates, moderation rules and launch announcement</li></ul></div>
+ <div class="panel"><h2>Office shortcuts</h2><p>Jump straight into the area you need to manage.</p><div class="office-shortcuts">
+ <button class="btn" data-goto="competitions">🏆 Competitions</button><button class="btn" data-goto="orders">👥 Customers &amp; orders</button><button class="btn" data-goto="finances">£ Finance</button><button class="btn" data-goto="tickets">🎟 Tickets &amp; winners</button><button class="btn" data-goto="pawfund">🐾 Paw Fund</button><button class="btn" data-goto="website">🖥 Website</button><button class="btn" data-goto="reports">Reports</button><button class="btn" data-goto="settings">Settings &amp; launch control</button>
+ </div></div>
+ <div class="panel"><h2>Social media &amp; marketing workspace</h2><p>Keep the brand voice, audience, content plan and launch campaign notes together in your office. These notes save privately in admin; publishing posts and creating social accounts remain separate actions.</p>
+ <form id="socialPlanForm" class="form-grid">
+ <label>Who are we speaking to?<textarea id="socialAudience" rows="2" placeholder="UK pet owners, animal lovers and prize-competition fans"></textarea></label>
+ <label>Brand message and tone<textarea id="socialMessage" rows="2" placeholder="Friendly, transparent, pet-first and trustworthy"></textarea></label>
+ <label>Content pillars<textarea id="socialPillars" rows="3" placeholder="Pets and community; competitions; winners; Paw Fund; transparency"></textarea></label>
+ <label>First 30-day content plan<textarea id="socialCalendar" rows="5" placeholder="Week 1: introduce the brand..."></textarea></label>
+ <label>Launch campaign and outreach<textarea id="socialLaunch" rows="4" placeholder="Launch announcement, local pet businesses, community groups..."></textarea></label>
+ <label>Marketing budget and measures<textarea id="socialBudget" rows="3" placeholder="Set a small test budget only after approvals; track reach, visits, registrations and conversions."></textarea></label>
+ <div class="actions"><button class="btn primary" id="saveSocialPlan" type="submit">Save marketing plan</button><span id="socialPlanMessage" role="status"></span></div>
+ </form></div>
 </section>
 
 <section id="view-health" class="hidden">
@@ -1306,7 +1319,12 @@ const PLAN_GROUPS=[
  "Establish monthly bookkeeping, security and customer-protection review"
  ]]
 ];
+function renderSocialPlan(){
+ const fields={socialAudience:"social_audience",socialMessage:"social_message",socialPillars:"social_pillars",socialCalendar:"social_calendar",socialLaunch:"social_launch",socialBudget:"social_budget"};
+ Object.entries(fields).forEach(([id,key])=>{const el=$(id);if(el)el.value=ownerSettings[key]||""});
+}
 function renderPlanChecklist(){
+ renderSocialPlan();
  const host=$("planChecklist");if(!host)return;
  let progress={};try{progress=JSON.parse(ownerSettings.plan_progress||"{}")}catch{}
  host.innerHTML=PLAN_GROUPS.map(([group,tasks],g)=>'<div class="plan-group"><h3>'+group+'</h3>'+tasks.map((task,t)=>{const key=g+"_"+t;return '<label class="plan-task"><input type="checkbox" data-plan-task="'+key+'" '+(progress[key]?'checked':'')+'> <span>'+task+'</span></label>'}).join("")+'</div>').join("");
@@ -1568,6 +1586,13 @@ $("savePlanProgress").addEventListener("click",async()=>{
  const button=$("savePlanProgress");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
  catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
+});
+$("socialPlanForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={social_audience:value("socialAudience"),social_message:value("socialMessage"),social_pillars:value("socialPillars"),social_calendar:value("socialCalendar"),social_launch:value("socialLaunch"),social_budget:value("socialBudget")};
+ const button=$("saveSocialPlan");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};setMessage("socialPlanMessage","Marketing plan saved in your private admin.",true)}
+ catch(err){setMessage("socialPlanMessage",err.message)}finally{button.disabled=false}
 });
 $("websiteForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -2095,7 +2120,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
