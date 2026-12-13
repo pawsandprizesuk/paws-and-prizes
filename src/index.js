@@ -492,6 +492,11 @@ td{overflow-wrap:anywhere}
 .section-title{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 footer{color:#888;font-size:12px;padding:22px 0}
+.admin-welcome{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(190px,.75fr);gap:18px;align-items:center;overflow:hidden;position:relative;background:linear-gradient(115deg,#fff2c4 0%,#fff9e8 55%,#f5e8d4 100%);border:1px solid #ead99f;border-radius:20px;padding:22px 24px;margin:4px 0 24px;box-shadow:0 8px 24px rgba(119,91,16,.06)}
+.welcome-copy{position:relative;z-index:1}.welcome-kicker{font-size:11px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:#96700d;margin-bottom:7px}.admin-welcome h1{font-size:25px;margin:0 0 7px}.admin-welcome p{margin:0;color:#685b37;max-width:520px}.welcome-photo{height:150px;width:100%;object-fit:cover;border-radius:15px;box-shadow:0 8px 20px rgba(55,37,8,.14)}
+.pet-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 24px}.pet-tile{position:relative;min-height:118px;border-radius:15px;overflow:hidden;background:#f4e8c8}.pet-tile img{display:block;width:100%;height:118px;object-fit:cover;transition:transform .25s}.pet-tile span{position:absolute;left:9px;bottom:8px;padding:5px 9px;border-radius:20px;background:rgba(255,255,255,.92);font-size:11px;font-weight:800;color:#493b1c}
+.card,.panel{box-shadow:0 3px 14px rgba(62,48,14,.035)}.card{border-radius:15px}.panel{border-radius:16px}.nav.active{box-shadow:inset 3px 0 #e4bd39}
+@media(max-width:560px){.admin-welcome{grid-template-columns:1fr 112px;gap:10px;padding:15px;margin-bottom:18px;border-radius:16px}.admin-welcome h1{font-size:19px}.admin-welcome p{font-size:12px;line-height:1.4}.welcome-photo{height:112px;border-radius:12px}.welcome-kicker{font-size:9px}.pet-gallery{gap:7px;margin:14px 0 18px}.pet-tile,.pet-tile img{height:94px;min-height:94px}.pet-tile span{left:5px;bottom:5px;padding:4px 6px;font-size:9px}}
 @media(max-width:900px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);
 display:flex;gap:4px;overflow-x:auto;padding:8px;scrollbar-width:thin;overscroll-behavior-x:contain}
 aside>div{display:flex;align-items:center;gap:5px;min-width:max-content}.nav-label{display:none}
@@ -538,7 +543,9 @@ table{min-width:640px}footer{padding-bottom:32px}}
  </div>
 </aside>
 <main>
+<div class="admin-welcome"><div class="welcome-copy"><div class="welcome-kicker">A little more wag, a little less admin</div><h1>Welcome to Paws &amp; Prizes</h1><p>Your friendly control centre for competitions, customers and our mission to help pets.</p></div><img class="welcome-photo" src="https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&amp;fit=crop&amp;w=720&amp;q=85" alt="Happy golden retriever outdoors" loading="eager"></div>
 <section id="view-overview">
+ <div class="pet-gallery" aria-label="Paws and Prizes pets"><div class="pet-tile"><img src="https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&amp;fit=crop&amp;w=480&amp;q=80" alt="Curious cat" loading="lazy"><span>For the cats</span></div><div class="pet-tile"><img src="https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&amp;fit=crop&amp;w=480&amp;q=80" alt="Happy dog" loading="lazy"><span>For the dogs</span></div><div class="pet-tile"><img src="https://images.unsplash.com/photo-1533738363-b7f9aef128ce?auto=format&amp;fit=crop&amp;w=480&amp;q=80" alt="Playful cat" loading="lazy"><span>For every paw</span></div></div>
  <h1>Business overview</h1><p class="sub">Your Paws &amp; Prizes control center.</p>
  <div id="loadMessage" class="notice">Loading your business records…</div>
  <div class="grid">
