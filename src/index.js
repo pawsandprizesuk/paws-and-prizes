@@ -639,8 +639,7 @@ function renderHealth(){
  const fundPercent=num(ownerSettings.paw_fund_percent??5);
  const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const reserves=income*(num(ownerSettings.??0)+num(ownerSettings.vat_reserve_percent??0)+num(ownerSettings.operating_reserve_percent??0)+num(ownerSettings.payroll_reserve_percent??0))/100;
- const afterTax=Math.max(0,income-expenses-reserves)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
+ const afterTax=Math.max(0,income-expenses)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
  const estimated=afterTax*fundPercent/100;
  const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
  if(estimated>fundPaid)issues.push(["info","Paw Fund", "Estimated allocation is "+money(estimated)+". Recorded Paw Fund payments are "+money(fundPaid)+". Check whether a transfer is due and record it only once made."]);
@@ -871,7 +870,7 @@ document.addEventListener("click",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),prize_reserve_percent:value("sPrizeReserve"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
