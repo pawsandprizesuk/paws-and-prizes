@@ -57,8 +57,11 @@
     .hero-photo img{object-position:center}
     .hero-photo:after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(15,20,15,.48))}
     .photo-label{position:absolute;left:48px;bottom:54px;z-index:2;color:white;max-width:310px}
-    .lucky-collar{position:absolute;z-index:2;left:50%;top:69%;transform:translateX(-50%) rotate(-2deg);width:clamp(116px,24%,190px);height:17px;border-radius:999px;background:linear-gradient(180deg,#f8d86b,#b98220);border:2px solid #805a1c;box-shadow:0 3px 8px #171b1840;display:flex;justify-content:center;align-items:center}
-    .lucky-collar span{position:absolute;top:9px;left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:7px;background:linear-gradient(145deg,#fff2bd,#dcae38);border:1px solid #9a701d;color:#4b3610;font-size:.55rem;line-height:1;font-weight:950;letter-spacing:.08em;box-shadow:0 3px 6px #171b1840}
+    .lucky-collar{position:absolute;z-index:2;left:50%;top:67%;transform:translateX(-50%) rotate(-3deg);width:clamp(190px,48%,310px);height:30px;border-radius:999px;background:linear-gradient(180deg,#ffe58a 0%,#e0aa2e 48%,#a96f17 100%);border:2px solid #805a1c;box-shadow:0 4px 9px #171b1855;display:flex;justify-content:center;align-items:center}
+    .lucky-collar:before,.lucky-collar:after{content:"";position:absolute;top:5px;width:12px;height:16px;border:2px solid #8b6727;border-radius:4px;background:linear-gradient(90deg,#f9e6a3,#b98220)}
+    .lucky-collar:before{left:12px}.lucky-collar:after{right:12px}
+    .lucky-collar span{position:absolute;top:19px;left:50%;transform:translateX(-50%);min-width:66px;padding:7px 11px;border-radius:8px;background:linear-gradient(145deg,#fff8d9,#e6bd53);border:2px solid #9a701d;color:#4b3610;font-size:.68rem;line-height:1;font-weight:950;letter-spacing:.1em;text-align:center;box-shadow:0 4px 8px #171b1855}
+    .lucky-collar span:after{content:"";position:absolute;left:50%;top:-7px;transform:translateX(-50%);width:8px;height:8px;border-radius:50%;background:#c18a23;border:1px solid #805a1c}
     
     .photo-label small{display:block;text-transform:uppercase;letter-spacing:.15em;font-weight:850;font-size:.68rem;margin-bottom:8px;color:#ffe99d}
     .photo-label strong{font-size:1.8rem;line-height:1.1;letter-spacing:-.04em}
