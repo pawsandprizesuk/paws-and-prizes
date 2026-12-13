@@ -624,7 +624,7 @@
 
         <div>
 
-          <div class="eyebrow">
+          <div class="eyebrow" data-site="hero_eyebrow">
             🐾 PET-LOVING COMPETITIONS
           </div>
 
@@ -633,7 +633,7 @@
             <span class="yellow">More hope.</span>
           </h1>
 
-          <p class="hero-copy">
+          <p class="hero-copy" data-site="hero_copy">
             Enter exciting prize competitions made for animal lovers —
             with a bigger purpose behind the fun.
           </p>
@@ -655,18 +655,18 @@
 
         <div class="hero-photo">
 
-          <img
+          <img data-site-image="hero_image"
             src="https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=1200&q=85"
             alt="Happy golden retriever"
           >
 
           <div class="hero-badge">
 
-            <strong>
+            <strong data-site="hero_badge_title">
               Every win starts with a little hope.
             </strong>
 
-            <small>
+            <small data-site="hero_badge_copy">
               Built for people who love pets and love winning.
             </small>
 
@@ -735,12 +735,12 @@
             Give hope
           </div>
 
-          <h2>
+          <h2 data-site="hope_title">
             Win something wonderful.
             Help make something better.
           </h2>
 
-          <p class="hope-copy">
+          <p class="hope-copy" data-site="hope_copy">
             Paws & Prizes is about more than competitions.
             As the business grows, the Paw Fund will help us support
             animals and pet families who need a little help.
@@ -755,7 +755,7 @@
 
         <div class="hope-image">
 
-          <img
+          <img data-site-image="hope_image"
             src="https://images.unsplash.com/photo-1519052537078-e6302a4968d4?auto=format&fit=crop&w=1100&q=85"
             alt="Cat looking toward the camera"
           >
@@ -860,12 +860,12 @@
             The Paw Fund
           </div>
 
-          <h2>
+          <h2 data-site="fund_title">
             A little bit of winning
             can create a lot of hope.
           </h2>
 
-          <p>
+          <p data-site="fund_copy">
             The long-term goal is for Paws & Prizes to give
             something back to the animals and families behind
             the reason we all love pets so much.
@@ -885,11 +885,11 @@
             🐾
           </div>
 
-          <h3>
+          <h3 data-site="fund_card_title">
             Everyone wins in their own way.
           </h3>
 
-          <p>
+          <p data-site="fund_card_copy">
             You could win the prize.
             An animal could get the help it needs.
             And together, we can build something that genuinely matters.
@@ -1215,6 +1215,25 @@
     }
 
 
+    async function loadSiteContent() {
+      try {
+        const response = await fetch("/api/site-content", { cache: "no-store" });
+        if (!response.ok) return;
+        const content = await response.json();
+        document.querySelectorAll("[data-site]").forEach(element => {
+          const value = content[element.dataset.site];
+          if (typeof value === "string") element.textContent = value;
+        });
+        document.querySelectorAll("[data-site-image]").forEach(element => {
+          const value = content[element.dataset.siteImage];
+          if (typeof value === "string" && value.trim()) element.src = value.trim();
+        });
+      } catch (error) {
+        console.warn("Website content settings could not be loaded.", error);
+      }
+    }
+
+    loadSiteContent();
     loadCompetitions();
 
   </script>
