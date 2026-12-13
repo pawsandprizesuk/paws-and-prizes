@@ -1069,7 +1069,7 @@ export default {
           }
           if(method==="POST"){
             const data=await body(request);
-            if(!data||!potKeys.includes(data.pot_key)||!["allocate","withdraw"].includes(data.movement_type)||!Number.isFinite(Number(data.amount))||Number(data.amount)<=0||typeof data.movement_date!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(data.movement_date)||typeof data.note!=="string"||!data.note.trim()){
+            if(!data||!potKeys.includes(data.pot_key)||!["allocate","withdraw"].includes(data.movement_type)||!Number.isFinite(Number(data.amount))||Number(data.amount)<=0||typeof data.movement_date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(data.movement_date)||typeof data.note!=="string"||!data.note.trim()){
               return json({error:"Check the pot, movement, amount, date and reference."},400);
             }
             if(data.movement_type==="withdraw"){
