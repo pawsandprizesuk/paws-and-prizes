@@ -26,6 +26,18 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))!important}
 .pp-mascot-photo{width:78px;height:92px;display:block;object-fit:cover;object-position:center 35%;border-radius:48% 48% 42% 42%;border:3px solid #fffefa;box-shadow:0 5px 16px #171b1830}
 .pp-mascot-button:focus-visible{outline:3px solid #b58b16;outline-offset:3px;border-radius:50%}
 @keyframes pp-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-5px) rotate(2deg)}}
+.pp-mascot-photo{animation:pp-breathe 4.5s ease-in-out infinite;transform-origin:50% 85%}
+@keyframes pp-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.018)}}
+.pp-mascot-button.pp-hedgehog-curled .pp-mascot-photo{transform:scale(.82) rotate(180deg);border-radius:50%;object-position:center}
+.pp-mascot-button.pp-win-celebration{animation:pp-win-bounce .65s ease-in-out 4}
+.pp-mascot-button.pp-win-celebration .pp-mascot-photo{animation:pp-win-roll .8s ease-in-out 2}
+@keyframes pp-win-bounce{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-16px) rotate(-12deg)}75%{transform:translateY(-8px) rotate(12deg)}}
+@keyframes pp-win-roll{0%{transform:rotate(0) scale(1)}60%{transform:rotate(360deg) scale(.92)}100%{transform:rotate(360deg) scale(1)}}
+.pp-win-confetti{position:absolute;inset:-12px;pointer-events:none;opacity:0}
+.pp-win-celebration+.pp-win-confetti{opacity:1}
+.pp-win-confetti:before{content:"🎉 ✨ 🎊 ✨";position:absolute;inset:-14px -30px auto auto;font-size:17px;animation:pp-confetti 1.6s ease-out both}
+@keyframes pp-confetti{0%{opacity:0;transform:translateY(10px) scale(.5)}25%{opacity:1}100%{opacity:0;transform:translateY(-55px) scale(1.2)}}
+
 @media(min-width:900px){.pp-bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(650px,calc(100% - 40px));border:1px solid #e9e2d2;border-bottom:0;border-radius:20px 20px 0 0}.pp-mascot-wrap{right:max(22px,calc((100vw - 1180px)/2))}}
 @media(prefers-reduced-motion:reduce){.pp-mascot-button{animation:none!important}}
 `;
@@ -33,15 +45,19 @@ document.head.appendChild(style);
 const nav=document.createElement("nav");nav.className="pp-bottom-nav";nav.setAttribute("aria-label","Main navigation");
 nav.innerHTML=items.map(([href,label,icon])=>'<a href="'+href+'" '+(active===href?'aria-current="page"':'')+'><span aria-hidden="true">'+icon+'</span><span>'+label+'</span></a>').join("");
 document.body.appendChild(nav);
-const petPhotos={"dog":"https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces","mainecoon":"https://images.unsplash.com/photo-1558391656-72115af13d76?w=600&h=600&fit=crop&crop=faces&q=85","rabbit":"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces","hamster":"https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces","parrot":"https://images.unsplash.com/photo-1588398456836-0fce67467a23?fit=crop&crop=faces&w=600&q=85","beardeddragon":"https://images.unsplash.com/photo-1530525393181-2483a388767e?fit=crop&crop=faces&w=600&q=85","ferret":"https://blog-imgs-174.fc2.com/h/i/g/higopet15/20241006121010975.jpeg"};
+function petEmojiArt(emoji){const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="#f5edda"/><text x="120" y="158" text-anchor="middle" font-size="132">'+emoji+'</text></svg>';return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)}
+const petPhotos={"dog":"https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces","mainecoon":"https://images.unsplash.com/photo-1558391656-72115af13d76?w=600&h=600&fit=crop&crop=faces&q=85","cat":"https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&h=600&fit=crop&crop=faces","rabbit":"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces","hamster":"https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces","guineapig":petEmojiArt("🐹"),"rat":petEmojiArt("🐭"),"mouse":petEmojiArt("🐭"),"ferret":"https://blog-imgs-174.fc2.com/h/i/g/higopet15/20241006121010975.jpeg","chinchilla":petEmojiArt("🐭"),"hedgehog":petEmojiArt("🦔"),"parrot":"https://images.unsplash.com/photo-1588398456836-0fce67467a23?fit=crop&crop=faces&w=600&q=85","budgie":petEmojiArt("🐦"),"cockatiel":petEmojiArt("🐤"),"beardeddragon":"https://images.unsplash.com/photo-1530525393181-2483a388767e?fit=crop&crop=faces&w=600&q=85","gecko":petEmojiArt("🦎"),"tortoise":petEmojiArt("🐢"),"snake":petEmojiArt("🐍")};
 let selectedPet="dog";try{const saved=localStorage.getItem("pp_profile_pet_v1");if(petPhotos[saved])selectedPet=saved}catch(e){}
-const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="'+petPhotos[selectedPet]+'" alt="Your chosen animal companion" loading="lazy" /></button>';
+const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="'+petPhotos[selectedPet]+'" alt="Your chosen animal companion" loading="lazy" /></button><span class="pp-win-confetti" aria-hidden="true"></span>';
 document.body.appendChild(mascot);
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
 const accountNavPhoto=nav.querySelector('a[href="/account.html"] .pp-nav-photo');
 window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion";if(accountNavPhoto){accountNavPhoto.src=petPhotos[pet];accountNavPhoto.alt="Your chosen "+pet+" companion"}});
+fetch("/api/test/pets").then(r=>r.ok?r.json():[]).then(pets=>{const active=pets.find(p=>Number(p.is_active)===1);if(active&&petPhotos[active.pet_type]){selectedPet=active.pet_type;try{localStorage.setItem("pp_profile_pet_v1",selectedPet)}catch(e){}mascot.querySelector(".pp-mascot-photo").src=petPhotos[selectedPet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+selectedPet+" companion";if(accountNavPhoto)accountNavPhoto.src=petPhotos[selectedPet]}}).catch(()=>{});
+window.addEventListener("pp-companion-win",event=>{const winPet=mascot.querySelector(".pp-mascot-photo");companion.classList.remove("pp-hedgehog-curled");companion.classList.add("pp-win-celebration");tip.textContent=(event.detail&&event.detail.message)||"You won! 🎉";mascot.classList.add("show-tip");if(selectedPet==="hedgehog"){winPet.style.transformOrigin="center";winPet.style.animation="pp-win-roll .8s ease-in-out 2"}setTimeout(()=>{companion.classList.remove("pp-win-celebration");mascot.classList.remove("show-tip");winPet.style.animation="";},3200)});
+
 if(accountNavPhoto){accountNavPhoto.src=petPhotos[selectedPet];accountNavPhoto.alt="Your chosen "+selectedPet+" companion"}
-companion.addEventListener("click",()=>{const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
+companion.addEventListener("click",()=>{if(selectedPet==="hedgehog"){companion.classList.toggle("pp-hedgehog-curled");tip.textContent=companion.classList.contains("pp-hedgehog-curled")?"I'm having a little curl-up! 🦔":"I'm back! 🦔";mascot.classList.add("show-tip");return}const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
 })();
 
 // PWA setup: shared across the public customer pages; admin remains outside the app shell.
