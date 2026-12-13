@@ -596,7 +596,9 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
    <div class="field full"><label for="oNotes">Private admin notes</label><textarea id="oNotes" maxlength="3000"></textarea></div>
   </div><div class="actions"><button class="btn primary" type="submit" id="saveOrder">Save order record</button><span id="orderMessage" role="status"></span></div></form>
  </div>
- <div class="panel"><div class="panel-head"><h2>Customer and order records</h2><span id="orderCount" class="small">0 records</span></div><div id="ordersTable" class="table-wrap"></div></div>
+ <div class="grid" id="customerSummary"></div>
+ <div class="panel"><div class="panel-head"><h2>Customer directory</h2><span class="small">Customers grouped by email from saved order records</span></div><div id="customersTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Orders</h2><span id="orderCount" class="small">0 records</span></div><div class="form-grid" style="margin-bottom:14px"><div class="field full"><label for="orderSearch">Search orders or customers</label><input id="orderSearch" type="search" placeholder="Search name, email, order reference or competition"></div></div><div id="ordersTable" class="table-wrap"></div></div>
 </section>
 
 <section id="view-payouts" class="hidden">
@@ -905,15 +907,41 @@ function renderPayouts(){
  $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
 }
 function renderOrders(){
- const list=$("ordersTable");
- $("orderCount").textContent=orders.length+" records";
- if(!orders.length){list.innerHTML='<div class="empty">No customer or order records yet.</div>';return}
- list.innerHTML='<table><thead><tr><th>Customer</th><th>Competition</th><th>Amount</th><th>Status</th><th>Reference / notes</th><th>Added</th></tr></thead><tbody>'+
- orders.map(o=>'<tr><td><strong>'+esc(o.customer_name)+'</strong><div class="small">'+esc(o.customer_email)+'</div><div class="small">Order #'+o.id+'</div></td><td>'+esc(competitions.find(c=>String(c.id)===String(o.competition_id))?.title|| (o.competition_id?'Competition #'+o.competition_id:'—'))+'</td><td>'+money(o.amount)+'</td><td><select data-order-status="'+o.id+'">'+[['awaiting_payment','Awaiting payment'],['manual_check','Needs manual check'],['cancelled','Cancelled'],['refunded_manual','Refund recorded manually']].map(([v,l])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select><button class="btn" data-order-save="'+o.id+'">Update</button></td><td>'+esc(o.order_reference||'—')+'<div class="small">'+esc(o.payment_reference||'')+'</div><div class="small">'+esc(o.admin_notes||'')+'</div></td><td>'+esc(o.created_at||'')+'</td></tr>').join('')+'</tbody></table>';
+ const list=$("ordersTable"), query=String($("orderSearch")?.value||"").trim().toLowerCase();
+ const byEmail=new Map();
+ orders.forEach(o=>{
+  const email=String(o.customer_email||"").trim().toLowerCase();
+  const key=email||("order-"+o.id);
+  const item=byEmail.get(key)||{name:o.customer_name||"Unknown",email:o.customer_email||"",count:0,total:0,latest:o.created_at||""};
+  item.count++;item.total+=num(o.amount);
+  if(String(o.created_at||"")>String(item.latest||"")){item.latest=o.created_at||"";item.name=o.customer_name||item.name}
+  byEmail.set(key,item);
+ });
+ const customers=[...byEmail.values()].sort((a,b)=>b.count-a.count);
+ $("customerSummary").innerHTML=[
+  ["Customers recorded",customers.length],
+  ["Order records",orders.length],
+  ["Recorded order value",money(orders.reduce((n,o)=>n+num(o.amount),0))],
+  ["Awaiting review",orders.filter(o=>["awaiting_payment","manual_check"].includes(o.status)).length]
+ ].map(([label,value])=>'<div class="card"><div class="metric-label">'+label+'</div><div class="metric">'+value+'</div></div>').join("");
+ $("customersTable").innerHTML=customers.length?
+  '<table><thead><tr><th>Customer</th><th>Email</th><th>Order records</th><th>Recorded value</th><th>Latest record</th></tr></thead><tbody>'+
+  customers.map(c=>'<tr><td><strong>'+esc(c.name)+'</strong></td><td>'+esc(c.email||"—")+'</td><td>'+c.count+'</td><td>'+money(c.total)+'</td><td>'+esc(c.latest||"—")+'</td></tr>').join("")+
+  '</tbody></table>':'<div class="empty">No customers recorded yet. Customers appear here when an order record is saved.</div>';
+ const filtered=orders.filter(o=>{
+  const comp=competitions.find(c=>String(c.id)===String(o.competition_id));
+  const hay=[o.customer_name,o.customer_email,o.order_reference,o.payment_reference,o.admin_notes,comp?.title,o.id].join(" ").toLowerCase();
+  return !query||hay.includes(query);
+ });
+ $("orderCount").textContent=filtered.length+" of "+orders.length+" records";
+ if(!filtered.length){list.innerHTML='<div class="empty">'+(orders.length?'No orders match that search.':'No customer or order records yet.')+'</div>';}
+ else list.innerHTML='<table><thead><tr><th>Customer</th><th>Competition</th><th>Amount</th><th>Status</th><th>Reference / notes</th><th>Added</th></tr></thead><tbody>'+
+ filtered.map(o=>'<tr><td><strong>'+esc(o.customer_name)+'</strong><div class="small">'+esc(o.customer_email)+'</div><div class="small">Order #'+o.id+'</div></td><td>'+esc(competitions.find(c=>String(c.id)===String(o.competition_id))?.title|| (o.competition_id?'Competition #'+o.competition_id:'—'))+'</td><td>'+money(o.amount)+'</td><td><select data-order-status="'+o.id+'">'+[['awaiting_payment','Awaiting payment'],['manual_check','Needs manual check'],['cancelled','Cancelled'],['refunded_manual','Refund recorded manually']].map(([v,l])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select><button class="btn" data-order-save="'+o.id+'">Update</button></td><td>'+esc(o.order_reference||'—')+'<div class="small">'+esc(o.payment_reference||'')+'</div><div class="small">'+esc(o.admin_notes||'')+'</div></td><td>'+esc(o.created_at||'')+'</td></tr>').join('')+'</tbody></table>';
  const select=$("oCompetition"), current=select.value;
  select.innerHTML='<option value="">No competition selected</option>'+competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' (#'+c.id+')</option>').join('');
  select.value=current;
 }
+
 function prizeCommitmentData(){
  return competitions.map(c=>{
   const paid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="prize cost"&&String(t.competition_id)===String(c.id)).reduce((n,t)=>n+num(t.amount),0);
@@ -1152,6 +1180,7 @@ document.addEventListener("click",async e=>{
   catch(err){alert(err.message)}
  }
 });
+$("orderSearch").addEventListener("input",renderOrders);
 $("orderForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={customer_name:value("oName").trim(),customer_email:value("oEmail").trim(),competition_id:value("oCompetition")?Number(value("oCompetition")):null,amount:value("oAmount"),order_reference:value("oReference").trim(),status:value("oStatus"),payment_reference:value("oPaymentRef").trim(),admin_notes:value("oNotes").trim()};
