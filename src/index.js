@@ -422,6 +422,10 @@ document.getElementById("login").addEventListener("submit",async function(e){
 </script></body></html>`;
 }
 
+function maintenancePage() {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw">🐾</div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
+}
+
 function dashboardPage() {
   return `<!doctype html>
 <html lang="en">
@@ -1492,6 +1496,13 @@ export default {
         return page(dashboardPage());
       }
 
+      // Public pages stay hidden until the owner deliberately launches the website.
+      if (["/","/index.html","/competition.html"].includes(path)) {
+        await ensureTables(env);
+        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if (mode?.setting_value !== "live") return page(maintenancePage());
+      }
+
       // Public website content is editable from the private admin dashboard.
       if (path === "/api/site-content" && method === "GET") {
         await ensureTables(env);
@@ -1503,8 +1514,11 @@ export default {
         )));
       }
 
-      // Public website can only retrieve published competitions.
+      // Public website can only retrieve published competitions after launch.
       if (path === "/api/competitions" && method === "GET") {
+        await ensureTables(env);
+        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if (mode?.setting_value !== "live") return json([]);
         const result = await env.DB.prepare(
           "SELECT * FROM competitions WHERE status = 'live' ORDER BY id DESC"
         ).all();
