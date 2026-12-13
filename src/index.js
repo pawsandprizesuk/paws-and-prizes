@@ -129,6 +129,14 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS site_content (
+      content_key TEXT PRIMARY KEY,
+      content_value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fund_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       applicant_name TEXT NOT NULL,
@@ -339,6 +347,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <button class="nav" data-view="finances">£ &nbsp; Finances</button>
  <button class="nav" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</button>
  <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
+ <button class="nav" data-view="website">🖥 &nbsp; Website editor</button>
  <div class="nav-label">MANAGEMENT</div>
  <button class="nav" data-view="reports">▤ &nbsp; Reports</button>
  <button class="nav" data-view="settings">⚙ &nbsp; Settings</button>
@@ -446,6 +455,37 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="panel"><h2>Financial summary</h2><div id="reportFinance"></div><button class="btn" id="exportFinance">Export transactions as CSV</button></div>
 </section>
 
+<section id="view-website" class="hidden">
+ <h1>Website editor</h1><p class="sub">Edit homepage wording and images. Save to publish the changes to the public website.</p>
+ <div class="notice">Changes saved here are read by the public website automatically. Leave a field unchanged if you do not want to edit it.</div>
+ <form id="websiteForm" class="panel">
+  <h2>Homepage hero</h2>
+  <div class="form-grid">
+   <div class="field full"><label for="site_hero_eyebrow">Small heading</label><input id="site_hero_eyebrow" data-content-key="hero_eyebrow"></div>
+   <div class="field full"><label for="site_hero_copy">Intro text</label><textarea id="site_hero_copy" data-content-key="hero_copy"></textarea></div>
+   <div class="field"><label for="site_hero_badge_title">Photo badge heading</label><input id="site_hero_badge_title" data-content-key="hero_badge_title"></div>
+   <div class="field"><label for="site_hero_badge_copy">Photo badge text</label><input id="site_hero_badge_copy" data-content-key="hero_badge_copy"></div>
+   <div class="field full"><label for="site_hero_image">Hero image URL</label><input id="site_hero_image" type="url" data-content-key="hero_image" placeholder="https://..."></div>
+  </div>
+  <hr>
+  <h2>Give hope section</h2>
+  <div class="form-grid">
+   <div class="field full"><label for="site_hope_title">Heading</label><textarea id="site_hope_title" data-content-key="hope_title"></textarea></div>
+   <div class="field full"><label for="site_hope_copy">Text</label><textarea id="site_hope_copy" data-content-key="hope_copy"></textarea></div>
+   <div class="field full"><label for="site_hope_image">Image URL</label><input id="site_hope_image" type="url" data-content-key="hope_image" placeholder="https://..."></div>
+  </div>
+  <hr>
+  <h2>Paw Fund section</h2>
+  <div class="form-grid">
+   <div class="field full"><label for="site_fund_title">Heading</label><textarea id="site_fund_title" data-content-key="fund_title"></textarea></div>
+   <div class="field full"><label for="site_fund_copy">Main text</label><textarea id="site_fund_copy" data-content-key="fund_copy"></textarea></div>
+   <div class="field"><label for="site_fund_card_title">Card heading</label><input id="site_fund_card_title" data-content-key="fund_card_title"></div>
+   <div class="field"><label for="site_fund_card_copy">Card text</label><textarea id="site_fund_card_copy" data-content-key="fund_card_copy"></textarea></div>
+  </div>
+  <div class="actions"><button class="btn primary" type="submit" id="saveWebsite">Save website changes</button><span id="websiteMessage" role="status"></span></div>
+ </form>
+</section>
+
 <section id="view-settings" class="hidden">
  <h1>Settings &amp; security</h1><p class="sub">Administration information and planned integrations.</p>
  <div class="panel"><h2>Admin access</h2><p>Dashboard access uses the secure Cloudflare Worker session. Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
@@ -459,7 +499,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[];
+let competitions=[],transactions=[],applications=[],siteContent={};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -499,6 +539,12 @@ function applicationTable(items){
  return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
  items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
 }
+function renderWebsiteForm(){
+ document.querySelectorAll("[data-content-key]").forEach(field=>{
+  const key=field.dataset.contentKey;
+  field.value=siteContent[key] || "";
+ });
+}
 function render(){
  const turnover=competitions.reduce((s,c)=>s+num(c.ticket_price)*num(c.tickets_sold),0);
  const sold=competitions.reduce((s,c)=>s+num(c.tickets_sold),0);
@@ -530,9 +576,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];render();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];render();renderWebsiteForm();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -602,6 +648,20 @@ document.addEventListener("click",async e=>{
   try{await api("/api/admin/fund-applications/"+id,{method:"PATCH",body:JSON.stringify({status,award_amount:award,admin_notes:notes})});await loadAll()}
   catch(err){alert(err.message)}
  }
+});
+$("websiteForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={};
+ document.querySelectorAll("[data-content-key]").forEach(field=>{
+  if(field.value.trim()) data[field.dataset.contentKey]=field.value.trim();
+ });
+ const button=$("saveWebsite");button.disabled=true;
+ try{
+  await api("/api/admin/site-content",{method:"PUT",body:JSON.stringify(data)});
+  siteContent={...siteContent,...data};
+  setMessage("websiteMessage","Website changes saved. Refresh the public website to see them.",true);
+ }catch(err){setMessage("websiteMessage",err.message)}
+ finally{button.disabled=false}
 });
 $("financeForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -695,6 +755,17 @@ export default {
         return page(dashboardPage());
       }
 
+      // Public website content is editable from the private admin dashboard.
+      if (path === "/api/site-content" && method === "GET") {
+        await ensureTables(env);
+        const result = await env.DB.prepare(
+          "SELECT content_key, content_value FROM site_content"
+        ).all();
+        return json(Object.fromEntries((result.results || []).map(row =>
+          [row.content_key, row.content_value]
+        )));
+      }
+
       // Public website can only retrieve published competitions.
       if (path === "/api/competitions" && method === "GET") {
         const result = await env.DB.prepare(
@@ -707,8 +778,9 @@ export default {
       const adminCompetitionList = path === "/api/admin/competitions";
       const adminTransactionList = path === "/api/admin/transactions";
       const adminApplications = path === "/api/admin/fund-applications";
+      const adminSiteContent = path === "/api/admin/site-content";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications ||
+        adminApplications || adminSiteContent ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
       if (privateAPI) {
@@ -718,6 +790,39 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminSiteContent) {
+          const allowed = new Set([
+            "hero_eyebrow", "hero_copy", "hero_badge_title", "hero_badge_copy",
+            "hope_title", "hope_copy", "hope_image", "fund_title", "fund_copy",
+            "fund_card_title", "fund_card_copy", "fund_image"
+          ]);
+          if (method === "GET") {
+            const result = await env.DB.prepare(
+              "SELECT content_key, content_value FROM site_content"
+            ).all();
+            return json(Object.fromEntries((result.results || []).map(row =>
+              [row.content_key, row.content_value]
+            )));
+          }
+          if (method === "PUT") {
+            const data = await body(request);
+            if (!data || typeof data !== "object" || Array.isArray(data)) {
+              return json({ error: "Invalid website content." }, 400);
+            }
+            const entries = Object.entries(data);
+            if (!entries.length || entries.some(([key, value]) =>
+              !allowed.has(key) || typeof value !== "string" || value.length > 5000
+            )) return json({ error: "Check the website content fields." }, 400);
+            for (const [key, value] of entries) {
+              await env.DB.prepare(
+                "INSERT INTO site_content (content_key, content_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(content_key) DO UPDATE SET content_value=excluded.content_value, updated_at=CURRENT_TIMESTAMP"
+              ).bind(key, value).run();
+            }
+            return json({ ok: true, updated: entries.length });
+          }
+          return json({ error: "Method not allowed." }, 405, { Allow: "GET, PUT" });
+        }
 
         if (adminCompetitionList) {
           if (method === "GET") {
