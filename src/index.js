@@ -806,14 +806,14 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <p><strong>Our provisional launch target: 1 June 2027.</strong> This is a planning date, not a promise. We will move it if a solicitor, payment provider or technical test says more time is needed.</p>
  </div>
  <div class="panel">
-  <h2>Your launch countdown</h2>
-  <div class="plan-group"><h3>STEP 1 · 14–20 December 2026 · Get a business adviser</h3><p><strong>Your job:</strong> Contact Business Lincolnshire and ask for a free start-up adviser. Explain that you are building a UK online prize competition business and are a complete beginner.</p><p><strong>Ask for help with:</strong> business structure, start-up funding, a simple cash-flow plan and which professionals you need next.</p><p><strong>Contact:</strong> <a href="mailto:businesslincolnshire@lincolnshire.gov.uk">businesslincolnshire@lincolnshire.gov.uk</a> · 01522 782067 · <a href="https://www.businesslincolnshire.com/starting-a-business/start-up-accelerator/" target="_blank" rel="noopener">Start-Up Accelerator</a>.</p></div>
-  <div class="plan-group"><h3>STEP 2 · 21 December 2026–18 January 2027 · Check the legal model</h3><p><strong>Your job:</strong> Find a solicitor who understands UK prize competitions. Ask for a fixed-fee review before spending money on checkout or prizes.</p><p><strong>Ask:</strong> Is our exact model lawful? Do we need a genuine skill test or a free-entry route? What must the rules say? How should draws, refunds, age checks and advertising work?</p><p><strong>Why:</strong> the legal structure determines how the website, payment provider and competitions must work. A simple question is not automatically enough.</p></div>
-  <div class="plan-group"><h3>STEP 3 · 19 January–15 February 2027 · Set up the business and money</h3><p><strong>Your job:</strong> After professional guidance, speak to an accountant. Decide the right business structure, arrange banking and bookkeeping, and understand tax/VAT.</p><p><strong>Ask:</strong> What structure fits? What records do I keep? What can I afford? How do I calculate profit and the Paw Fund contribution?</p><p>Do not pay for registrations or extras until you understand the costs.</p></div>
-  <div class="plan-group"><h3>STEP 4 · 16 February–31 March 2027 · Payment approval and website</h3><p><strong>Your job:</strong> Apply to providers that assess prize competition businesses. Give them the full legally reviewed model and get written approval before we connect payments.</p><p><strong>Website work:</strong> secure customer sign-up/login, saved Pawsome Pal profiles, approved checkout, verified payments, ticket allocation, free-entry handling, refunds and winner records.</p><p>No written payment approval means no live checkout.</p></div>
-  <div class="plan-group"><h3>STEP 5 · 1 April–10 May 2027 · Prizes and marketing</h3><p><strong>Your job:</strong> Choose one affordable first prize, confirm availability and keep proof. Create Facebook and Instagram pages, secure them with two-step login and prepare a month of posts.</p><p>Finish customer support, privacy/complaints information, age checks, customer-protection controls and Paw Fund wording. Start with one carefully costed competition.</p></div>
-  <div class="plan-group"><h3>STEP 6 · 11–24 May 2027 · Private testing</h3><p><strong>Your job:</strong> Run a full practice journey with test accounts and test payments. Check failed payments never create tickets, refunds work, free entries are handled correctly, winners are recorded and figures reconcile.</p><p>Get final solicitor, payment-provider and accountant sign-offs. Test on your phone and check backups/security.</p></div>
-  <div class="plan-group"><h3>STEP 7 · 25–31 May 2027 · Final launch decision</h3><p><strong>Your job:</strong> Check every launch gate, confirm the prize and support cover, schedule launch posts and take a final backup.</p><p>Only then use the admin launch control. If anything important is not approved or tested, postpone. A safe later launch is better than a rushed one.</p></div>
+  <h2>Accelerated launch countdown</h2>
+  <div class="notice"><strong>Earliest target: within 3–4 weeks.</strong> This is an ambitious target, not a guaranteed date. It depends on prompt legal advice, written payment-provider approval and every technical and safety test passing. If an external approval takes longer, the launch moves — we do not bypass the gate.</div>
+  <div class="plan-group"><h3>STEP 1 · Immediately — first 48 hours</h3><p><strong>Your job:</strong> Contact Business Lincolnshire for the earliest start-up appointment and find a solicitor who specifically understands UK prize competitions. Send them the current competition model, entry routes, draft rules and Paw Fund plan.</p><p><strong>Our job:</strong> Freeze the launch scope to one simple first competition and identify the exact technical work still outstanding. Keep the public website in its restored design and keep paid entry switched off.</p></div>
+  <div class="plan-group"><h3>STEP 2 · Days 1–5 — legal model and business decisions</h3><p><strong>Your job:</strong> Request an urgent fixed-fee legal review. Get written answers on the competition structure, free-entry route, skill question if applicable, rules, draw process, advertising and customer protections. Ask an accountant about business structure, tax and records.</p><p><strong>Gate:</strong> We do not activate paid competitions or apply misleading wording until the model and rules have been reviewed.</p></div>
+  <div class="plan-group"><h3>STEP 3 · Days 3–14 — payments and core website build</h3><p><strong>Your job:</strong> Approach suitable payment providers with the reviewed model and request written acceptance.</p><p><strong>Our job:</strong> Complete and test secure customer accounts, email verification, password reset, approved checkout, verified payment notifications, automatic ticket allocation, free-entry handling, refunds, ticket limits and auditable winner records.</p><p><strong>Gate:</strong> No live checkout without written provider approval and working payment verification.</p></div>
+  <div class="plan-group"><h3>STEP 4 · Days 10–18 — launch essentials</h3><p><strong>Your job:</strong> Select one affordable first prize and confirm it can be supplied. Prepare customer support and launch social content.</p><p><strong>Our job:</strong> Finish the launch rules and policy pages, age and customer-protection checks, security and backups, finance reconciliation and clear Paw Fund information. Keep optional extras out of the critical path if they are not needed for safe first launch.</p></div>
+  <div class="plan-group"><h3>STEP 5 · Days 18–28 — full testing and launch decision</h3><p><strong>Our job:</strong> Run the complete customer journey on mobile with test accounts and test payments. Check failed payments never create tickets, refunds work, free entries are handled correctly, ticket limits hold, draws are auditable and winner records are accurate.</p><p><strong>Your job:</strong> Obtain final legal and payment-provider sign-offs, confirm prize fulfilment and customer support, and review the final launch checklist.</p><p><strong>Final gate:</strong> The admin launch control stays locked until all mandatory legal, payment, security and technical checks pass. If any approval or test is outstanding, we postpone rather than risk customers' money.</p></div>
+  <p class="small"><strong>Keep for after the first safe launch:</strong> optional enhancements such as expanded Pawsome Pal profiles and paid Feed a Friend features can follow once the core competition journey is proven. The existing pet preview and restored public design remain in place.</p>
  </div>
  <div class="panel"><h2>Who to contact — in this order</h2><ol><li><strong>Business adviser — first:</strong> Business Lincolnshire, <a href="mailto:businesslincolnshire@lincolnshire.gov.uk">businesslincolnshire@lincolnshire.gov.uk</a>, 01522 782067. Free start-up guidance and signposting.</li><li><strong>Solicitor — second:</strong> find one with specific prize competition/promotional law experience. Ask for a fixed-fee review of the exact model and terms.</li><li><strong>Accountant — third:</strong> a small-business accountant who explains company setup, bookkeeping, tax, VAT and cash flow in plain English.</li><li><strong>Payment provider — after legal advice:</strong> approach specialist providers and disclose the full model. Get written acceptance before integration.</li><li><strong>Prize suppliers — once the model is clear:</strong> obtain written quotes/availability and keep invoices or supply agreements.</li></ol><p><strong>What to say to the adviser:</strong> “I am starting Paws &amp; Prizes UK, an online pet-themed prize competition website. I have built an early website and admin system, but I have never run a business before. I need help understanding the right legal business structure, funding, cash-flow planning and the order I should do everything in. Can I have a start-up adviser appointment?”</p></div>
  <div class="panel"><h2>Your simple business plan</h2><p><strong>What we offer:</strong> carefully managed online prize competitions for UK adults, with clear rules and fair entry arrangements.</p><p><strong>Who it is for:</strong> adult pet lovers and people who enjoy prize competitions.</p><p><strong>Why customers may choose us:</strong> friendly pet-themed branding, clear competition information, a personal Pawsome Pal and transparent Paw Fund updates.</p><p><strong>How we earn:</strong> only through a legally approved competition model and approved payment provider. Every competition must cover its prize, fees, marketing, refunds, operating costs and tax before we assume there is profit.</p><p><strong>How we start:</strong> one affordable prize and one competition. Test the process, look after customers and grow only when the figures and systems prove reliable.</p><p><strong>Our promise:</strong> never promise a prize we cannot supply, never treat estimated sales as cleared money and never imply the Paw Fund is a registered charity unless that is legally true.</p></div>
@@ -1170,34 +1170,34 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
 }
 const PLAN_GROUPS=[
- ["1. First calls",[
-  "Contact Business Lincolnshire and book a start-up adviser",
-  "Explain Paws & Prizes and ask for a simple action plan",
-  "Ask about free support, grants and start-up training"
+ ["1. Start immediately",[
+  "Contact Business Lincolnshire and request the earliest start-up adviser appointment",
+  "Prepare a one-page explanation of the competition model, entry routes, prizes and Paw Fund",
+  "Find a UK solicitor experienced in prize competitions and request an urgent fixed-fee review"
  ]],
- ["2. Legal and business setup",[
-  "Find a solicitor experienced in UK prize competitions",
-  "Get written advice on the exact competition model and entry route",
-  "Ask an accountant which business structure and registrations are right",
-  "Set up business banking, bookkeeping and tax records after advice"
+ ["2. Legal and business decisions — days 1–5",[
+  "Get written advice on the exact competition model, free-entry route, rules, draws and advertising",
+  "Ask an accountant about the right business structure, tax, records and business banking",
+  "Confirm the launch rules and customer-protection requirements before enabling paid entry"
  ]],
- ["3. Payment and website",[
-  "Get written approval from a suitable payment provider",
-  "Finish secure customer accounts and saved Pawsome Pal profiles",
-  "Finish approved checkout, payment verification and ticket allocation",
-  "Finish free-entry, refund, draw and winner processes"
+ ["3. Payments and core build — days 3–14",[
+  "Apply to suitable payment providers using the legally reviewed business model and request written acceptance",
+  "Complete secure customer registration, login, email verification and password reset",
+  "Complete approved checkout, verified payment webhooks and automatic ticket allocation",
+  "Complete free-entry handling, refunds, ticket limits, auditable draws and winner records"
  ]],
- ["4. Prizes and launch preparation",[
-  "Choose one affordable first prize and confirm it is available",
-  "Finish rules, privacy, complaints and customer-protection information",
-  "Create and secure social media pages",
-  "Prepare the first month of posts and customer support replies"
+ ["4. Launch essentials — days 10–18",[
+  "Choose one affordable first prize and confirm availability and fulfilment",
+  "Finalise terms, competition rules, privacy, cookies, complaints and customer support information",
+  "Complete age checks, fraud controls, security, backups and Paw Fund wording",
+  "Prepare launch social accounts and a small batch of launch content"
  ]],
- ["5. Testing and launch",[
-  "Test the customer journey with dummy accounts and test payments",
-  "Check failed payments, refunds, free entries, ticket limits and winner records",
-  "Get final solicitor, payment-provider and accountant sign-offs",
-  "Take a backup and launch only when every critical check passes"
+ ["5. Test and approve — days 18–28",[
+  "Run end-to-end tests on mobile using test accounts and test payments",
+  "Prove failed payments create no tickets and refunds, free entries and ticket limits work correctly",
+  "Verify draw records, winner checks, prize fulfilment and finance totals",
+  "Obtain final legal and payment-provider approval, fix all critical issues and take a backup",
+  "Use the launch control only after every mandatory gate is genuinely passed"
  ]]
 ];
 function renderSocialPlan(){
