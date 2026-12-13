@@ -561,7 +561,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
 
 <section id="view-competitions" class="hidden">
  <div class="section-title"><div><h1>Competition manager</h1><p class="sub">Create and manage the competitions stored in your database.</p></div>
- <button class="btn primary" id="newComp">+ New competition</button></div>
+ <button class="btn primary" type="button" id="newComp">+ New competition</button></div>
  <div id="compFormPanel" class="panel hidden">
  <h2 id="compFormTitle">Create competition</h2>
  <form id="compForm">
@@ -1103,12 +1103,13 @@ function openComp(c,duplicate=false){
  $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
+window.openCompetitionForm = function(){ openComp(null); };
 function toDateInput(value){
  if(!value)return "";
  const s=String(value);
  return s.length>=16?s.slice(0,16):s;
 }
-$("newComp").addEventListener("click",()=>openComp(null));
+/* New competition button is handled by the independent delegated handler below. */
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
 function prizeIconsToText(raw){
  try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\n")}catch{return ""}
@@ -1391,6 +1392,13 @@ $("exportFinance").addEventListener("click",()=>{
       event.stopImmediatePropagation();
       window.scrollTo(0,0);
     }
+  },true);
+  document.addEventListener("click",function(event){
+    var createButton=event.target&&event.target.closest?event.target.closest("#newComp"):null;
+    if(!createButton) return;
+    event.preventDefault();
+    if(typeof window.openCompetitionForm==="function") window.openCompetitionForm();
+    else alert("The competition form did not finish loading. Please refresh the admin dashboard and try again.");
   },true);
   window.addEventListener("hashchange",function(){
     var name=decodeURIComponent((location.hash||"").slice(1));
