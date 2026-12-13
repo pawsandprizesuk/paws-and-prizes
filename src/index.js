@@ -845,6 +845,23 @@ table{min-width:640px}footer{padding-bottom:32px}}
 })();
 </script>
 <script>
+/* Surface dashboard JavaScript failures so admin features can be repaired precisely. */
+(function(){
+  function report(message){
+    var target=document.getElementById("loadMessage");
+    if(target){target.textContent="Admin script error: "+message;target.className="notice error";}
+    console.error("Paws & Prizes admin script error:",message);
+  }
+  window.addEventListener("error",function(event){
+    report((event.message||"Script failed")+" ("+(event.filename||"admin")+(event.lineno?":"+event.lineno:"")+")");
+  });
+  window.addEventListener("unhandledrejection",function(event){
+    var reason=event.reason;
+    report(reason&&reason.message?reason.message:String(reason||"Unknown async error"));
+  });
+})();
+</script>
+<script>
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
