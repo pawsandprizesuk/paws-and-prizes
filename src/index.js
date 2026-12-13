@@ -276,10 +276,17 @@ async function ensureTables(env) {
       password_hash TEXT NOT NULL,
       password_salt TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
+      age_confirmed_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       last_login_at TEXT
     )
   `).run();
+  const testMemberColumns = await env.DB.prepare("PRAGMA table_info(test_members)").all();
+  const testMemberColumnNames = new Set((testMemberColumns.results || []).map(column => column.name));
+  if (testMemberColumnNames.size && !testMemberColumnNames.has("age_confirmed_at")) {
+    await env.DB.prepare("ALTER TABLE test_members ADD COLUMN age_confirmed_at TEXT").run();
+  }
+
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS test_pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1732,13 +1739,14 @@ export default {
         const email=String(data?.email||"").trim().toLowerCase();
         const name=String(data?.name||"").trim();
         const password=String(data?.password||"");
+        if(data?.age_confirmed!==true) return json({error:"You must confirm that you are 18 or over to register."},403);
         if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
         const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
         if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
-        const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt) VALUES(?,?,?,?)").bind(email,name,hash,salt).run();
+        const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
         const token=await newTestSession(env,result.meta.last_row_id);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
