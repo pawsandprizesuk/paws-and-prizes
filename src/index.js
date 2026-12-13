@@ -790,6 +790,49 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 <footer>PAWS &amp; PRIZES · PRIVATE ADMINISTRATION · Keep your login details secure.</footer>
 </main></div>
 <script>
+(function(){
+  function openDashboardSection(name, updateHash){
+    if(!name) return;
+    var target=document.getElementById("view-"+name);
+    if(!target) return;
+    var sections=document.querySelectorAll("main section[id^='view-']");
+    for(var i=0;i<sections.length;i++){
+      sections[i].classList.toggle("hidden",sections[i]!==target);
+    }
+    var links=document.querySelectorAll(".nav[data-view]");
+    for(var j=0;j<links.length;j++){
+      var active=links[j].getAttribute("data-view")===name;
+      links[j].classList.toggle("active",active);
+      if(active) links[j].setAttribute("aria-current","page");
+      else links[j].removeAttribute("aria-current");
+    }
+    if(updateHash){
+      var next="#view-"+encodeURIComponent(name);
+      if(location.hash!==next) history.pushState(null,"",next);
+    }
+    window.scrollTo(0,0);
+  }
+  document.addEventListener("click",function(event){
+    var link=event.target&&event.target.closest
+      ?event.target.closest(".nav[data-view], [data-goto]"):null;
+    if(!link) return;
+    var name=link.getAttribute("data-view")||link.getAttribute("data-goto");
+    if(document.getElementById("view-"+name)){
+      event.preventDefault();
+      openDashboardSection(name,true);
+    }
+  });
+  window.addEventListener("popstate",function(){
+    var name=(location.hash||"").replace(/^#view-/,"");
+    if(name) openDashboardSection(decodeURIComponent(name),false);
+    else openDashboardSection("overview",false);
+  });
+  var initial=(location.hash||"").replace(/^#view-/,"");
+  if(initial) openDashboardSection(decodeURIComponent(initial),false);
+  else openDashboardSection("overview",false);
+})();
+</script>
+<script>
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
