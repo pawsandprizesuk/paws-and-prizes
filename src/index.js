@@ -155,6 +155,15 @@ async function ensureTables(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS activity_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_reference TEXT,
@@ -169,6 +178,11 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+}
+
+async function logActivity(env, action, details = "") {
+  await env.DB.prepare("INSERT INTO activity_log (action, details) VALUES (?, ?)")
+    .bind(String(action).slice(0,100), String(details).slice(0,500)).run();
 }
 
 function cleanCompetition(input) {
@@ -368,6 +382,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
  <button class="nav" data-view="website">🖥 &nbsp; Website editor</button>
  <div class="nav-label">MANAGEMENT</div>
+ <button class="nav" data-view="activity">🕘 &nbsp; Activity log</button>
  <button class="nav" data-view="reports">▤ &nbsp; Reports</button>
  <button class="nav" data-view="settings">⚙ &nbsp; Settings</button>
  </div>
@@ -486,6 +501,12 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
 </section>
 
+<section id="view-activity" class="hidden">
+ <h1>Owner activity log</h1><p class="sub">A private timeline of important changes made in this dashboard.</p>
+ <div class="notice">This records actions performed through the admin dashboard from the point this feature is deployed. It is not a record of earlier activity or a security access log.</div>
+ <div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="btn" id="refreshActivity">Refresh log</button></div><div id="activityTable" class="table-wrap"><div class="empty">Loading activity…</div></div></div>
+</section>
+
 <section id="view-reports" class="hidden">
  <h1>Reports</h1><p class="sub">A summary based on the records currently stored in your database.</p>
  <div class="panel"><h2>Competition report</h2><div id="reportComps" class="table-wrap"></div></div>
@@ -546,7 +567,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],activity=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -585,6 +606,11 @@ function applicationTable(items){
  if(!items.length)return '<div class="empty">No applications recorded. Applications are currently closed.</div>';
  return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
  items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
+}
+function renderActivity(){
+ const target=$("activityTable");
+ if(!activity.length){target.innerHTML='<div class="empty">No activity has been recorded yet.</div>';return}
+ target.innerHTML='<table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>'+activity.map(item=>'<tr><td>'+esc(item.created_at)+'</td><td><strong>'+esc(item.action)+'</strong></td><td>'+esc(item.details||"—")+'</td></tr>').join("")+'</tbody></table>';
 }
 function renderOrders(){
  const list=$("ordersTable");
@@ -641,9 +667,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];render();renderWebsiteForm();renderSettingsForm();renderOrders();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];render();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -765,6 +791,7 @@ async function logout(){
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
 $("refresh").addEventListener("click",loadAll);
+$("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
 $("exportFinance").addEventListener("click",()=>{
  const rows=[["Date","Type","Category","Description","Amount","Competition ID"],
  ...transactions.map(t=>[t.transaction_date,t.type,t.category,t.description,t.amount,t.competition_id||""])];
@@ -867,8 +894,9 @@ export default {
       const adminSiteContent = path === "/api/admin/site-content";
       const adminSettings = path === "/api/admin/settings";
       const adminOrders = path === "/api/admin/orders";
+      const adminActivity = path === "/api/admin/activity";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
@@ -879,6 +907,12 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminActivity) {
+          if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
+          const result = await env.DB.prepare("SELECT id,action,details,created_at FROM activity_log ORDER BY id DESC LIMIT 200").all();
+          return json(result.results || []);
+        }
 
         if (adminOrders) {
           if (method === "GET") {
