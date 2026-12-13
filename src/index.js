@@ -433,7 +433,9 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   <div class="field full"><label for="cGallery">Gallery image URLs (comma separated)</label><textarea id="cGallery"></textarea></div>
   <div class="field full"><label for="cRules">Competition rules</label><textarea id="cRules"></textarea></div>
  </div>
- <div class="actions"><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
+ <div class="notice">New competitions start as <strong>Draft</strong>. Preview them first. Moving a competition to Live is blocked until the key details and dates are complete.</div>
+ <div class="actions"><button class="btn" type="button" id="previewComp">Preview competition</button><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
+ <div id="compPreview" class="panel hidden"><h2>Customer-facing preview</h2><div id="compPreviewContent"></div></div>
  <p id="compMessage" role="status"></p>
  </form></div>
  <div class="panel"><div class="panel-head"><h2>All competitions</h2><span class="small" id="compCount">0 competitions</span></div><div id="allComps" class="table-wrap"></div></div>
@@ -719,7 +721,7 @@ function openComp(c){
  $("cClosing").value=toDateInput(c?.closing_date);$("cStatus").value=c?.status||"draft";
  $("cSold").value=num(c?.tickets_sold);$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";
- $("compMessage").textContent="";$("compFormPanel").classList.remove("hidden");
+ $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function toDateInput(value){
@@ -729,6 +731,26 @@ function toDateInput(value){
 }
 $("newComp").addEventListener("click",()=>openComp(null));
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
+function competitionDraftFromForm(){
+ return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
+ prize:value("cPrize").trim(),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
+ ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
+ image_url:value("cImage").trim(),rules:value("cRules").trim()};
+}
+function previewCompetition(){
+ const c=competitionDraftFromForm();
+ $("compPreviewContent").innerHTML=(c.image_url?'<img src="'+esc(c.image_url)+'" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin-bottom:14px">':'')+
+ '<h2>'+esc(c.title||"Your competition title")+'</h2>'+
+ (c.theme?'<p class="small">'+esc(c.theme)+'</p>':'')+
+ '<p>'+esc(c.description||"Add a description to tell customers about this competition.")+'</p>'+
+ '<p><strong>Prize:</strong> '+esc(c.prize||"Not set")+(c.prize_value?' · '+money(c.prize_value):'')+'</p>'+
+ '<p><strong>Ticket price:</strong> '+money(c.ticket_price)+' · <strong>Tickets:</strong> '+c.ticket_quantity.toLocaleString("en-GB")+'</p>'+
+ '<p><strong>Starts:</strong> '+esc(c.start_date||"Not set")+'<br><strong>Closes:</strong> '+esc(c.closing_date||"Not set")+'</p>'+
+ '<h3>Competition rules</h3><p>'+esc(c.rules||"Rules have not been added yet.")+'</p>';
+ $("compPreview").classList.remove("hidden");
+ $("compPreview").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+$("previewComp").addEventListener("click",previewCompetition);
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const id=value("compId");
@@ -740,6 +762,23 @@ $("compForm").addEventListener("submit",async e=>{
   tickets_sold:Number(value("cSold")||0),image_url:value("cImage"),
   gallery_images:value("cGallery"),rules:value("cRules")
  };
+ if(data.status==="live"){
+  const missing=[];
+  if(!data.title)missing.push("competition title");
+  if(!data.description.trim())missing.push("description");
+  if(!data.prize.trim())missing.push("prize name");
+  if(!(data.prize_value>0))missing.push("prize value");
+  if(!data.image_url.trim())missing.push("main image");
+  if(!data.rules.trim())missing.push("competition rules");
+  if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
+  if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
+  if(!data.start_date)missing.push("start date");
+  if(!data.closing_date)missing.push("closing date");
+  if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
+  if(data.start_date&&data.closing_date&&new Date(data.closing_date)<=new Date(data.start_date))missing.push("closing date after start date");
+  if(missing.length){setMessage("compMessage","Cannot publish yet. Please add/check: "+missing.join(", ")+".");return;}
+  if(!confirm("Publish this competition as LIVE? It may become visible on your public website."))return;
+ }
  try{
   const result=await api(id?"/api/admin/competitions/"+id:"/api/admin/competitions",{
    method:id?"PUT":"POST",body:JSON.stringify(data)
