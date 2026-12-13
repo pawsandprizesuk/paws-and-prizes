@@ -117,6 +117,7 @@
     .fund .kicker{color:var(--gold)}
     .fund .section-intro{color:#c1c9c0;line-height:1.8}
     .fund-card{padding:32px;border-radius:25px;background:#242b25;border:1px solid #3b463c}
+    .fund-photo{display:block;width:100%;height:190px;object-fit:cover;object-position:center 42%;border-radius:17px;margin:0 0 24px}
     .fund-card .paw{font-size:2.2rem;margin-bottom:15px}
     .fund-card h3{font-size:1.35rem;letter-spacing:-.03em}
     .fund-card p{color:#c1c9c0;font-size:.9rem;margin:0}
@@ -253,7 +254,7 @@
           <div><div class="kicker">The exciting bit</div><h2>What's up for grabs?</h2><p class="section-intro">Take a look at the competitions we're preparing. Every competition will have its own details and rules before it opens.</p></div>
         </div>
         <div id="competitionGrid" class="competition-grid" aria-live="polite">
-          <div class="empty"><img class="empty-pup" src="https://cdn.budgetpixel.com/image-library/tiny-chihuahua-puppy-portrait-395199db.jpg" alt="A tiny tan-and-white Chihuahua puppy resting on a soft white knitted blanket" loading="lazy"><strong>Getting the prize cabinet ready…</strong>Our competitions will appear here when they're ready.<small class="image-credit">Puppy portrait: BudgetPixel AI · CC BY 4.0</small></div>
+          <div class="empty"><img class="empty-pup" src="https://images.pexels.com/photos/33334464/pexels-photo-33334464/free-photo-of-adorable-cream-chihuahua-puppy-on-soft-background.jpeg?auto=compress&dpr=1&h=750&w=1260" alt="A cream Chihuahua puppy sitting on a soft neutral background" loading="lazy"><strong>Getting the prize cabinet ready…</strong>Our competitions will appear here when they're ready.</div>
         </div>
         <div class="prelaunch-note"><strong>We're not taking entries or payments just yet.</strong> This is our pre-launch website. A competition is only open when its full rules and entry arrangements are published and it is clearly marked as live.</div>
       </div>
@@ -268,7 +269,7 @@
           <a class="button button-dark" href="/paw-fund.html">Find out about the Paw Fund <span aria-hidden="true">→</span></a>
         </div>
         <div class="purpose-art">
-          <img src="https://images.unsplash.com/photo-1519052537078-e6302a4968d4?auto=format&amp;fit=crop&amp;w=1100&amp;q=85" alt="A much-loved cat looking into the camera" loading="lazy">
+          <img src="https://images.pexels.com/photos/18159519/pexels-photo-18159519/free-photo-of-portrait-of-a-little-cat.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260" alt="A ginger cat with bright green eyes in a professional portrait" loading="lazy">
           <div class="purpose-stamp">PETS FIRST<br>ALWAYS 🐾</div>
         </div>
       </div>
@@ -295,6 +296,7 @@
           <p class="section-intro">Our ambition is to help animals and pet families facing difficult times — from support with essential care to practical help when it's needed most. We'll share how the fund works, its eligibility criteria and updates openly once the programme is ready.</p>
         </div>
         <div class="fund-card">
+          <img class="fund-photo" src="https://images.pexels.com/photos/35231857/pexels-photo-35231857/free-photo-of-volunteer-feeding-rescued-dogs-at-animal-shelter.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260" alt="A volunteer feeding rescued dogs at an animal shelter" loading="lazy">
           <div class="paw">🐾</div>
           <h3>Small wins can make a big difference.</h3>
           <p>We aim to allocate 5% of business profits to the Paw Fund. The fund's arrangements, reporting and application process will be published before it begins accepting applications.</p>
@@ -373,7 +375,7 @@
     }
     function render(items){
       if(!Array.isArray(items)||!items.length){
-        grid.innerHTML='<div class="empty"><img class="empty-pup" src="https://cdn.budgetpixel.com/image-library/tiny-chihuahua-puppy-portrait-395199db.jpg" alt="A tiny tan-and-white Chihuahua puppy resting on a soft white knitted blanket" loading="lazy"><strong>Our prize cabinet is getting ready.</strong>There are no competitions to show just yet. Check back soon — exciting things are in the works.<small class="image-credit">Puppy portrait: BudgetPixel AI · CC BY 4.0</small></div>';
+        grid.innerHTML='<div class="empty"><img class="empty-pup" src="https://images.pexels.com/photos/33334464/pexels-photo-33334464/free-photo-of-adorable-cream-chihuahua-puppy-on-soft-background.jpeg?auto=compress&dpr=1&h=750&w=1260" alt="A cream Chihuahua puppy sitting on a soft neutral background" loading="lazy"><strong>Our prize cabinet is getting ready.</strong>There are no competitions to show just yet. Check back soon — exciting things are in the works.</div>';
         return;
       }
       grid.innerHTML=items.map(item=>{
