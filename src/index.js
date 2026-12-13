@@ -176,6 +176,17 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_payouts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL,
+      amount REAL NOT NULL CHECK(amount > 0), requested_date TEXT NOT NULL, payout_method TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','processing','paid','rejected')),
+      payment_reference TEXT NOT NULL DEFAULT '', admin_notes TEXT NOT NULL DEFAULT '',
+      reviewed_at TEXT, paid_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS paw_fund_payments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       application_id INTEGER NOT NULL,
@@ -440,6 +451,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <button class="nav active" data-view="overview">▦ &nbsp; Overview</button>
  <button class="nav" data-view="competitions">🏆 &nbsp; Competitions</button>
  <button class="nav" data-view="orders">👥 &nbsp; Customers &amp; orders</button>
+ <button class="nav" data-view="payouts">💷 &nbsp; Customer payouts</button>
  <button class="nav" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</button>
  <button class="nav" data-view="finances">£ &nbsp; Finances</button>
  <button class="nav" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</button>
@@ -521,6 +533,20 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   </div><div class="actions"><button class="btn primary" type="submit" id="saveOrder">Save order record</button><span id="orderMessage" role="status"></span></div></form>
  </div>
  <div class="panel"><div class="panel-head"><h2>Customer and order records</h2><span id="orderCount" class="small">0 records</span></div><div id="ordersTable" class="table-wrap"></div></div>
+</section>
+
+<section id="view-payouts" class="hidden">
+ <h1>Customer cash payouts</h1><p class="sub">Cash prize withdrawal requests and payment controls.</p>
+ <div class="notice"><strong>£1,000 control:</strong> requests up to and including £1,000 enter the automatic-payment queue. Requests over £1,000 are held for manual review and approval. This dashboard records and routes requests only; automatic transfers require a connected, tested payment provider and are not active yet.</div>
+ <div class="panel"><h2>Record a withdrawal request</h2><form id="payoutForm"><div class="form-grid">
+ <div class="field"><label for="poName">Customer name *</label><input id="poName" maxlength="160" required></div>
+ <div class="field"><label for="poEmail">Customer email *</label><input id="poEmail" type="email" maxlength="200" required></div>
+ <div class="field"><label for="poAmount">Cash amount (£) *</label><input id="poAmount" type="number" min="0.01" step="0.01" required></div>
+ <div class="field"><label for="poDate">Request date *</label><input id="poDate" type="date" required></div>
+ <div class="field"><label for="poMethod">Payout method / account reference</label><input id="poMethod" maxlength="200"></div>
+ <div class="field full"><label for="poNotes">Private admin notes</label><textarea id="poNotes" maxlength="2000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Record withdrawal request</button><span id="payoutMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Withdrawal queue</h2><div id="payoutSummary" class="grid"></div><div id="payoutTable" class="table-wrap"></div></div>
 </section>
 
 <section id="view-people" class="hidden">
@@ -700,7 +726,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -798,6 +824,11 @@ function renderPeople(){
  $("payPaidTotal").textContent=money(payrollEntries.filter(e=>e.status==="paid").reduce((n,e)=>n+total(e),0));
  $("payrollTable").innerHTML=payrollEntries.length?'<table><thead><tr><th>Person</th><th>Period</th><th>Payment date</th><th>Gross / fee</th><th>Employer costs</th><th>Pension</th><th>Total cost</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+payrollEntries.map(e=>'<tr><td>'+esc(staffMembers.find(p=>String(p.id)===String(e.staff_id))?.full_name||("Person #"+e.staff_id))+'</td><td>'+esc(e.pay_period)+'</td><td>'+esc(e.payment_date)+'</td><td>'+money(e.gross_amount)+'</td><td>'+money(e.employer_cost)+'</td><td>'+money(e.pension_amount)+'</td><td><strong>'+money(total(e))+'</strong></td><td>'+statusPill(e.status)+'</td><td>'+esc(e.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No pay records yet.</div>';
 }
+function renderPayouts(){
+ const counts={auto_queue:0,manual_review:0,approved:0,processing:0,paid:0,rejected:0};payouts.forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++});
+ $("payoutSummary").innerHTML=[["Automatic queue",counts.auto_queue],["Manual review",counts.manual_review],["Approved",counts.approved],["Processing",counts.processing],["Paid",counts.paid]].map(([k,v])=>'<div class="card"><div class="metric-label">'+k+'</div><div class="metric">'+v+'</div></div>').join("");
+ $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
+}
 function renderOrders(){
  const list=$("ordersTable");
  $("orderCount").textContent=orders.length+" records";
@@ -892,9 +923,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderPayouts();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1039,6 +1070,15 @@ $("websiteForm").addEventListener("submit",async e=>{
   setMessage("websiteMessage","Website changes saved. Refresh the public website to see them.",true);
  }catch(err){setMessage("websiteMessage",err.message)}
  finally{button.disabled=false}
+});
+$("payoutForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={customer_name:value("poName").trim(),customer_email:value("poEmail").trim(),amount:Number(value("poAmount")),requested_date:value("poDate"),payout_method:value("poMethod").trim(),admin_notes:value("poNotes").trim()};
+ try{const result=await api("/api/admin/payouts",{method:"POST",body:JSON.stringify(data)});$("payoutForm").reset();setMessage("payoutMessage",result.status==="manual_review"?"Request recorded and held for manual review (> £1,000).":"Request recorded in the automatic queue (≤ £1,000). Automatic transfers are not connected yet.",true);await loadAll()}catch(err){setMessage("payoutMessage",err.message)}
+});
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-payout-save]");if(!b)return;const id=b.dataset.payoutSave;
+ const data={status:document.querySelector('[data-payout-status="'+id+'"]').value,payment_reference:document.querySelector('[data-payout-ref="'+id+'"]').value,admin_notes:document.querySelector('[data-payout-notes="'+id+'"]').value};
+ try{await api("/api/admin/payouts/"+id,{method:"PATCH",body:JSON.stringify(data)});await loadAll()}catch(err){alert(err.message)}
 });
 $("fundPaymentForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={application_id:Number(value("fpApplication")),payment_date:value("fpDate"),amount:Number(value("fpAmount")),payment_reference:value("fpReference").trim(),notes:value("fpNotes").trim()};
@@ -1200,8 +1240,9 @@ export default {
       const adminPayroll = path === "/api/admin/payroll";
       const adminWinners = path === "/api/admin/winners";
       const adminFundPayments = path === "/api/admin/fund-payments";
+      const adminPayouts = path === "/api/admin/payouts";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
@@ -1215,11 +1256,37 @@ export default {
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
 
+        if(adminPayouts){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM customer_payouts ORDER BY id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request),amount=Number(data?.amount);
+            if(!data||typeof data.customer_name!=="string"||!data.customer_name.trim()||typeof data.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customer_email)||!Number.isFinite(amount)||amount<=0||typeof data.requested_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.requested_date))return json({error:"Check the customer, amount and request date."},400);
+            const route=amount>1000?"manual_review":"auto_queue";
+            const result=await env.DB.prepare("INSERT INTO customer_payouts (customer_name,customer_email,amount,requested_date,payout_method,status,admin_notes) VALUES (?,?,?,?,?,?,?)").bind(data.customer_name.trim().slice(0,160),data.customer_email.trim().toLowerCase().slice(0,200),amount,data.requested_date,String(data.payout_method||"").slice(0,200),route,String(data.admin_notes||"").slice(0,2000)).run();
+            await logActivity(env,"Customer cash withdrawal recorded","Request #"+result.meta?.last_row_id+" · £"+amount.toFixed(2)+" · "+route);
+            return json({ok:true,id:result.meta?.last_row_id,status:route},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const payoutPrefix="/api/admin/payouts/";
+        if(path.startsWith(payoutPrefix)&&method==="PATCH"){
+          const id=Number(path.slice(payoutPrefix.length)),data=await body(request);
+          if(!Number.isInteger(id)||id<1)return json({error:"Invalid payout request."},400);
+          const existing=await env.DB.prepare("SELECT id,amount FROM customer_payouts WHERE id=?").bind(id).first();
+          if(!existing)return json({error:"Payout request not found."},404);
+          const statuses=["auto_queue","manual_review","approved","processing","paid","rejected"];
+          if(!data||!statuses.includes(data.status)||typeof data.payment_reference!=="string"||typeof data.admin_notes!=="string")return json({error:"Check the payout status and notes."},400);
+          if(Number(existing.amount)>1000&&data.status==="auto_queue")return json({error:"Payouts over £1,000 cannot enter the automatic queue."},400);
+          await env.DB.prepare("UPDATE customer_payouts SET status=?,payment_reference=?,admin_notes=?,reviewed_at=CASE WHEN ? IN ('approved','rejected') THEN CURRENT_TIMESTAMP ELSE reviewed_at END,paid_at=CASE WHEN ?='paid' THEN CURRENT_TIMESTAMP ELSE paid_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,data.payment_reference.trim().slice(0,200),data.admin_notes.trim().slice(0,2000),data.status,data.status,id).run();
+          await logActivity(env,"Customer cash payout updated","Request #"+id+" · "+data.status+" · £"+Number(existing.amount).toFixed(2));
+          return json({ok:true});
+        }
+
         if(adminFundPayments){
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM paw_fund_payments ORDER BY payment_date DESC,id DESC").all();return json(result.results||[])}
           if(method==="POST"){
             const data=await body(request),amount=Number(data?.amount);
-            if(!data||!Number.isInteger(Number(data.application_id))||Number(data.application_id)<1||typeof data.payment_date!=="string"||!/^d{4}-d{2}-d{2}$/.test(data.payment_date)||!Number.isFinite(amount)||amount<=0||typeof data.payment_reference!=="string"||typeof data.notes!=="string")return json({error:"Check the payment date, amount and application."},400);
+            if(!data||!Number.isInteger(Number(data.application_id))||Number(data.application_id)<1||typeof data.payment_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.payment_date)||!Number.isFinite(amount)||amount<=0||typeof data.payment_reference!=="string"||typeof data.notes!=="string")return json({error:"Check the payment date, amount and application."},400);
             const application=await env.DB.prepare("SELECT id,award_amount,status,applicant_name FROM fund_applications WHERE id=?").bind(Number(data.application_id)).first();
             if(!application||!["approved","paid"].includes(application.status)||Number(application.award_amount)<=0)return json({error:"Choose an application with an approved award amount."},400);
             const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM paw_fund_payments WHERE application_id=?").bind(Number(data.application_id)).first();
