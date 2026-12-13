@@ -772,10 +772,24 @@ async function api(path, options={}) {
 function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=good?"good":"error"}
 function statusPill(status){return '<span class="pill '+esc(status)+'">'+esc(status||"draft")+'</span>'}
 function showView(name){
+ const target=$("view-"+name);
+ if(!target){
+  console.error("Admin view not found:",name);
+  return;
+ }
  currentView=name;
- document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden"));
- $("view-"+name).classList.remove("hidden");
- document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
+ document.querySelectorAll("main > section").forEach(section=>{
+  const selected=section===target;
+  section.classList.toggle("hidden",!selected);
+  section.style.display=selected?"block":"none";
+  section.setAttribute("aria-hidden",selected?"false":"true");
+ });
+ document.querySelectorAll(".nav").forEach(button=>{
+  const selected=button.dataset.view===name;
+  button.classList.toggle("active",selected);
+  button.setAttribute("aria-current",selected?"page":"false");
+ });
+ target.style.display="block";
 }
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.goto)));
