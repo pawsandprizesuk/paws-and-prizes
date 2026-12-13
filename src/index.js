@@ -176,6 +176,23 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS competition_winners (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      competition_id INTEGER NOT NULL,
+      winner_name TEXT NOT NULL,
+      winner_email TEXT NOT NULL DEFAULT '',
+      draw_date TEXT NOT NULL,
+      verification_status TEXT NOT NULL DEFAULT 'pending' CHECK(verification_status IN ('pending','verified','issue')),
+      contact_status TEXT NOT NULL DEFAULT 'not_contacted' CHECK(contact_status IN ('not_contacted','contacted','responded')),
+      prize_status TEXT NOT NULL DEFAULT 'not_started' CHECK(prize_status IN ('not_started','purchasing','ready','dispatched','delivered','collected','issue')),
+      dispatch_reference TEXT NOT NULL DEFAULT '',
+      admin_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS staff_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, role_title TEXT NOT NULL DEFAULT '',
       worker_type TEXT NOT NULL CHECK(worker_type IN ('employee','contractor')),
@@ -556,14 +573,21 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </section>
 
 <section id="view-tickets" class="hidden">
- <h1>Tickets &amp; winners</h1><p class="sub">Competition-level ticket totals and draw/fulfilment preparation.</p>
- <div class="notice"><strong>Current stage:</strong> the competition records contain ticket totals, but individual customer orders, allocated ticket numbers, payment confirmation, and independently verifiable draw records are not yet connected. Do not use this area as proof of a completed draw.</div>
+ <h1>Tickets, winners &amp; prize fulfilment</h1><p class="sub">Private winner records and a clear trail from verification to delivery.</p>
+ <div class="notice"><strong>Important:</strong> adding a winner here is a manual admin record. It does not run a draw, verify fairness, prove eligibility or notify the customer. Only record a winner after completing your approved draw and checks.</div>
+ <div class="panel"><h2>Record a winner</h2><form id="winnerForm"><div class="form-grid">
+ <div class="field"><label for="wCompetition">Competition *</label><select id="wCompetition" required><option value="">Choose a competition</option></select></div>
+ <div class="field"><label for="wDrawDate">Draw date *</label><input id="wDrawDate" type="date" required></div>
+ <div class="field"><label for="wName">Winner name *</label><input id="wName" maxlength="160" required></div>
+ <div class="field"><label for="wEmail">Winner email</label><input id="wEmail" type="email" maxlength="200"></div>
+ <div class="field"><label for="wVerification">Eligibility / identity check</label><select id="wVerification"><option value="pending">Pending</option><option value="verified">Verified</option><option value="issue">Issue to resolve</option></select></div>
+ <div class="field"><label for="wContact">Contact status</label><select id="wContact"><option value="not_contacted">Not contacted</option><option value="contacted">Contacted</option><option value="responded">Responded</option></select></div>
+ <div class="field"><label for="wPrizeStatus">Prize fulfilment</label><select id="wPrizeStatus"><option value="not_started">Not started</option><option value="purchasing">Purchasing</option><option value="ready">Ready</option><option value="dispatched">Dispatched</option><option value="delivered">Delivered</option><option value="collected">Collected</option><option value="issue">Issue to resolve</option></select></div>
+ <div class="field"><label for="wTracking">Dispatch / collection reference</label><input id="wTracking" maxlength="200"></div>
+ <div class="field full"><label for="wNotes">Private admin notes</label><textarea id="wNotes" maxlength="3000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Save winner record</button><span id="winnerMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Winner and fulfilment register</h2><div id="winnerTable" class="table-wrap"></div></div>
  <div class="panel"><h2>Competition ticket summary</h2><div id="ticketTable" class="table-wrap"></div></div>
- <div class="panel"><h2>Next build items</h2><ul>
- <li>Connect payment-provider webhooks and verified order records.</li>
- <li>Store each order and ticket allocation securely.</li>
- <li>Build an auditable draw and winner verification workflow.</li>
- <li>Track contact attempts and prize fulfilment.</li></ul></div>
 </section>
 
 <section id="view-pawfund" class="hidden">
@@ -655,7 +679,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -728,6 +752,12 @@ function renderActivity(){
  const target=$("activityTable");
  if(!activity.length){target.innerHTML='<div class="empty">No activity has been recorded yet.</div>';return}
  target.innerHTML='<table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>'+activity.map(item=>'<tr><td>'+esc(item.created_at)+'</td><td><strong>'+esc(item.action)+'</strong></td><td>'+esc(item.details||"—")+'</td></tr>').join("")+'</tbody></table>';
+}
+function renderWinners(){
+ const compOptions=competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");
+ const select=$("wCompetition"),selected=select.value;
+ select.innerHTML='<option value="">Choose a competition</option>'+compOptions;select.value=selected;
+ $("winnerTable").innerHTML=winnerRecords.length?'<table><thead><tr><th>Winner / competition</th><th>Draw date</th><th>Verification</th><th>Contact</th><th>Prize fulfilment</th><th>Reference / notes</th><th>Save</th></tr></thead><tbody>'+winnerRecords.map(w=>'<tr><td><strong>'+esc(w.winner_name)+'</strong><div class="small">'+esc(w.winner_email||"")+'</div><div class="small">'+esc(competitions.find(c=>String(c.id)===String(w.competition_id))?.title||("Competition #"+w.competition_id))+'</div><div class="small">Winner record #'+w.id+'</div></td><td>'+esc(w.draw_date)+'</td><td><select data-wverify="'+w.id+'">'+[['pending','Pending'],['verified','Verified'],['issue','Issue to resolve']].map(([v,l])=>'<option value="'+v+'" '+(w.verification_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><select data-wcontact="'+w.id+'">'+[['not_contacted','Not contacted'],['contacted','Contacted'],['responded','Responded']].map(([v,l])=>'<option value="'+v+'" '+(w.contact_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><select data-wprize="'+w.id+'">'+[['not_started','Not started'],['purchasing','Purchasing'],['ready','Ready'],['dispatched','Dispatched'],['delivered','Delivered'],['collected','Collected'],['issue','Issue to resolve']].map(([v,l])=>'<option value="'+v+'" '+(w.prize_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><input data-wtracking="'+w.id+'" maxlength="200" value="'+esc(w.dispatch_reference||"")+'" placeholder="Tracking / collection ref"><textarea data-wnotes="'+w.id+'" maxlength="3000">'+esc(w.admin_notes||"")+'</textarea></td><td><button class="btn" data-winnersave="'+w.id+'">Save updates</button></td></tr>').join("")+'</tbody></table>':'<div class="empty">No winner records yet.</div>';
 }
 function renderPeople(){
  const total=e=>num(e.gross_amount)+num(e.employer_cost)+num(e.pension_amount);
@@ -822,7 +852,7 @@ function render(){
  $("transactions").innerHTML=transactionTable(transactions);
  renderPrizeCommitments();
  $("applications").innerHTML=applicationTable(applications);
- $("ticketTable").innerHTML=compTable(competitions);
+ $("ticketTable").innerHTML=compTable(competitions);renderWinners();
  $("reportComps").innerHTML=compTable(competitions);
  $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
@@ -832,9 +862,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -980,6 +1010,15 @@ $("websiteForm").addEventListener("submit",async e=>{
  }catch(err){setMessage("websiteMessage",err.message)}
  finally{button.disabled=false}
 });
+$("winnerForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={competition_id:Number(value("wCompetition")),winner_name:value("wName").trim(),winner_email:value("wEmail").trim(),draw_date:value("wDrawDate"),verification_status:value("wVerification"),contact_status:value("wContact"),prize_status:value("wPrizeStatus"),dispatch_reference:value("wTracking").trim(),admin_notes:value("wNotes").trim()};
+ try{await api("/api/admin/winners",{method:"POST",body:JSON.stringify(data)});$("winnerForm").reset();setMessage("winnerMessage","Winner record saved.",true);await loadAll()}catch(err){setMessage("winnerMessage",err.message)}
+});
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-winnersave]");if(!b)return;const id=b.dataset.winnersave;
+ const data={verification_status:document.querySelector('[data-wverify="'+id+'"]').value,contact_status:document.querySelector('[data-wcontact="'+id+'"]').value,prize_status:document.querySelector('[data-wprize="'+id+'"]').value,dispatch_reference:document.querySelector('[data-wtracking="'+id+'"]').value,admin_notes:document.querySelector('[data-wnotes="'+id+'"]').value};
+ try{await api("/api/admin/winners/"+id,{method:"PATCH",body:JSON.stringify(data)});await loadAll()}catch(err){alert(err.message)}
+});
 $("staffForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={full_name:value("staffName").trim(),role_title:value("staffRole").trim(),worker_type:value("staffType"),pay_basis:value("staffBasis"),rate_amount:Number(value("staffRate")),start_date:value("staffStart"),status:value("staffStatus"),notes:value("staffNotes").trim()};
  try{await api("/api/admin/staff",{method:"POST",body:JSON.stringify(data)});$("staffForm").reset();$("staffRate").value="0";setMessage("staffMessage","Person added.",true);await loadAll()}catch(err){setMessage("staffMessage",err.message)}
@@ -1123,8 +1162,10 @@ export default {
       const adminPotMovements = path === "/api/admin/pot-movements";
       const adminStaff = path === "/api/admin/staff";
       const adminPayroll = path === "/api/admin/payroll";
+      const adminWinners = path === "/api/admin/winners";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners ||
+        /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
@@ -1136,6 +1177,27 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if(adminWinners){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM competition_winners ORDER BY draw_date DESC,id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request);
+            const checks=["pending","verified","issue"],contacts=["not_contacted","contacted","responded"],prizes=["not_started","purchasing","ready","dispatched","delivered","collected","issue"];
+            if(!data||!Number.isInteger(Number(data.competition_id))||Number(data.competition_id)<1||typeof data.winner_name!=="string"||!data.winner_name.trim()||typeof data.draw_date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(data.draw_date)||!checks.includes(data.verification_status)||!contacts.includes(data.contact_status)||!prizes.includes(data.prize_status)||typeof data.winner_email!=="string"||typeof data.dispatch_reference!=="string"||typeof data.admin_notes!=="string")return json({error:"Check the winner details."},400);
+            const comp=await env.DB.prepare("SELECT id FROM competitions WHERE id=?").bind(Number(data.competition_id)).first();if(!comp)return json({error:"Choose an existing competition."},400);
+            const result=await env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes) VALUES (?,?,?,?,?,?,?,?,?)").bind(Number(data.competition_id),data.winner_name.trim().slice(0,160),data.winner_email.trim().slice(0,200),data.draw_date,data.verification_status,data.contact_status,data.prize_status,data.dispatch_reference.trim().slice(0,200),data.admin_notes.slice(0,3000)).run();
+            await logActivity(env,"Winner record created","Winner record #"+result.meta?.last_row_id+" · Competition #"+Number(data.competition_id));return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const winnerMatch=path.match(/^\/api\/admin\/winners\/(\d+)$/);
+        if(winnerMatch&&method==="PATCH"){
+          const data=await body(request),checks=["pending","verified","issue"],contacts=["not_contacted","contacted","responded"],prizes=["not_started","purchasing","ready","dispatched","delivered","collected","issue"];
+          if(!data||!checks.includes(data.verification_status)||!contacts.includes(data.contact_status)||!prizes.includes(data.prize_status)||typeof data.dispatch_reference!=="string"||typeof data.admin_notes!=="string")return json({error:"Check the winner updates."},400);
+          const result=await env.DB.prepare("UPDATE competition_winners SET verification_status=?,contact_status=?,prize_status=?,dispatch_reference=?,admin_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.verification_status,data.contact_status,data.prize_status,data.dispatch_reference.slice(0,200),data.admin_notes.slice(0,3000),Number(winnerMatch[1])).run();
+          if(!result.meta?.changes)return json({error:"Winner record not found."},404);
+          await logActivity(env,"Winner fulfilment updated","Winner record #"+Number(winnerMatch[1])+" · "+data.prize_status);return json({ok:true});
+        }
 
         if (adminStaff) {
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM staff_members ORDER BY status ASC,full_name COLLATE NOCASE").all();return json(result.results||[])}
