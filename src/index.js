@@ -1129,10 +1129,10 @@ function toDateInput(value){
 /* New competition button is handled by the independent delegated handler below. */
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
 function prizeIconsToText(raw){
- try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\n")}catch{return ""}
+ try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\\n")}catch{return ""}
 }
 function readPrizeIcons(){
- const lines=value("cPrizeIcons").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),items=[],ranks=new Set();
+ const lines=value("cPrizeIcons").split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean),items=[],ranks=new Set();
  for(const line of lines){const parts=line.split("|").map(x=>x.trim()),rank=Number(parts[0]),emoji=parts[1],label=parts.slice(2).join(" | ");
   if(parts.length<2||!Number.isInteger(rank)||rank<1||rank>100000||!emoji||emoji.length>12||label.length>80||ranks.has(rank))return {error:"Check prize icon lines: use a unique rank | emoji | label (maximum 10)."};
   ranks.add(rank);items.push({rank,emoji,label});
