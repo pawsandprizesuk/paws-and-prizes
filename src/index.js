@@ -1541,8 +1541,9 @@ export default {
       const adminPayouts = path === "/api/admin/payouts";
       const adminTickets = path === "/api/admin/tickets";
       const adminDraws = path === "/api/admin/draws";
+      const adminLaunch = path === "/api/admin/launch";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -1557,6 +1558,38 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminLaunch) {
+          const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('site_mode','launch_checklist')").all();
+          const state = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
+          let checklist = {};
+          try { checklist = JSON.parse(state.launch_checklist || "{}"); } catch {}
+          if (method === "GET") return json({site_mode:state.site_mode || "setup",checklist});
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          if (!data || typeof data.action !== "string") return json({error:"Choose a launch action."},400);
+          const required = ["legal_review","business_registered","payment_approval","email_verified","terms_privacy","age_controls","customer_protection","draw_testing","security_backup"];
+          if (data.action === "save_checklist") {
+            if (!data.checklist || typeof data.checklist !== "object" || Array.isArray(data.checklist)) return json({error:"Invalid launch checklist."},400);
+            const clean = {};
+            for (const key of required) clean[key] = data.checklist[key] === true;
+            await env.DB.prepare("UPDATE owner_settings SET setting_value=?,updated_at=CURRENT_TIMESTAMP WHERE setting_key='launch_checklist'").bind(JSON.stringify(clean)).run();
+            await logActivity(env,"Launch checklist updated",required.filter(key => clean[key]).length+" of "+required.length+" checks confirmed");
+            return json({ok:true,checklist:clean,site_mode:state.site_mode || "setup"});
+          }
+          if (data.action === "go_live") {
+            if (!required.every(key => checklist[key] === true)) return json({error:"The launch checklist is incomplete. Save all nine confirmations before going live."},409);
+            await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
+            await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
+            return json({ok:true,site_mode:"live"});
+          }
+          if (data.action === "maintenance") {
+            await env.DB.prepare("UPDATE owner_settings SET setting_value='setup',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
+            await logActivity(env,"Website placed in maintenance mode","Public website access paused by owner");
+            return json({ok:true,site_mode:"setup"});
+          }
+          return json({error:"Unknown launch action."},400);
+        }
 
         if(adminPayouts){
           if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM customer_payouts ORDER BY id DESC").all();return json(result.results||[])}
