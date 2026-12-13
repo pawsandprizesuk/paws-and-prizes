@@ -4,7 +4,7 @@ const SESSION_SECONDS = 8 * 60 * 60;
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
-  "status", "tickets_sold", "image_url", "gallery_images", "rules"
+  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons"
 ];
 
 const HEADERS = {
@@ -252,6 +252,11 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  const competitionColumns = await env.DB.prepare("PRAGMA table_info(competitions)").all();
+  const competitionColumnNames = new Set((competitionColumns.results || []).map(column => column.name));
+  if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
+    await env.DB.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
+  }
 }
 
 async function logActivity(env, action, details = "") {
@@ -275,11 +280,27 @@ function cleanCompetition(input) {
       !out.title.trim() || out.title.length > 200) return null;
 
   for (const field of ["theme", "description", "prize", "rules",
-                       "image_url", "gallery_images"]) {
+                       "image_url", "gallery_images", "prize_icons"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
 
+  if (typeof out.image_url === "string") {
+    if (out.image_url.length > 850000) return null;
+    if (out.image_url.startsWith("data:") && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(out.image_url)) return null;
+  }
+  if ("prize_icons" in out) {
+    if (out.prize_icons.length > 6000) return null;
+    let markers;
+    try { markers = JSON.parse(out.prize_icons || "[]"); } catch { return null; }
+    if (!Array.isArray(markers) || markers.length > 10) return null;
+    const ranks = new Set();
+    for (const marker of markers) {
+      if (!marker || !Number.isInteger(Number(marker.rank)) || Number(marker.rank) < 1 || Number(marker.rank) > 100000 || ranks.has(Number(marker.rank)) || typeof marker.emoji !== "string" || !marker.emoji.trim() || marker.emoji.length > 12 || typeof marker.label !== "string" || marker.label.length > 80) return null;
+      ranks.add(Number(marker.rank));
+    }
+    out.prize_icons = JSON.stringify(markers.map(marker => ({rank:Number(marker.rank),emoji:marker.emoji.trim(),label:marker.label.trim()})).sort((a,b)=>a.rank-b.rank));
+  }
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
                        "prize_value"]) {
     if (!(field in out)) continue;
@@ -505,11 +526,14 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
   <div class="field"><label for="cSold">Tickets sold</label><input id="cSold" type="number" min="0" step="1" value="0"></div>
-  <div class="field full"><label for="cImage">Main image URL</label><input id="cImage" type="url" placeholder="https://…"></div>
+  <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
+  <div class="field full"><label for="cPhotoFile">Use your own photo (optional)</label><input id="cPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"><p class="small">Choose a prize or product photo. It will be cropped into branded competition artwork in your browser.</p></div>
+  <div class="field full"><button class="btn" type="button" id="createArtwork">Create competition artwork</button> <span id="artworkMessage" class="small" role="status"></span></div>
+  <div class="field full"><label for="cPrizeIcons">Special prize icons — one per line</label><textarea id="cPrizeIcons" rows="4" placeholder="1 | 🐾 | Grand prize&#10;2 | 🦴 | Runner-up&#10;3 | 🐾 | Bonus prize"></textarea><p class="small">Format: prize rank | emoji | prize label. Add up to 10 markers. Example: 🐾 for the top prize and 🦴 for the next prize.</p></div>
   <div class="field full"><label for="cGallery">Gallery image URLs (comma separated)</label><textarea id="cGallery"></textarea></div>
   <div class="field full"><label for="cRules">Competition rules</label><textarea id="cRules"></textarea></div>
  </div>
- <div class="notice">New competitions start as <strong>Draft</strong>. Preview them first. Moving a competition to Live is blocked until the key details and dates are complete.</div>
+ <div class="notice">New competitions start as <strong>Draft</strong>. Preview them first. Artwork is created locally from your chosen photo and competition details; it is not AI-generated. Prize icons label special prize ranks only — they do not allocate or randomise ticket numbers or run a draw.</div>
  <div class="actions"><button class="btn" type="button" id="previewComp">Preview competition</button><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
  <div id="compPreview" class="panel hidden"><h2>Customer-facing preview</h2><div id="compPreviewContent"></div></div>
  <p id="compMessage" role="status"></p>
@@ -940,7 +964,7 @@ function openComp(c,duplicate=false){
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
  $("cSold").value=duplicate?0:num(c?.tickets_sold);
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
- $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";
+ $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
  $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
@@ -951,14 +975,52 @@ function toDateInput(value){
 }
 $("newComp").addEventListener("click",()=>openComp(null));
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
+function prizeIconsToText(raw){
+ try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\n")}catch{return ""}
+}
+function readPrizeIcons(){
+ const lines=value("cPrizeIcons").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),items=[],ranks=new Set();
+ for(const line of lines){const parts=line.split("|").map(x=>x.trim()),rank=Number(parts[0]),emoji=parts[1],label=parts.slice(2).join(" | ");
+  if(parts.length<2||!Number.isInteger(rank)||rank<1||rank>100000||!emoji||emoji.length>12||label.length>80||ranks.has(rank))return {error:"Check prize icon lines: use a unique rank | emoji | label (maximum 10)."};
+  ranks.add(rank);items.push({rank,emoji,label});
+ }
+ if(items.length>10)return {error:"You can add up to 10 prize icon markers."};
+ return {items:items.sort((a,b)=>a.rank-b.rank)};
+}
 function competitionDraftFromForm(){
+ const markers=readPrizeIcons();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim(),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
  ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
- image_url:value("cImage").trim(),rules:value("cRules").trim()};
+ image_url:value("cImage").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),prize_icons_error:markers.error||""};
 }
+async function createCompetitionArtwork(){
+ const message=$("artworkMessage");message.textContent="Creating artwork…";
+ try{
+  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=675;const ctx=canvas.getContext("2d");
+  if(!ctx)throw new Error("Your browser could not create the artwork.");
+  const file=$("cPhotoFile").files?.[0];let photo=null;
+  if(file){if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024)throw new Error("Choose a JPG, PNG or WebP photo under 8 MB.");photo=await new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("That photo could not be opened."))};img.src=url})}
+  const gradient=ctx.createLinearGradient(0,0,1200,675);gradient.addColorStop(0,"#25251f");gradient.addColorStop(1,"#80621b");ctx.fillStyle=gradient;ctx.fillRect(0,0,1200,675);
+  if(photo){const scale=Math.max(1200/photo.width,675/photo.height),w=photo.width*scale,h=photo.height*scale;ctx.drawImage(photo,(1200-w)/2,(675-h)/2,w,h)}
+  ctx.fillStyle="rgba(20,20,18,.62)";ctx.fillRect(0,0,1200,675);
+  ctx.fillStyle="#f4c542";ctx.font="bold 34px Arial";ctx.fillText("PAWS & PRIZES",70,90);
+  ctx.fillStyle="#ffffff";ctx.font="bold 62px Arial";const title=(value("cTitle").trim()||"YOUR NEXT PRIZE").toUpperCase();
+  const words=title.split(/\s+/);let line="",y=250,lines=[];for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1040&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);
+  lines.slice(0,3).forEach(t=>{ctx.fillText(t,70,y);y+=76});
+  ctx.fillStyle="#f4c542";ctx.font="bold 42px Arial";ctx.fillText((value("cPrize").trim()||"WIN A GREAT PRIZE").slice(0,42),70,Math.min(540,y+45));
+  ctx.fillStyle="#ffffff";ctx.font="28px Arial";ctx.fillText("ENTER FOR YOUR CHANCE TO WIN",70,620);
+  ctx.font="100px Arial";ctx.fillText("🐾",1010,125);
+  let data=canvas.toDataURL("image/jpeg",.78);for(let q=.68;q>=.42&&data.length>800000;q-=.08)data=canvas.toDataURL("image/jpeg",q);
+  if(data.length>850000)throw new Error("The artwork is too large to save. Try a smaller or simpler photo.");
+  $("cImage").value=data;message.textContent="Artwork created and added as the main competition image. Save the competition to keep it.";
+  $("compPreview").classList.add("hidden");
+ }catch(err){message.textContent=err.message||"Could not create artwork."}
+}
+$("createArtwork").addEventListener("click",createCompetitionArtwork);
 function previewCompetition(){
  const c=competitionDraftFromForm();
+ const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
  $("compPreviewContent").innerHTML=(c.image_url?'<img src="'+esc(c.image_url)+'" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin-bottom:14px">':'')+
  '<h2>'+esc(c.title||"Your competition title")+'</h2>'+
  (c.theme?'<p class="small">'+esc(c.theme)+'</p>':'')+
@@ -980,8 +1042,9 @@ $("compForm").addEventListener("submit",async e=>{
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
   tickets_sold:Number(value("cSold")||0),image_url:value("cImage"),
-  gallery_images:value("cGallery"),rules:value("cRules")
+  gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
  };
+ const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
  if(data.status==="live"){
   const missing=[];
   if(!data.title)missing.push("competition title");
