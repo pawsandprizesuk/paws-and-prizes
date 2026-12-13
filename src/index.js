@@ -164,6 +164,18 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS finance_pot_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pot_key TEXT NOT NULL,
+      movement_type TEXT NOT NULL CHECK(movement_type IN ('allocate','withdraw')),
+      amount REAL NOT NULL CHECK(amount > 0),
+      movement_date TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_reference TEXT,
@@ -479,6 +491,16 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="card"><div class="metric-label">Estimated Paw Fund allocation</div><div class="metric" id="fFund">£0.00</div></div>
  </div>
  <div class="panel"><h2>Prize commitments by competition</h2><p class="small">Drafts are shown as planned. Scheduled, live and closed competitions count towards outstanding commitments. Record actual prize payments as expenses under “Prize cost” and link them to the competition ID.</p><div id="prizeCommitments" class="table-wrap"></div></div>
+ <div class="panel"><h2>Recorded money pots</h2><p class="small">Record money you have actually moved into or out of each separate bank pot. This is a manual record only; it does not move money. A withdrawal cannot exceed the recorded pot balance.</p>
+  <form id="potMovementForm"><div class="form-grid">
+   <div class="field"><label for="potName">Pot</label><select id="potName"><option value="prize">Prize reserve</option><option value="vat">VAT reserve</option><option value="operating">Operating expenses</option><option value="payroll">Staff and payroll</option><option value="corporation_tax">Corporation tax</option><option value="paw_fund">Paw Fund</option><option value="retained_profit">Remaining company funds</option></select></div>
+   <div class="field"><label for="potAction">Movement</label><select id="potAction"><option value="allocate">Money moved into pot</option><option value="withdraw">Money moved out of pot</option></select></div>
+   <div class="field"><label for="potAmount">Amount (£)</label><input id="potAmount" type="number" min="0.01" step="0.01" required></div>
+   <div class="field"><label for="potDate">Date</label><input id="potDate" type="date" required></div>
+   <div class="field full"><label for="potNote">Reference / note</label><input id="potNote" maxlength="300" required placeholder="e.g. Transfer to business savings account"></div>
+  </div><div class="actions"><button class="btn primary" type="submit">Record pot movement</button><span id="potMessage" role="status"></span></div></form>
+  <div id="potBalances" class="grid"></div><div id="potMovementTable" class="table-wrap"></div>
+ </div>
  <div class="panel"><h2>Transaction history</h2><div id="transactions" class="table-wrap"></div></div>
 </section>
 
@@ -582,7 +604,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],activity=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],activity=[],potMovements=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -673,6 +695,15 @@ function prizeCommitmentData(){
   return {competition:c,planned,paid,outstanding:isDraft?0:Math.max(0,planned-paid),isDraft};
  });
 }
+const POT_NAMES={prize:"Prize reserve",vat:"VAT reserve",operating:"Operating expenses",payroll:"Staff and payroll",corporation_tax:"Corporation tax",paw_fund:"Paw Fund",retained_profit:"Remaining company funds"};
+function renderPotLedger(){
+ const keys=Object.keys(POT_NAMES);
+ const balances=Object.fromEntries(keys.map(k=>[k,0]));
+ potMovements.forEach(m=>{if(!(m.pot_key in balances))return;balances[m.pot_key]+=m.movement_type==="allocate"?num(m.amount):-num(m.amount)});
+ $("potBalances").innerHTML=keys.map(k=>'<div class="card"><div class="metric-label">'+esc(POT_NAMES[k])+'</div><div class="metric">'+money(balances[k])+'</div><div class="small">Recorded pot balance</div></div>').join("");
+ if(!potMovements.length){$("potMovementTable").innerHTML='<div class="empty">No pot movements recorded yet.</div>';return}
+ $("potMovementTable").innerHTML='<table><thead><tr><th>Date</th><th>Pot</th><th>Movement</th><th>Amount</th><th>Reference / note</th></tr></thead><tbody>'+potMovements.map(m=>'<tr><td>'+esc(m.movement_date)+'</td><td>'+esc(POT_NAMES[m.pot_key]||m.pot_key)+'</td><td>'+ (m.movement_type==="allocate"?"Moved in":"Moved out")+'</td><td>'+money(m.amount)+'</td><td>'+esc(m.note||"—")+'</td></tr>').join("")+'</tbody></table>';
+}
 function renderPrizeCommitments(){
  const rows=prizeCommitmentData(),target=$("prizeCommitments");
  if(!rows.length){target.innerHTML='<div class="empty">No competitions yet. Prize commitments will appear here when you create competitions.</div>';return}
@@ -741,9 +772,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];render();renderMoneyPots();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];render();renderMoneyPots();renderPotLedger();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -889,6 +920,12 @@ $("websiteForm").addEventListener("submit",async e=>{
  }catch(err){setMessage("websiteMessage",err.message)}
  finally{button.disabled=false}
 });
+$("potMovementForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={pot_key:value("potName"),movement_type:value("potAction"),amount:Number(value("potAmount")),movement_date:value("potDate"),note:value("potNote").trim()};
+ try{await api("/api/admin/pot-movements",{method:"POST",body:JSON.stringify(data)});$("potMovementForm").reset();$("potDate").value=new Date().toISOString().slice(0,10);setMessage("potMessage","Pot movement recorded.",true);await loadAll()}
+ catch(err){setMessage("potMessage",err.message)}
+});
 $("financeForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={type:value("fType"),category:value("fCategory"),
@@ -919,7 +956,7 @@ $("exportFinance").addEventListener("click",()=>{
  try{
   const response=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});
   if(!response.ok){location.replace("/admin/login");return}
-  $("fDate").value=new Date().toISOString().slice(0,10);
+  $("fDate").value=new Date().toISOString().slice(0,10);$("potDate").value=new Date().toISOString().slice(0,10);
   await loadAll();
  }catch(e){$("loadMessage").textContent="Unable to check your session. Please sign in again."}
 })();
@@ -1010,8 +1047,9 @@ export default {
       const adminSettings = path === "/api/admin/settings";
       const adminOrders = path === "/api/admin/orders";
       const adminActivity = path === "/api/admin/activity";
+      const adminPotMovements = path === "/api/admin/pot-movements";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
@@ -1022,6 +1060,28 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminPotMovements) {
+          const potKeys=["prize","vat","operating","payroll","corporation_tax","paw_fund","retained_profit"];
+          if(method==="GET"){
+            const result=await env.DB.prepare("SELECT * FROM finance_pot_movements ORDER BY movement_date DESC,id DESC").all();
+            return json(result.results||[]);
+          }
+          if(method==="POST"){
+            const data=await body(request);
+            if(!data||!potKeys.includes(data.pot_key)||!["allocate","withdraw"].includes(data.movement_type)||!Number.isFinite(Number(data.amount))||Number(data.amount)<=0||typeof data.movement_date!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(data.movement_date)||typeof data.note!=="string"||!data.note.trim()){
+              return json({error:"Check the pot, movement, amount, date and reference."},400);
+            }
+            if(data.movement_type==="withdraw"){
+              const current=await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN movement_type='allocate' THEN amount ELSE -amount END),0) AS balance FROM finance_pot_movements WHERE pot_key=?").bind(data.pot_key).first();
+              if(Number(data.amount)>Number(current?.balance||0)+0.000001)return json({error:"That withdrawal is greater than the recorded balance in this pot."},400);
+            }
+            const result=await env.DB.prepare("INSERT INTO finance_pot_movements (pot_key,movement_type,amount,movement_date,note) VALUES (?,?,?,?,?)").bind(data.pot_key,data.movement_type,Number(data.amount),data.movement_date,data.note.trim().slice(0,300)).run();
+            await logActivity(env,"Money pot movement recorded",data.pot_key+" · "+data.movement_type+" · £"+Number(data.amount).toFixed(2));
+            return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
 
         if (adminActivity) {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
