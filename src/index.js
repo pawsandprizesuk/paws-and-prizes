@@ -773,26 +773,39 @@ function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=g
 function statusPill(status){return '<span class="pill '+esc(status)+'">'+esc(status||"draft")+'</span>'}
 function showView(name){
  const target=$("view-"+name);
- if(!target){
+ const views=Array.from(document.querySelectorAll('[id^="view-"]'));
+ if(!target || !views.includes(target)){
   console.error("Admin view not found:",name);
+  const message=$("loadMessage");
+  if(message)message.textContent="That dashboard section could not be opened. Refresh the page and try again.";
   return;
  }
  currentView=name;
- document.querySelectorAll("main > section").forEach(section=>{
+ views.forEach(section=>{
   const selected=section===target;
+  section.hidden=!selected;
   section.classList.toggle("hidden",!selected);
-  section.style.display=selected?"block":"none";
+  section.style.setProperty("display",selected?"block":"none","important");
   section.setAttribute("aria-hidden",selected?"false":"true");
  });
- document.querySelectorAll(".nav").forEach(button=>{
+ document.querySelectorAll(".nav[data-view]").forEach(button=>{
   const selected=button.dataset.view===name;
   button.classList.toggle("active",selected);
-  button.setAttribute("aria-current",selected?"page":"false");
+  if(selected)button.setAttribute("aria-current","page");
+  else button.removeAttribute("aria-current");
  });
- target.style.display="block";
+ target.hidden=false;
+ target.classList.remove("hidden");
+ target.style.setProperty("display","block","important");
+ window.scrollTo({top:0,behavior:"auto"});
 }
-document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
-document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.goto)));
+document.addEventListener("click",event=>{
+ const nav=event.target.closest(".nav[data-view]");
+ if(nav){event.preventDefault();showView(nav.dataset.view);return;}
+ const goto=event.target.closest("[data-goto]");
+ if(goto){event.preventDefault();showView(goto.dataset.goto);}
+});
+showView("overview");
 
 function compTable(items,compact=false){
  if(!items.length)return '<div class="empty">No competitions yet. Create your first competition to get started.</div>';
