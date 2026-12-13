@@ -151,6 +151,8 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
 }
 
 function cleanCompetition(input) {
@@ -487,10 +489,20 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </section>
 
 <section id="view-settings" class="hidden">
- <h1>Settings &amp; security</h1><p class="sub">Administration information and planned integrations.</p>
- <div class="panel"><h2>Admin access</h2><p>Dashboard access uses the secure Cloudflare Worker session. Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
- <div class="panel"><h2>Website connection</h2><p>The public website must request live competitions from the public competitions API to display database changes. We will connect and test that page separately after the dashboard works.</p></div>
- <div class="panel"><h2>Future integrations</h2><ul><li>Payment provider and verified orders</li><li>Automated emails and customer support</li><li>Accounting exports and receipt storage</li><li>Staff accounts and role permissions</li><li>Scheduled publication and reminders</li><li>Database backup and recovery checks</li></ul></div>
+ <h1>Owner settings</h1><p class="sub">Set your business defaults and keep important owner information in one place.</p>
+ <form id="settingsForm" class="panel">
+  <h2>Business details &amp; defaults</h2><div class="form-grid">
+   <div class="field"><label for="sBusiness">Business name</label><input id="sBusiness" maxlength="120" placeholder="Paws &amp; Prizes UK"></div>
+   <div class="field"><label for="sEmail">Customer support email</label><input id="sEmail" type="email" maxlength="200" placeholder="pawsandprizesuk@gmail.com"></div>
+   <div class="field"><label for="sFund">Paw Fund allocation (%)</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
+   <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
+   <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
+   <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
+  </div>
+  <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
+ </form>
+ <div class="panel"><h2>Admin access</h2><p>Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
+ <div class="panel"><h2>Integrations still to connect</h2><p>Payment provider, verified orders and ticket allocation, customer emails, refunds, auditable draws, and automated accounting are not active yet.</p></div>
 </section>
 <footer>PAWS &amp; PRIZES · PRIVATE ADMINISTRATION · Keep your login details secure.</footer>
 </main></div>
@@ -499,7 +511,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],siteContent={};
+let competitions=[],transactions=[],applications=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -539,6 +551,14 @@ function applicationTable(items){
  return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
  items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
 }
+function renderSettingsForm(){
+ $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
+ $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
+ $("sFund").value=ownerSettings.paw_fund_percent??"5";
+ $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
+ $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
+ $("sNotes").value=ownerSettings.internal_notes||"";
+}
 function renderWebsiteForm(){
  document.querySelectorAll("[data-content-key]").forEach(field=>{
   const key=field.dataset.contentKey;
@@ -552,7 +572,7 @@ function render(){
  const live=competitions.filter(c=>c.status==="live").length;
  const income=transactions.filter(t=>t.type==="income").reduce((s,t)=>s+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+num(t.amount),0);
- const profit=income-expenses, fund=Math.max(0,profit)*.05;
+ const profit=income-expenses, fund=Math.max(0,profit)*(num(ownerSettings.paw_fund_percent??5)/100);
  $("mTurnover").textContent=money(turnover);$("mIncome").textContent=money(income);
  $("mExpenses").textContent=money(expenses);$("mProfit").textContent=money(profit);
  $("mTickets").textContent=sold.toLocaleString("en-GB");$("mLive").textContent=live;
@@ -576,9 +596,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];render();renderWebsiteForm();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};render();renderWebsiteForm();renderSettingsForm();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -588,8 +608,8 @@ function openComp(c){
  $("compFormTitle").textContent=c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
- $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??1000;
- $("cPrice").value=c?.ticket_price??1.99;$("cStart").value=toDateInput(c?.start_date);
+ $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=toDateInput(c?.start_date);
  $("cClosing").value=toDateInput(c?.closing_date);$("cStatus").value=c?.status||"draft";
  $("cSold").value=num(c?.tickets_sold);$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";
@@ -648,6 +668,13 @@ document.addEventListener("click",async e=>{
   try{await api("/api/admin/fund-applications/"+id,{method:"PATCH",body:JSON.stringify({status,award_amount:award,admin_notes:notes})});await loadAll()}
   catch(err){alert(err.message)}
  }
+});
+$("settingsForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const button=$("saveSettings");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();setMessage("settingsMessage","Owner settings saved.",true)}
+ catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
 });
 $("websiteForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -779,8 +806,9 @@ export default {
       const adminTransactionList = path === "/api/admin/transactions";
       const adminApplications = path === "/api/admin/fund-applications";
       const adminSiteContent = path === "/api/admin/site-content";
+      const adminSettings = path === "/api/admin/settings";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent ||
+        adminApplications || adminSiteContent || adminSettings ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
       if (privateAPI) {
@@ -790,6 +818,25 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminSettings) {
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
+          if (method === "GET") {
+            const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
+            return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
+          }
+          if (method === "PUT") {
+            const data = await body(request);
+            if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Invalid owner settings."},400);
+            const entries = Object.entries(data);
+            if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
+            const fund=Number(data.paw_fund_percent), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
+            if (!Number.isFinite(fund)||fund<0||fund>100||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
+            return json({ok:true,updated:entries.length});
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, PUT"});
+        }
 
         if (adminSiteContent) {
           const allowed = new Set([
