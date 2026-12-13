@@ -94,6 +94,8 @@
     .competition-meta strong{font-size:.98rem}
     .competition-card .button{width:100%;margin-top:17px}
     .empty{grid-column:1/-1;text-align:center;padding:48px 25px;border:1px dashed #d9cfb8;border-radius:22px;background:#fffdf7;color:var(--muted)}
+    .empty-pup{width:min(100%,280px);height:220px;object-fit:cover;border-radius:22px;margin:0 auto 22px;box-shadow:0 12px 28px rgba(23,27,24,.12)}
+    .image-credit{display:block;margin-top:12px;font-size:.68rem;color:#8b8b80}
     .empty strong{display:block;color:var(--ink);font-size:1.1rem;margin-bottom:5px}
     .prelaunch-note{margin-top:20px;padding:14px 17px;border-radius:14px;background:#fff7dc;color:#65521c;font-size:.82rem}
     .purpose{background:var(--gold);position:relative;overflow:hidden}
@@ -251,7 +253,7 @@
           <div><div class="kicker">The exciting bit</div><h2>What's up for grabs?</h2><p class="section-intro">Take a look at the competitions we're preparing. Every competition will have its own details and rules before it opens.</p></div>
         </div>
         <div id="competitionGrid" class="competition-grid" aria-live="polite">
-          <div class="empty"><strong>Getting the prize cabinet ready…</strong>Our competitions will appear here when they're ready.</div>
+          <div class="empty"><img class="empty-pup" src="https://cdn.budgetpixel.com/image-library/tiny-chihuahua-puppy-portrait-395199db.jpg" alt="A tiny tan-and-white Chihuahua puppy resting on a soft white knitted blanket" loading="lazy"><strong>Getting the prize cabinet ready…</strong>Our competitions will appear here when they're ready.<small class="image-credit">Puppy portrait: BudgetPixel AI · CC BY 4.0</small></div>
         </div>
         <div class="prelaunch-note"><strong>We're not taking entries or payments just yet.</strong> This is our pre-launch website. A competition is only open when its full rules and entry arrangements are published and it is clearly marked as live.</div>
       </div>
@@ -371,7 +373,7 @@
     }
     function render(items){
       if(!Array.isArray(items)||!items.length){
-        grid.innerHTML='<div class="empty"><strong>Our prize cabinet is getting ready.</strong>There are no competitions to show just yet. Check back soon — exciting things are in the works.</div>';
+        grid.innerHTML='<div class="empty"><img class="empty-pup" src="https://cdn.budgetpixel.com/image-library/tiny-chihuahua-puppy-portrait-395199db.jpg" alt="A tiny tan-and-white Chihuahua puppy resting on a soft white knitted blanket" loading="lazy"><strong>Our prize cabinet is getting ready.</strong>There are no competitions to show just yet. Check back soon — exciting things are in the works.<small class="image-credit">Puppy portrait: BudgetPixel AI · CC BY 4.0</small></div>';
         return;
       }
       grid.innerHTML=items.map(item=>{
