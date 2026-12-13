@@ -27,7 +27,7 @@ The owner should handle exceptions and business decisions, not routine data entr
 
 - **Sales:** provider-confirmed successful payments, net of recorded refunds and chargebacks. A browser success page is never proof of payment.
 - **Orders:** one order record linked to the provider payment and customer.
-- **Tickets:** unique ticket/entry records created only after verified payment or accepted free entry. Allocation must be atomic and idempotent.
+- **Tickets:** unique ticket/entry records created only after verified payment or accepted free entry. Allocation must be atomic and idempotent. The development branch now calculates competition ticket totals from eligible ticket-register rows instead of allowing the competition form to type a sold figure. At this stage, admin-recorded ticket entries are still manual; automatic paid-sale ingestion remains dependent on the approved payment webhook.
 - **Competition progress:** calculated from eligible entries, not manually typed sales totals.
 - **Turnover and finance:** derived from the sales/refund ledger and reconciled against provider settlement reports. Estimated turnover must be labelled separately from cash received and profit.
 - **Pots and Paw Fund:** calculated allocations are internal records until a real bank transfer is evidenced.
@@ -69,4 +69,4 @@ The development branch adds an owner-only launch control in Admin → Settings. 
 
 ## Current status
 
-The existing site has a private admin dashboard, competition records, manual order/finance records, ticket register, draw records, and activity log. These are useful foundations but are not yet a live payment-to-ticket-to-ledger automation chain. No live customer checkout or automatic ticket allocation should be advertised until the full chain is integrated and tested.
+The development branch also adds a private owner launch/maintenance switch and derives displayed competition entry totals from the eligible ticket register. These changes are not yet on the live main branch. The existing site has a private admin dashboard, competition records, manual order/finance records, ticket register, draw records, and activity log. These are useful foundations but are not yet a live payment-to-ticket-to-ledger automation chain. No live customer checkout or automatic ticket allocation should be advertised until the full chain is integrated and tested.
