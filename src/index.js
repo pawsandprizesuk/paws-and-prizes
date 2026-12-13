@@ -799,9 +799,16 @@ function showView(name){
  target.style.setProperty("display","block","important");
  window.scrollTo({top:0,behavior:"auto"});
 }
+// Give every sidebar tab its own click handler so each one opens its
+// matching dashboard section directly (including on touch screens).
+document.querySelectorAll(".nav[data-view]").forEach(button=>{
+ button.type="button";
+ button.addEventListener("click",event=>{
+  event.preventDefault();
+  showView(button.dataset.view);
+ });
+});
 document.addEventListener("click",event=>{
- const nav=event.target.closest(".nav[data-view]");
- if(nav){event.preventDefault();showView(nav.dataset.view);return;}
  const goto=event.target.closest("[data-goto]");
  if(goto){event.preventDefault();showView(goto.dataset.goto);}
 });
