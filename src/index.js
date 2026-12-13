@@ -1288,7 +1288,7 @@ $("exportFinance").addEventListener("click",()=>{
       section.classList.add("hidden");
     });
     target.classList.remove("hidden");
-    document.querySelectorAll("button.nav[data-view]").forEach(function(button){
+    document.querySelectorAll(".nav[data-view]").forEach(function(button){
       var active=button.getAttribute("data-view")===name;
       button.classList.toggle("active",active);
       if(active) button.setAttribute("aria-current","page");
@@ -1298,7 +1298,7 @@ $("exportFinance").addEventListener("click",()=>{
     return true;
   }
   document.addEventListener("click",function(event){
-    var button=event.target.closest("button.nav[data-view], [data-goto]");
+    var button=event.target.closest(".nav[data-view], [data-goto]");
     if(!button) return;
     var name=button.getAttribute("data-view")||button.getAttribute("data-goto");
     if(openAdminSection(name)){
