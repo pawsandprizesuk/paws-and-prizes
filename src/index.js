@@ -1121,7 +1121,6 @@ export default {
             ).bind(...fields.map(f => data[f])).run();
 
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
-            await logActivity(env,"Finance transaction added",data.type+" · "+data.category+" · £"+Number(data.amount).toFixed(2));
             return json({ ok: true, id: result.meta?.last_row_id }, 201);
           }
 
@@ -1191,6 +1190,7 @@ export default {
                 ? Number(data.competition_id) : null
             ).run();
 
+            await logActivity(env,"Finance transaction added",data.type+" · "+data.category+" · £"+Number(data.amount).toFixed(2));
             return json({ ok: true, id: result.meta?.last_row_id }, 201);
           }
 
