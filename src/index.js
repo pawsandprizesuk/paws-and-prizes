@@ -462,10 +462,11 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 <section id="view-finances" class="hidden">
  <h1>Finances</h1><p class="sub">Record business income and costs. These records help estimate profit.</p>
  <div class="notice"><strong>Important:</strong> these are manual ledger records for now. They are not connected to your bank or payment provider.</div>
+ <div class="panel"><h2>Money allocation centre</h2><p class="small">Planning view only. These are virtual pots calculated from your manual ledger and settings; no bank transfers or tax calculations happen automatically.</p><div class="grid"><div class="card"><div class="metric-label">Prize reserve estimate</div><div class="metric" id="potPrize">£0.00</div><div class="small">Based on configured reserve rate</div></div><div class="card"><div class="metric-label">VAT reserve estimate</div><div class="metric" id="potVat">£0.00</div><div class="small">Only if applicable; confirm VAT treatment</div></div><div class="card"><div class="metric-label">Operating reserve</div><div class="metric" id="potOps">£0.00</div><div class="small">For running costs</div></div><div class="card"><div class="metric-label">Staff &amp; payroll reserve</div><div class="metric" id="potPayroll">£0.00</div><div class="small">Wages and employer costs</div></div><div class="card"><div class="metric-label">Corporation tax estimate</div><div class="metric" id="potTax">£0.00</div><div class="small">Planning estimate only</div></div><div class="card"><div class="metric-label">Paw Fund allocation</div><div class="metric" id="potFund">£0.00</div><div class="small">5% of estimated after-tax profit</div></div><div class="card"><div class="metric-label">Remaining after allocations</div><div class="metric" id="potRemaining">£0.00</div><div class="small">Not automatically personal income</div></div></div><div class="notice">Set reserve percentages in Owner Settings. Start with zero until your accountant confirms the correct figures. Avoid counting a cost twice: a reserve is not an expense, and actual payments should be recorded separately.</div></div>
  <div class="panel"><h2>Add a transaction</h2>
  <form id="financeForm"><div class="form-grid">
  <div class="field"><label for="fType">Type</label><select id="fType"><option value="income">Income</option><option value="expense">Expense</option></select></div>
- <div class="field"><label for="fCategory">Category</label><select id="fCategory"><option>Ticket sales</option><option>Prize cost</option><option>Advertising</option><option>Payment fees</option><option>Refund</option><option>Software</option><option>Insurance</option><option>Professional fees</option><option>Other income</option><option>Other expense</option><option>Tax provision</option><option>Paw Fund payment</option></select></div>
+ <div class="field"><label for="fCategory">Category</label><select id="fCategory"><option>Ticket sales</option><option>Prize cost</option><option>Prize reserve</option><option>VAT collected</option><option>VAT payment</option><option>Advertising</option><option>Payment fees</option><option>Refund</option><option>Software</option><option>Insurance</option><option>Professional fees</option><option>Staff wages</option><option>Employer National Insurance</option><option>Workplace pension</option><option>Contractor costs</option><option>Corporation tax payment</option><option>Other income</option><option>Other expense</option><option>Tax provision</option><option>Paw Fund payment</option></select></div>
  <div class="field"><label for="fAmount">Amount (£)</label><input id="fAmount" type="number" min="0.01" step=".01" required></div>
  <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required></div>
  <div class="field full"><label for="fDescription">Description</label><input id="fDescription" required maxlength="300"></div>
@@ -559,7 +560,12 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   <h2>Business details &amp; defaults</h2><div class="form-grid">
    <div class="field"><label for="sBusiness">Business name</label><input id="sBusiness" maxlength="120" placeholder="Paws &amp; Prizes UK"></div>
    <div class="field"><label for="sEmail">Customer support email</label><input id="sEmail" type="email" maxlength="200" placeholder="pawsandprizesuk@gmail.com"></div>
-   <div class="field"><label for="sFund">Paw Fund allocation (%)</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
+   <div class="field"><label for="sFund">Paw Fund allocation (%) of after-tax profit</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
+   <div class="field"><label for="sPrizeReserve">Prize reserve (%) of recorded income</label><input id="sPrizeReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sVatReserve">VAT reserve (%) of recorded income</label><input id="sVatReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sOpsReserve">Operating reserve (%) of recorded income</label><input id="sOpsReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sPayrollReserve">Staff &amp; payroll reserve (%) of recorded income</label><input id="sPayrollReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sCorpTaxReserve">Corporation tax planning rate (%)</label><input id="sCorpTaxReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
    <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
    <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
@@ -659,10 +665,23 @@ function renderOrders(){
  select.innerHTML='<option value="">No competition selected</option>'+competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' (#'+c.id+')</option>').join('');
  select.value=current;
 }
+function renderMoneyPots(){
+ const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
+ const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const prize=income*rate("prize_reserve_percent"),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
+ const taxableEstimate=Math.max(0,income-expenses-prize-vat-ops-payroll);
+ const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
+ const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
+ const remaining=Math.max(0,afterTax-fund);
+ [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
+}
 function renderSettingsForm(){
  $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
  $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
  $("sFund").value=ownerSettings.paw_fund_percent??"5";
+ $("sPrizeReserve").value=ownerSettings.prize_reserve_percent??"0";$("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
+ $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
  $("sNotes").value=ownerSettings.internal_notes||"";
@@ -706,7 +725,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];render();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];render();renderMoneyPots();renderWebsiteForm();renderSettingsForm();renderOrders();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -833,9 +852,9 @@ document.addEventListener("click",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),prize_reserve_percent:value("sPrizeReserve"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
  const button=$("saveSettings");button.disabled=true;
- try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();setMessage("settingsMessage","Owner settings saved.",true)}
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
 });
 $("websiteForm").addEventListener("submit",async e=>{
@@ -1030,7 +1049,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","prize_reserve_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
@@ -1040,8 +1059,8 @@ export default {
             if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Invalid owner settings."},400);
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
-            const fund=Number(data.paw_fund_percent), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
-            if (!Number.isFinite(fund)||fund<0||fund>100||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            const fund=Number(data.paw_fund_percent), reserveKeys=["prize_reserve_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
+            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
             await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
             return json({ok:true,updated:entries.length});
