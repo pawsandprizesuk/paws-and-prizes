@@ -1274,6 +1274,44 @@ $("exportFinance").addEventListener("click",()=>{
   await loadAll();
  }catch(e){$("loadMessage").textContent="Unable to check your session. Please sign in again."}
 })();
+</script>
+<script>
+/* Independent dashboard navigation: works even if the main dashboard script fails. */
+(function(){
+  function openAdminSection(name){
+    if(!name) return false;
+    var target=document.getElementById("view-"+name);
+    if(!target) return false;
+    document.querySelectorAll("main section[id^='view-']").forEach(function(section){
+      section.classList.add("hidden");
+    });
+    target.classList.remove("hidden");
+    document.querySelectorAll("button.nav[data-view]").forEach(function(button){
+      var active=button.getAttribute("data-view")===name;
+      button.classList.toggle("active",active);
+      if(active) button.setAttribute("aria-current","page");
+      else button.removeAttribute("aria-current");
+    });
+    try{history.replaceState(null,"","#"+encodeURIComponent(name));}catch(e){}
+    return true;
+  }
+  document.addEventListener("click",function(event){
+    var button=event.target.closest("button.nav[data-view], [data-goto]");
+    if(!button) return;
+    var name=button.getAttribute("data-view")||button.getAttribute("data-goto");
+    if(openAdminSection(name)){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.scrollTo(0,0);
+    }
+  },true);
+  window.addEventListener("hashchange",function(){
+    var name=decodeURIComponent((location.hash||"").slice(1));
+    if(name) openAdminSection(name);
+  });
+  var initial=decodeURIComponent((location.hash||"").slice(1));
+  if(initial) openAdminSection(initial);
+})();
 </script></body></html>`;
 }
 
