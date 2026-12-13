@@ -1,5 +1,7 @@
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
+// Flip only after customer accounts, approved payments, email, safeguards and end-to-end tests are complete.
+const PLATFORM_LAUNCH_READY = false;
 
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
@@ -1306,11 +1308,11 @@ async function loadLaunchControl(){
   const state=await api("/api/admin/launch");
   const checks=state.checklist||{};
   document.querySelectorAll("[data-launch-check]").forEach(input=>{input.checked=checks[input.dataset.launchCheck]===true;});
-  const live=state.site_mode==="live";
+  const live=state.site_mode==="live",platformReady=state.platform_ready===true;
   $("launchModeBadge").textContent=live?"WEBSITE LIVE":"SETUP MODE";
   $("launchModeBadge").className="pill "+(live?"live":"draft");
-  $("launchStatus").textContent=live?"Your public website is live. Switch to maintenance mode whenever you need to pause public access.":"Your public website is in setup mode. Visitors see a coming-soon page; your private admin remains available.";
-  $("goLiveButton").disabled=live||!Array.from(document.querySelectorAll("[data-launch-check]")).every(input=>input.checked);
+  $("launchStatus").textContent=live?"Your public website is live. Switch to maintenance mode whenever you need to pause public access.":platformReady?"Your public website is in setup mode. Complete and save every launch check before going live.":"Your public website is in setup mode. Core customer accounts, approved payments, email delivery and automated safeguards are still being built and tested, so the live switch is locked.";
+  $("goLiveButton").disabled=live||!platformReady||!Array.from(document.querySelectorAll("[data-launch-check]")).every(input=>input.checked);
   $("maintenanceButton").disabled=!live;
  }catch(err){$("launchStatus").textContent="Unable to load launch settings: "+err.message;$("goLiveButton").disabled=true;}
 }
@@ -1614,7 +1616,7 @@ export default {
           const state = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
           let checklist = {};
           try { checklist = JSON.parse(state.launch_checklist || "{}"); } catch {}
-          if (method === "GET") return json({site_mode:state.site_mode || "setup",checklist});
+          if (method === "GET") return json({site_mode:state.site_mode || "setup",checklist,platform_ready:PLATFORM_LAUNCH_READY});
           if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
           const data = await body(request);
           if (!data || typeof data.action !== "string") return json({error:"Choose a launch action."},400);
@@ -1628,6 +1630,7 @@ export default {
             return json({ok:true,checklist:clean,site_mode:state.site_mode || "setup"});
           }
           if (data.action === "go_live") {
+            if (!PLATFORM_LAUNCH_READY) return json({error:"The customer account, payment, email and automated protection systems are not yet complete and tested. The website cannot be made live yet."},409);
             if (!required.every(key => checklist[key] === true)) return json({error:"The launch checklist is incomplete. Save all nine confirmations before going live."},409);
             await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
             await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
