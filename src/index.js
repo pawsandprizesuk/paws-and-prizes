@@ -367,7 +367,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   <div class="card"><div class="metric-label">Tickets recorded sold</div><div class="metric" id="mTickets">0</div><div class="small">Across all competitions</div></div>
   <div class="card"><div class="metric-label">Competitions live</div><div class="metric" id="mLive">0</div><div class="small">Status marked live</div></div>
   <div class="card"><div class="metric-label">Prize value recorded</div><div class="metric" id="mPrize">£0.00</div><div class="small">Prize values entered</div></div>
-  <div class="card"><div class="metric-label">Potential 5% Paw Fund allocation</div><div class="metric" id="mFund">£0.00</div><div class="small">Estimate only; not a transfer</div></div>
+  <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="mFund">£0.00</div><div class="small">Estimate only; not a transfer</div></div>
  </div>
  <div class="panel"><div class="panel-head"><h2>Competition performance</h2><button class="btn" data-goto="competitions">Manage competitions</button></div>
  <div id="overviewComps" class="table-wrap"></div></div>
@@ -422,7 +422,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="card"><div class="metric-label">Recorded income</div><div class="metric" id="fIncome">£0.00</div></div>
  <div class="card"><div class="metric-label">Recorded expenses</div><div class="metric" id="fExpenses">£0.00</div></div>
  <div class="card"><div class="metric-label">Ledger profit estimate</div><div class="metric" id="fProfit">£0.00</div></div>
- <div class="card"><div class="metric-label">Estimated 5% allocation</div><div class="metric" id="fFund">£0.00</div></div>
+ <div class="card"><div class="metric-label">Estimated Paw Fund allocation</div><div class="metric" id="fFund">£0.00</div></div>
  </div>
  <div class="panel"><h2>Transaction history</h2><div id="transactions" class="table-wrap"></div></div>
 </section>
@@ -442,7 +442,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <h1>Paw Fund</h1><p class="sub">Support for animals and the people who care for them.</p>
  <div class="notice"><strong>Applications are CLOSED.</strong><p>There is currently no public application form. This remains closed until you choose to open the fund and have the application process ready.</p></div>
  <div class="grid">
- <div class="card"><div class="metric-label">Potential 5% allocation</div><div class="metric" id="pPotential">£0.00</div><div class="small">Estimate from positive recorded ledger profit</div></div>
+ <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="pPotential">£0.00</div><div class="small">Estimate from positive recorded ledger profit</div></div>
  <div class="card"><div class="metric-label">Applications recorded</div><div class="metric" id="pCount">0</div><div class="small">Applications already stored</div></div>
  <div class="card"><div class="metric-label">Awards recorded</div><div class="metric" id="pAwards">£0.00</div><div class="small">Award amounts recorded</div></div>
  <div class="card"><div class="metric-label">Paid out</div><div class="metric" id="pPaid">£0.00</div><div class="small">Payments recorded in application statuses</div></div>
@@ -588,7 +588,7 @@ function render(){
  $("applications").innerHTML=applicationTable(applications);
  $("ticketTable").innerHTML=compTable(competitions);
  $("reportComps").innerHTML=compTable(competitions);
- $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential 5% allocation: <strong>"+money(fund)+"</strong></p>";
+ $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
  $("loadMessage").className="notice";
 }
@@ -831,7 +831,7 @@ export default {
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
             const fund=Number(data.paw_fund_percent), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
-            if (!Number.isFinite(fund)||fund<0||fund>100||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            if (!Number.isFinite(fund)||fund<0||fund>100||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
             return json({ok:true,updated:entries.length});
           }
