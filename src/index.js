@@ -385,6 +385,38 @@ document.getElementById("login").addEventListener("submit",async function(e){
  }catch(err){message.textContent=err.message||"Unable to sign in."}
  finally{button.disabled=false}
 });
+</script>
+<script>
+(function(){
+  function openAdminSection(name){
+    if(!name) return false;
+    var target=document.getElementById("view-"+name);
+    if(!target) return false;
+    var sections=document.querySelectorAll("main section[id^='view-']");
+    for(var i=0;i<sections.length;i++) sections[i].classList.add("hidden");
+    target.classList.remove("hidden");
+    var nav=document.querySelectorAll("button.nav[data-view]");
+    for(var j=0;j<nav.length;j++){
+      var active=nav[j].getAttribute("data-view")===name;
+      nav[j].classList.toggle("active",active);
+      nav[j].setAttribute("aria-current",active?"page":"false");
+    }
+    try{history.replaceState(null,"","#"+encodeURIComponent(name));}catch(e){}
+    return true;
+  }
+  document.addEventListener("click",function(event){
+    var button=event.target && event.target.closest ? event.target.closest("button.nav[data-view], [data-goto]") : null;
+    if(!button) return;
+    var name=button.getAttribute("data-view") || button.getAttribute("data-goto");
+    if(openAdminSection(name)){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.scrollTo(0,0);
+    }
+  },true);
+  var initial=decodeURIComponent((location.hash||"").slice(1));
+  if(initial) openAdminSection(initial);
+})();
 </script></body></html>`;
 }
 
