@@ -1469,7 +1469,7 @@ $("savePlanProgress").addEventListener("click",async()=>{
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
  catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
 });
-$("socialPlanForm").addEventListener("submit",async e=>{
+if($("socialPlanForm")) $("socialPlanForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={social_audience:value("socialAudience"),social_message:value("socialMessage"),social_pillars:value("socialPillars"),social_calendar:value("socialCalendar"),social_launch:value("socialLaunch"),social_budget:value("socialBudget")};
  const button=$("saveSocialPlan");button.disabled=true;
