@@ -271,6 +271,26 @@
     }
 
     /* =========================
+       MY PAWSOME PAL
+    ========================= */
+    .pal-section { background: #fff8e7; }
+    .pal-card { display:grid; grid-template-columns: .9fr 1.1fr; gap:34px; align-items:center; margin-top:30px; padding:clamp(22px,4vw,42px); background:#fff; border:1px solid var(--border); border-radius:30px; box-shadow:var(--shadow); }
+    .pal-stage { min-height:300px; display:grid; place-items:center; position:relative; overflow:hidden; border-radius:24px; background:radial-gradient(circle at 50% 35%,#fff 0,#fff4cf 55%,#f8e3a2 100%); }
+    .pal-animal { font-size:clamp(7rem,18vw,11rem); line-height:1; filter:drop-shadow(0 15px 12px rgba(32,35,31,.13)); animation:pal-bob 2.2s ease-in-out infinite; }
+    .pal-stage.celebrate .pal-animal { animation:pal-hop .55s ease-in-out 3; }
+    .pal-speech { position:absolute; top:18px; left:18px; right:18px; padding:12px 16px; text-align:center; background:white; border-radius:18px; box-shadow:0 8px 24px rgba(32,35,31,.1); font-weight:850; }
+    @keyframes pal-bob { 0%,100%{transform:translateY(0) rotate(-2deg)} 50%{transform:translateY(-12px) rotate(2deg)} }
+    @keyframes pal-hop { 0%,100%{transform:translateY(0) scale(1)} 45%{transform:translateY(-38px) scale(1.08)} }
+    .pal-controls { display:grid; gap:14px; }
+    .pal-controls label { display:block; margin-bottom:6px; font-weight:800; }
+    .pal-controls input,.pal-controls select { width:100%; min-height:48px; padding:10px 13px; border:1px solid var(--border); border-radius:13px; font:inherit; background:#fffdf8; }
+    .pal-animals { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+    .pal-choice { min-height:72px; border:1px solid var(--border); border-radius:15px; background:#fffdf8; font-size:1.8rem; cursor:pointer; }
+    .pal-choice[aria-pressed="true"] { border:2px solid var(--yellow-dark); background:#fff3c9; }
+    .pal-note { margin:0; color:var(--muted); font-size:.9rem; }
+    @media(max-width:800px){.pal-card{grid-template-columns:1fr}.pal-stage{min-height:260px}}
+
+    /* =========================
        COMPETITIONS
     ========================= */
 
@@ -604,6 +624,7 @@
       <nav>
         <a href="#competitions">Competitions</a>
         <a href="#how-it-works">How It Works</a>
+        <a href="#my-pawsome-pal">My Pawsome Pal</a>
         <a href="#paw-fund">Paw Fund</a>
         <a href="#competitions" class="nav-cta">Enter Now</a>
       </nav>
@@ -678,6 +699,52 @@
 
     </section>
 
+
+    <!-- =========================
+         MY PAWSOME PAL
+    ========================= -->
+    <section id="my-pawsome-pal" class="pal-section">
+      <div class="container">
+        <div class="section-kicker">A little friend, just for you</div>
+        <h2>Meet your Pawsome Pal</h2>
+        <p class="section-intro">Every customer will get their own little companion when accounts launch. Choose a pet, give it a name and see how it might greet you.</p>
+        <div class="pal-card">
+          <div class="pal-stage" id="palStage" aria-live="polite">
+            <div class="pal-speech" id="palSpeech">Hello there! Pick a name for me 🐾</div>
+            <div class="pal-animal" id="palAnimal" aria-hidden="true">🐶</div>
+          </div>
+          <div class="pal-controls">
+            <div>
+              <label>Choose your little friend</label>
+              <div class="pal-animals" role="group" aria-label="Choose an animal">
+                <button class="pal-choice" type="button" data-animal="🐶" aria-label="Dog" aria-pressed="true">🐶</button>
+                <button class="pal-choice" type="button" data-animal="🐱" aria-label="Cat" aria-pressed="false">🐱</button>
+                <button class="pal-choice" type="button" data-animal="🐰" aria-label="Rabbit" aria-pressed="false">🐰</button>
+                <button class="pal-choice" type="button" data-animal="🐹" aria-label="Guinea pig" aria-pressed="false">🐹</button>
+              </div>
+            </div>
+            <div>
+              <label for="palName">What would you call them?</label>
+              <input id="palName" maxlength="20" placeholder="e.g. Biscuit" autocomplete="off">
+            </div>
+            <div>
+              <label for="palPersonality">Pick a personality</label>
+              <select id="palPersonality">
+                <option value="playful">Playful</option>
+                <option value="cuddly">Cuddly</option>
+                <option value="cheeky">Cheeky</option>
+                <option value="sleepy">Sleepy</option>
+              </select>
+            </div>
+            <div class="hero-actions">
+              <button class="btn btn-primary" type="button" id="palWelcome">Say hello!</button>
+              <button class="btn btn-secondary" type="button" id="palCelebrate">Celebrate a win 🎉</button>
+            </div>
+            <p class="pal-note">This is a preview, not a saved customer profile yet. When secure customer accounts are ready, each person will be able to keep their own named companion. Your pal will never become unhappy if you don't visit or spend money.</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- =========================
          COMPETITIONS
@@ -1248,6 +1315,39 @@
         console.warn("Website content settings could not be loaded.", error);
       }
     }
+
+    const palAnimals = document.querySelectorAll(".pal-choice");
+    let selectedPal = "🐶";
+    palAnimals.forEach(button => button.addEventListener("click", () => {
+      selectedPal = button.dataset.animal;
+      document.getElementById("palAnimal").textContent = selectedPal;
+      palAnimals.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+      updatePalGreeting();
+    }));
+    function updatePalGreeting() {
+      const name = (document.getElementById("palName").value || "your new friend").trim();
+      document.getElementById("palSpeech").textContent = "Hi! I'm " + name + " " + selectedPal;
+    }
+    document.getElementById("palName").addEventListener("input", updatePalGreeting);
+    document.getElementById("palWelcome").addEventListener("click", () => {
+      const name = (document.getElementById("palName").value || "friend").trim();
+      const mood = document.getElementById("palPersonality").value;
+      const messages = {
+        playful: "Welcome back, " + name + "! Ready to play? 🐾",
+        cuddly: "Awww, " + name + " is so happy you're here! ❤️",
+        cheeky: "About time! " + name + " has been up to mischief! 😜",
+        sleepy: "Mmm... " + name + " wakes up for you. Hello! ☀️"
+      };
+      document.getElementById("palSpeech").textContent = messages[mood];
+      document.getElementById("palStage").classList.remove("celebrate");
+    });
+    document.getElementById("palCelebrate").addEventListener("click", () => {
+      document.getElementById("palSpeech").textContent = "WOOHOO! " + (document.getElementById("palName").value || "We") + " WON! 🎉🏆";
+      const stage = document.getElementById("palStage");
+      stage.classList.remove("celebrate");
+      void stage.offsetWidth;
+      stage.classList.add("celebrate");
+    });
 
     loadSiteContent();
     loadCompetitions();
