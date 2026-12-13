@@ -4,7 +4,7 @@ const SESSION_SECONDS = 8 * 60 * 60;
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
-  "status", "tickets_sold", "image_url", "gallery_images", "rules"
+  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons"
 ];
 
 const HEADERS = {
@@ -103,7 +103,7 @@ async function validSession(request, secret) {
 
 function cookie(value, age = SESSION_SECONDS) {
   return COOKIE + "=" + value +
-    "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + age;
+    "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + age;
 }
 
 async function body(request) {
@@ -129,6 +129,14 @@ async function ensureTables(env) {
   `).run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS site_content (
+      content_key TEXT PRIMARY KEY,
+      content_value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fund_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       applicant_name TEXT NOT NULL,
@@ -143,6 +151,123 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS activity_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS finance_pot_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pot_key TEXT NOT NULL,
+      movement_type TEXT NOT NULL CHECK(movement_type IN ('allocate','withdraw')),
+      amount REAL NOT NULL CHECK(amount > 0),
+      movement_date TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_payouts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL,
+      amount REAL NOT NULL CHECK(amount > 0), requested_date TEXT NOT NULL, payout_method TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','processing','paid','rejected')),
+      payment_reference TEXT NOT NULL DEFAULT '', admin_notes TEXT NOT NULL DEFAULT '',
+      reviewed_at TEXT, paid_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS paw_fund_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      application_id INTEGER NOT NULL,
+      payment_date TEXT NOT NULL,
+      amount REAL NOT NULL CHECK(amount > 0),
+      payment_reference TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS competition_winners (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      competition_id INTEGER NOT NULL,
+      winner_name TEXT NOT NULL,
+      winner_email TEXT NOT NULL DEFAULT '',
+      draw_date TEXT NOT NULL,
+      verification_status TEXT NOT NULL DEFAULT 'pending' CHECK(verification_status IN ('pending','verified','issue')),
+      contact_status TEXT NOT NULL DEFAULT 'not_contacted' CHECK(contact_status IN ('not_contacted','contacted','responded')),
+      prize_status TEXT NOT NULL DEFAULT 'not_started' CHECK(prize_status IN ('not_started','purchasing','ready','dispatched','delivered','collected','issue')),
+      dispatch_reference TEXT NOT NULL DEFAULT '',
+      admin_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS staff_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, role_title TEXT NOT NULL DEFAULT '',
+      worker_type TEXT NOT NULL CHECK(worker_type IN ('employee','contractor')),
+      pay_basis TEXT NOT NULL CHECK(pay_basis IN ('hourly','monthly','annual','per_shift','fixed')),
+      rate_amount REAL NOT NULL DEFAULT 0 CHECK(rate_amount >= 0), start_date TEXT,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
+      notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS payroll_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER NOT NULL, pay_period TEXT NOT NULL,
+      payment_date TEXT NOT NULL, gross_amount REAL NOT NULL DEFAULT 0 CHECK(gross_amount >= 0),
+      employer_cost REAL NOT NULL DEFAULT 0 CHECK(employer_cost >= 0),
+      pension_amount REAL NOT NULL DEFAULT 0 CHECK(pension_amount >= 0),
+      status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','paid')),
+      notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_reference TEXT,
+      customer_name TEXT NOT NULL,
+      customer_email TEXT NOT NULL,
+      competition_id INTEGER,
+      amount REAL NOT NULL DEFAULT 0 CHECK(amount >= 0),
+      status TEXT NOT NULL DEFAULT 'awaiting_payment',
+      payment_reference TEXT,
+      admin_notes TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  const winnerColumns = await env.DB.prepare("PRAGMA table_info(competition_winners)").all();
+  const winnerColumnNames = new Set((winnerColumns.results || []).map(column => column.name));
+  if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await env.DB.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
+  const competitionColumns = await env.DB.prepare("PRAGMA table_info(competitions)").all();
+  const competitionColumnNames = new Set((competitionColumns.results || []).map(column => column.name));
+  if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
+    await env.DB.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
+  }
+}
+
+async function logActivity(env, action, details = "") {
+  await env.DB.prepare("INSERT INTO activity_log (action, details) VALUES (?, ?)")
+    .bind(String(action).slice(0,100), String(details).slice(0,500)).run();
 }
 
 function cleanCompetition(input) {
@@ -161,11 +286,27 @@ function cleanCompetition(input) {
       !out.title.trim() || out.title.length > 200) return null;
 
   for (const field of ["theme", "description", "prize", "rules",
-                       "image_url", "gallery_images"]) {
+                       "image_url", "gallery_images", "prize_icons"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
 
+  if (typeof out.image_url === "string") {
+    if (out.image_url.length > 850000) return null;
+    if (out.image_url.startsWith("data:") && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(out.image_url)) return null;
+  }
+  if ("prize_icons" in out) {
+    if (out.prize_icons.length > 6000) return null;
+    let markers;
+    try { markers = JSON.parse(out.prize_icons || "[]"); } catch { return null; }
+    if (!Array.isArray(markers) || markers.length > 10) return null;
+    const ranks = new Set();
+    for (const marker of markers) {
+      if (!marker || !Number.isInteger(Number(marker.rank)) || Number(marker.rank) < 1 || Number(marker.rank) > 100000 || ranks.has(Number(marker.rank)) || typeof marker.emoji !== "string" || !marker.emoji.trim() || marker.emoji.length > 12 || typeof marker.label !== "string" || marker.label.length > 80) return null;
+      ranks.add(Number(marker.rank));
+    }
+    out.prize_icons = JSON.stringify(markers.map(marker => ({rank:Number(marker.rank),emoji:marker.emoji.trim(),label:marker.label.trim()})).sort((a,b)=>a.rank-b.rank));
+  }
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
                        "prize_value"]) {
     if (!(field in out)) continue;
@@ -240,10 +381,6 @@ document.getElementById("login").addEventListener("submit",async function(e){
    password:document.getElementById("password").value})});
   const data=await r.json();
   if(!r.ok)throw new Error(data.error||"Sign in failed.");
-  const check=await fetch("/api/admin/session",{method:"GET",credentials:"same-origin",cache:"no-store"});
-  if(!check.ok){
-   throw new Error("Your details were accepted, but this browser did not keep the secure sign-in session. Please check Safari's privacy settings and try again.");
-  }
   location.replace("/admin");
  }catch(err){message.textContent=err.message||"Unable to sign in."}
  finally{button.disabled=false}
@@ -340,10 +477,16 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="nav-label">BUSINESS</div>
  <button class="nav active" data-view="overview">▦ &nbsp; Overview</button>
  <button class="nav" data-view="competitions">🏆 &nbsp; Competitions</button>
+ <button class="nav" data-view="orders">👥 &nbsp; Customers &amp; orders</button>
+ <button class="nav" data-view="payouts">💷 &nbsp; Customer payouts</button>
+ <button class="nav" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</button>
  <button class="nav" data-view="finances">£ &nbsp; Finances</button>
  <button class="nav" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</button>
  <button class="nav" data-view="pawfund">🐾 &nbsp; Paw Fund</button>
+ <button class="nav" data-view="website">🖥 &nbsp; Website editor</button>
  <div class="nav-label">MANAGEMENT</div>
+ <button class="nav" data-view="health">✓ &nbsp; Business health check</button>
+ <button class="nav" data-view="activity">🕘 &nbsp; Activity log</button>
  <button class="nav" data-view="reports">▤ &nbsp; Reports</button>
  <button class="nav" data-view="settings">⚙ &nbsp; Settings</button>
  </div>
@@ -360,7 +503,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   <div class="card"><div class="metric-label">Tickets recorded sold</div><div class="metric" id="mTickets">0</div><div class="small">Across all competitions</div></div>
   <div class="card"><div class="metric-label">Competitions live</div><div class="metric" id="mLive">0</div><div class="small">Status marked live</div></div>
   <div class="card"><div class="metric-label">Prize value recorded</div><div class="metric" id="mPrize">£0.00</div><div class="small">Prize values entered</div></div>
-  <div class="card"><div class="metric-label">Potential 5% Paw Fund allocation</div><div class="metric" id="mFund">£0.00</div><div class="small">Estimate only; not a transfer</div></div>
+  <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="mFund">£0.00</div><div class="small">Estimate only; not a transfer</div></div>
  </div>
  <div class="panel"><div class="panel-head"><h2>Competition performance</h2><button class="btn" data-goto="competitions">Manage competitions</button></div>
  <div id="overviewComps" class="table-wrap"></div></div>
@@ -389,23 +532,89 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
   <div class="field"><label for="cSold">Tickets sold</label><input id="cSold" type="number" min="0" step="1" value="0"></div>
-  <div class="field full"><label for="cImage">Main image URL</label><input id="cImage" type="url" placeholder="https://…"></div>
+  <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
+  <div class="field full"><label for="cPhotoFile">Use your own photo (optional)</label><input id="cPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"><p class="small">Choose a prize or product photo. It will be cropped into branded competition artwork in your browser.</p></div>
+  <div class="field full"><button class="btn" type="button" id="createArtwork">Create competition artwork</button> <span id="artworkMessage" class="small" role="status"></span></div>
+  <div class="field full"><label for="cPrizeIcons">Special prize icons — one per line</label><textarea id="cPrizeIcons" rows="4" placeholder="1 | 🐾 | Grand prize&#10;2 | 🦴 | Runner-up&#10;3 | 🐾 | Bonus prize"></textarea><p class="small">Format: prize rank | emoji | prize label. Add up to 10 markers. Example: 🐾 for the top prize and 🦴 for the next prize.</p></div>
   <div class="field full"><label for="cGallery">Gallery image URLs (comma separated)</label><textarea id="cGallery"></textarea></div>
   <div class="field full"><label for="cRules">Competition rules</label><textarea id="cRules"></textarea></div>
  </div>
- <div class="actions"><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
+ <div class="notice">New competitions start as <strong>Draft</strong>. Preview them first. Artwork is created locally from your chosen photo and competition details; it is not AI-generated. Prize icons label special prize ranks only — they do not allocate or randomise ticket numbers or run a draw.</div>
+ <div class="actions"><button class="btn" type="button" id="previewComp">Preview competition</button><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
+ <div id="compPreview" class="panel hidden"><h2>Customer-facing preview</h2><div id="compPreviewContent"></div></div>
  <p id="compMessage" role="status"></p>
  </form></div>
  <div class="panel"><div class="panel-head"><h2>All competitions</h2><span class="small" id="compCount">0 competitions</span></div><div id="allComps" class="table-wrap"></div></div>
 </section>
 
+<section id="view-orders" class="hidden">
+ <h1>Customers &amp; orders</h1><p class="sub">Keep a manual record of customer enquiries and order details while the payment system is being selected.</p>
+ <div class="notice"><strong>Manual records only:</strong> this page does not take payments, confirm transactions, allocate tickets or prove that money has arrived. Do not mark an order as paid based only on a customer message.</div>
+ <div class="panel"><h2>Add an order record</h2>
+  <form id="orderForm"><div class="form-grid">
+   <div class="field"><label for="oName">Customer name *</label><input id="oName" maxlength="160" required></div>
+   <div class="field"><label for="oEmail">Customer email *</label><input id="oEmail" type="email" maxlength="200" required></div>
+   <div class="field"><label for="oCompetition">Competition ID (optional)</label><select id="oCompetition"><option value="">No competition selected</option></select></div>
+   <div class="field"><label for="oAmount">Order amount (£)</label><input id="oAmount" type="number" min="0" step="0.01" value="0"></div>
+   <div class="field"><label for="oReference">Your order reference (optional)</label><input id="oReference" maxlength="100"></div>
+   <div class="field"><label for="oStatus">Record status</label><select id="oStatus"><option value="awaiting_payment">Awaiting payment</option><option value="manual_check">Needs manual check</option><option value="cancelled">Cancelled</option><option value="refunded_manual">Refund recorded manually</option></select></div>
+   <div class="field full"><label for="oPaymentRef">Payment reference / evidence note (optional)</label><input id="oPaymentRef" maxlength="200" placeholder="Reference only — not independently verified"></div>
+   <div class="field full"><label for="oNotes">Private admin notes</label><textarea id="oNotes" maxlength="3000"></textarea></div>
+  </div><div class="actions"><button class="btn primary" type="submit" id="saveOrder">Save order record</button><span id="orderMessage" role="status"></span></div></form>
+ </div>
+ <div class="panel"><div class="panel-head"><h2>Customer and order records</h2><span id="orderCount" class="small">0 records</span></div><div id="ordersTable" class="table-wrap"></div></div>
+</section>
+
+<section id="view-payouts" class="hidden">
+ <h1>Customer cash payouts</h1><p class="sub">Cash prize withdrawal requests and payment controls.</p>
+ <div class="notice"><strong>£1,000 control:</strong> requests up to and including £1,000 enter the automatic-payment queue. Requests over £1,000 are held for manual review and approval. This dashboard records and routes requests only; automatic transfers require a connected, tested payment provider and are not active yet.</div>
+ <div class="panel"><h2>Record a withdrawal request</h2><form id="payoutForm"><div class="form-grid">
+ <div class="field"><label for="poName">Customer name *</label><input id="poName" maxlength="160" required></div>
+ <div class="field"><label for="poEmail">Customer email *</label><input id="poEmail" type="email" maxlength="200" required></div>
+ <div class="field"><label for="poAmount">Cash amount (£) *</label><input id="poAmount" type="number" min="0.01" step="0.01" required></div>
+ <div class="field"><label for="poDate">Request date *</label><input id="poDate" type="date" required></div>
+ <div class="field"><label for="poMethod">Payout method / account reference</label><input id="poMethod" maxlength="200"></div>
+ <div class="field full"><label for="poNotes">Private admin notes</label><textarea id="poNotes" maxlength="2000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Record withdrawal request</button><span id="payoutMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Withdrawal queue</h2><div id="payoutSummary" class="grid"></div><div id="payoutTable" class="table-wrap"></div></div>
+</section>
+
+<section id="view-people" class="hidden">
+ <h1>People &amp; payroll</h1><p class="sub">Private register of employees and contractors, with planned and recorded pay costs.</p>
+ <div class="notice"><strong>Manual records only.</strong> This is not payroll software and does not calculate PAYE, National Insurance, pension duties, holiday pay or payslips. Do not store National Insurance numbers, bank details or other highly sensitive personal data here.</div>
+ <div class="panel"><h2>Add a person</h2><form id="staffForm"><div class="form-grid">
+ <div class="field"><label for="staffName">Full name *</label><input id="staffName" maxlength="160" required></div>
+ <div class="field"><label for="staffRole">Role / job title</label><input id="staffRole" maxlength="120"></div>
+ <div class="field"><label for="staffType">Working arrangement</label><select id="staffType"><option value="employee">Employee</option><option value="contractor">Contractor</option></select></div>
+ <div class="field"><label for="staffBasis">Pay basis</label><select id="staffBasis"><option value="hourly">Hourly</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="per_shift">Per shift</option><option value="fixed">Fixed / agreed amount</option></select></div>
+ <div class="field"><label for="staffRate">Rate (£)</label><input id="staffRate" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="staffStart">Start date</label><input id="staffStart" type="date"></div>
+ <div class="field"><label for="staffStatus">Status</label><select id="staffStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+ <div class="field full"><label for="staffNotes">Private notes (no bank or NI details)</label><textarea id="staffNotes" maxlength="2000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Add to people register</button><span id="staffMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>People register</h2><div id="staffTable" class="table-wrap"></div></div>
+ <div class="panel"><h2>Record planned or completed pay</h2><form id="payrollForm"><div class="form-grid">
+ <div class="field"><label for="payStaff">Person *</label><select id="payStaff" required><option value="">Choose a person</option></select></div>
+ <div class="field"><label for="payPeriod">Pay period *</label><input id="payPeriod" maxlength="60" required placeholder="e.g. December 2026"></div>
+ <div class="field"><label for="payDate">Payment date *</label><input id="payDate" type="date" required></div>
+ <div class="field"><label for="payGross">Gross pay / contractor fee (£)</label><input id="payGross" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="payEmployer">Employer costs (£)</label><input id="payEmployer" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="payPension">Employer pension (£)</label><input id="payPension" type="number" min="0" step=".01" value="0" required></div>
+ <div class="field"><label for="payStatus">Record status</label><select id="payStatus"><option value="planned">Planned</option><option value="paid">Paid</option></select></div>
+ <div class="field full"><label for="payNotes">Reference / notes</label><input id="payNotes" maxlength="500"></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Save pay record</button><span id="payMessage" role="status"></span></div></form></div>
+ <div class="grid"><div class="card"><div class="metric-label">Planned pay costs</div><div class="metric" id="payPlannedTotal">£0.00</div></div><div class="card"><div class="metric-label">Recorded paid costs</div><div class="metric" id="payPaidTotal">£0.00</div></div></div>
+ <div class="panel"><h2>Pay history</h2><div id="payrollTable" class="table-wrap"></div></div>
+</section>
+
 <section id="view-finances" class="hidden">
  <h1>Finances</h1><p class="sub">Record business income and costs. These records help estimate profit.</p>
  <div class="notice"><strong>Important:</strong> these are manual ledger records for now. They are not connected to your bank or payment provider.</div>
+ <div class="panel"><h2>Money allocation centre</h2><p class="small">Planning view only. These are virtual pots calculated from your manual ledger and settings; no bank transfers or tax calculations happen automatically.</p><div class="grid"><div class="card"><div class="metric-label">Prize commitments outstanding</div><div class="metric" id="potPrize">£0.00</div><div class="small">Prize values less recorded prize-cost payments</div></div><div class="card"><div class="metric-label">VAT reserve estimate</div><div class="metric" id="potVat">£0.00</div><div class="small">Only if applicable; confirm VAT treatment</div></div><div class="card"><div class="metric-label">Operating reserve</div><div class="metric" id="potOps">£0.00</div><div class="small">For running costs</div></div><div class="card"><div class="metric-label">Staff &amp; payroll reserve</div><div class="metric" id="potPayroll">£0.00</div><div class="small">Wages and employer costs</div></div><div class="card"><div class="metric-label">Corporation tax estimate</div><div class="metric" id="potTax">£0.00</div><div class="small">Planning estimate only</div></div><div class="card"><div class="metric-label">Paw Fund allocation</div><div class="metric" id="potFund">£0.00</div><div class="small">5% of estimated after-tax profit</div></div><div class="card"><div class="metric-label">Remaining after allocations</div><div class="metric" id="potRemaining">£0.00</div><div class="small">Not automatically personal income</div></div></div><div class="notice">Set reserve percentages in Owner Settings. Start with zero until your accountant confirms the correct figures. Avoid counting a cost twice: a reserve is not an expense, and actual payments should be recorded separately.</div></div>
  <div class="panel"><h2>Add a transaction</h2>
  <form id="financeForm"><div class="form-grid">
  <div class="field"><label for="fType">Type</label><select id="fType"><option value="income">Income</option><option value="expense">Expense</option></select></div>
- <div class="field"><label for="fCategory">Category</label><select id="fCategory"><option>Ticket sales</option><option>Prize cost</option><option>Advertising</option><option>Payment fees</option><option>Refund</option><option>Software</option><option>Insurance</option><option>Professional fees</option><option>Other income</option><option>Other expense</option><option>Tax provision</option><option>Paw Fund payment</option></select></div>
+ <div class="field"><label for="fCategory">Category</label><select id="fCategory"><option>Ticket sales</option><option>Prize cost</option><option>Prize reserve</option><option>VAT collected</option><option>VAT payment</option><option>Advertising</option><option>Payment fees</option><option>Refund</option><option>Software</option><option>Insurance</option><option>Professional fees</option><option>Staff wages</option><option>Employer National Insurance</option><option>Workplace pension</option><option>Contractor costs</option><option>Corporation tax payment</option><option>Other income</option><option>Other expense</option><option>Tax provision</option><option>Paw Fund payment</option></select></div>
  <div class="field"><label for="fAmount">Amount (£)</label><input id="fAmount" type="number" min="0.01" step=".01" required></div>
  <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required></div>
  <div class="field full"><label for="fDescription">Description</label><input id="fDescription" required maxlength="300"></div>
@@ -415,27 +624,56 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="card"><div class="metric-label">Recorded income</div><div class="metric" id="fIncome">£0.00</div></div>
  <div class="card"><div class="metric-label">Recorded expenses</div><div class="metric" id="fExpenses">£0.00</div></div>
  <div class="card"><div class="metric-label">Ledger profit estimate</div><div class="metric" id="fProfit">£0.00</div></div>
- <div class="card"><div class="metric-label">Estimated 5% allocation</div><div class="metric" id="fFund">£0.00</div></div>
+ <div class="card"><div class="metric-label">Estimated Paw Fund allocation</div><div class="metric" id="fFund">£0.00</div></div>
+ </div>
+ <div class="panel"><h2>Prize commitments by competition</h2><p class="small">Drafts are shown as planned. Scheduled, live and closed competitions count towards outstanding commitments. Record actual prize payments as expenses under “Prize cost” and link them to the competition ID.</p><div id="prizeCommitments" class="table-wrap"></div></div>
+ <div class="panel"><h2>Recorded money pots</h2><p class="small">Record money you have actually moved into or out of each separate bank pot. This is a manual record only; it does not move money. A withdrawal cannot exceed the recorded pot balance.</p>
+  <form id="potMovementForm"><div class="form-grid">
+   <div class="field"><label for="potName">Pot</label><select id="potName"><option value="prize">Prize reserve</option><option value="vat">VAT reserve</option><option value="operating">Operating expenses</option><option value="payroll">Staff and payroll</option><option value="corporation_tax">Corporation tax</option><option value="paw_fund">Paw Fund</option><option value="retained_profit">Remaining company funds</option></select></div>
+   <div class="field"><label for="potAction">Movement</label><select id="potAction"><option value="allocate">Money moved into pot</option><option value="withdraw">Money moved out of pot</option></select></div>
+   <div class="field"><label for="potAmount">Amount (£)</label><input id="potAmount" type="number" min="0.01" step="0.01" required></div>
+   <div class="field"><label for="potDate">Date</label><input id="potDate" type="date" required></div>
+   <div class="field full"><label for="potNote">Reference / note</label><input id="potNote" maxlength="300" required placeholder="e.g. Transfer to business savings account"></div>
+  </div><div class="actions"><button class="btn primary" type="submit">Record pot movement</button><span id="potMessage" role="status"></span></div></form>
+  <div id="potBalances" class="grid"></div><div id="potMovementTable" class="table-wrap"></div>
  </div>
  <div class="panel"><h2>Transaction history</h2><div id="transactions" class="table-wrap"></div></div>
 </section>
 
 <section id="view-tickets" class="hidden">
- <h1>Tickets &amp; winners</h1><p class="sub">Competition-level ticket totals and draw/fulfilment preparation.</p>
- <div class="notice"><strong>Current stage:</strong> the competition records contain ticket totals, but individual customer orders, allocated ticket numbers, payment confirmation, and independently verifiable draw records are not yet connected. Do not use this area as proof of a completed draw.</div>
+ <h1>Tickets, winners &amp; prize fulfilment</h1><p class="sub">Private winner records and a clear trail from verification to delivery.</p>
+ <div class="notice"><strong>Important:</strong> adding a winner here is a manual admin record. It does not run a draw, verify fairness, prove eligibility or notify the customer. Only record a winner after completing your approved draw and checks.</div>
+ <div class="panel"><h2>Record a winner</h2><form id="winnerForm"><div class="form-grid">
+ <div class="field"><label for="wCompetition">Competition *</label><select id="wCompetition" required><option value="">Choose a competition</option></select></div>
+ <div class="field"><label for="wDrawDate">Draw date *</label><input id="wDrawDate" type="date" required></div>
+ <div class="field"><label for="wName">Winner name *</label><input id="wName" maxlength="160" required></div>
+ <div class="field"><label for="wEmail">Winner email</label><input id="wEmail" type="email" maxlength="200"></div>
+ <div class="field"><label for="wVerification">Eligibility / identity check</label><select id="wVerification"><option value="pending">Pending</option><option value="verified">Verified</option><option value="issue">Issue to resolve</option></select></div>
+ <div class="field"><label for="wContact">Contact status</label><select id="wContact"><option value="not_contacted">Not contacted</option><option value="contacted">Contacted</option><option value="responded">Responded</option></select></div>
+ <div class="field"><label for="wPrizeStatus">Prize fulfilment</label><select id="wPrizeStatus"><option value="not_started">Not started</option><option value="purchasing">Purchasing</option><option value="ready">Ready</option><option value="dispatched">Dispatched</option><option value="delivered">Delivered</option><option value="collected">Collected</option><option value="issue">Issue to resolve</option></select></div>
+ <div class="field"><label for="wTracking">Dispatch / collection reference</label><input id="wTracking" maxlength="200"></div>
+ <div class="field full"><label for="wNotes">Private admin notes</label><textarea id="wNotes" maxlength="3000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Save winner record</button><span id="winnerMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Winner and fulfilment register</h2><div id="winnerTable" class="table-wrap"></div></div>
+ <div class="panel"><h2>Record verified paid ticket entries</h2><p class="small">Use only after payment has been confirmed. Enter the ticket numbers allocated by your checkout process. This remains a manual import until a payment provider is integrated.</p><form id="ticketEntryForm"><div class="form-grid"><div class="field"><label for="teCompetition">Competition *</label><select id="teCompetition" required></select></div><div class="field"><label for="teOrder">Order reference *</label><input id="teOrder" required maxlength="100"></div><div class="field"><label for="teName">Customer name *</label><input id="teName" required maxlength="160"></div><div class="field"><label for="teEmail">Customer email *</label><input id="teEmail" type="email" required maxlength="200"></div><div class="field"><label for="tePayment">Payment reference *</label><input id="tePayment" required maxlength="200"></div><div class="field full"><label for="teNumbers">Allocated ticket numbers *</label><textarea id="teNumbers" required placeholder="17, 204, 811"></textarea></div></div><div class="actions"><button class="btn primary">Record verified tickets</button><span id="ticketEntryMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Run the competition draw</h2><p class="small">Only closed competitions with a fully reconciled ticket register can be drawn. The system uses Web Crypto, selects unique winners without replacement, stores a SHA-256 entry snapshot and blocks repeat draws.</p><form id="drawForm"><div class="field"><label for="dCompetition">Closed competition *</label><select id="dCompetition" required></select></div><div class="actions"><button class="btn primary">Run secure draw</button><span id="drawMessage" role="status"></span></div></form><div id="drawResults"></div></div>
  <div class="panel"><h2>Competition ticket summary</h2><div id="ticketTable" class="table-wrap"></div></div>
- <div class="panel"><h2>Next build items</h2><ul>
- <li>Connect payment-provider webhooks and verified order records.</li>
- <li>Store each order and ticket allocation securely.</li>
- <li>Build an auditable draw and winner verification workflow.</li>
- <li>Track contact attempts and prize fulfilment.</li></ul></div>
 </section>
 
 <section id="view-pawfund" class="hidden">
  <h1>Paw Fund</h1><p class="sub">Support for animals and the people who care for them.</p>
  <div class="notice"><strong>Applications are CLOSED.</strong><p>There is currently no public application form. This remains closed until you choose to open the fund and have the application process ready.</p></div>
+ <div class="panel"><h2>Record an award payment</h2><p class="small">Record money only after it has actually been paid. Multiple payments can be recorded against one approved award.</p><form id="fundPaymentForm"><div class="form-grid">
+ <div class="field"><label for="fpApplication">Approved application *</label><select id="fpApplication" required><option value="">Choose an approved application</option></select></div>
+ <div class="field"><label for="fpDate">Payment date *</label><input id="fpDate" type="date" required></div>
+ <div class="field"><label for="fpAmount">Amount actually paid (£) *</label><input id="fpAmount" type="number" min="0.01" step="0.01" required></div>
+ <div class="field"><label for="fpReference">Bank / payment reference</label><input id="fpReference" maxlength="200"></div>
+ <div class="field full"><label for="fpNotes">Private notes</label><textarea id="fpNotes" maxlength="2000"></textarea></div>
+ </div><div class="actions"><button class="btn primary" type="submit">Record payment</button><span id="fundPaymentMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Award payment position</h2><div id="fundPaymentSummary" class="grid"></div></div>
+ <div class="panel"><h2>Payment history</h2><div id="fundPaymentTable" class="table-wrap"></div></div>
  <div class="grid">
- <div class="card"><div class="metric-label">Potential 5% allocation</div><div class="metric" id="pPotential">£0.00</div><div class="small">Estimate from positive recorded ledger profit</div></div>
+ <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="pPotential">£0.00</div><div class="small">Estimate from positive recorded ledger profit</div></div>
  <div class="card"><div class="metric-label">Applications recorded</div><div class="metric" id="pCount">0</div><div class="small">Applications already stored</div></div>
  <div class="card"><div class="metric-label">Awards recorded</div><div class="metric" id="pAwards">£0.00</div><div class="small">Award amounts recorded</div></div>
  <div class="card"><div class="metric-label">Paid out</div><div class="metric" id="pPaid">£0.00</div><div class="small">Payments recorded in application statuses</div></div>
@@ -444,38 +682,74 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
 </section>
 
+<section id="view-health" class="hidden">
+ <h1>Business health check</h1><p class="sub">A practical checklist based on the records currently in your dashboard.</p>
+ <div class="notice">These are reminders, not legal, accounting or payment verification. Review each item before launch.</div>
+ <div class="panel"><div class="panel-head"><h2>Items needing attention</h2><button class="btn" id="refreshHealth">Refresh check</button></div><div id="healthSummary" class="grid"></div><div id="healthItems"></div></div>
+</section>
+
+<section id="view-activity" class="hidden">
+ <h1>Owner activity log</h1><p class="sub">A private timeline of important changes made in this dashboard.</p>
+ <div class="notice">This records actions performed through the admin dashboard from the point this feature is deployed. It is not a record of earlier activity or a security access log.</div>
+ <div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="btn" id="refreshActivity">Refresh log</button></div><div id="activityTable" class="table-wrap"><div class="empty">Loading activity…</div></div></div>
+</section>
+
 <section id="view-reports" class="hidden">
  <h1>Reports</h1><p class="sub">A summary based on the records currently stored in your database.</p>
  <div class="panel"><h2>Competition report</h2><div id="reportComps" class="table-wrap"></div></div>
  <div class="panel"><h2>Financial summary</h2><div id="reportFinance"></div><button class="btn" id="exportFinance">Export transactions as CSV</button></div>
- <div class="panel">
-  <h2>Competition profit calculator</h2>
-  <p class="small">Planning estimate only. It does not read payment-provider fees or confirm actual sales. Adjust the figures for each proposed competition.</p>
+</section>
+
+<section id="view-website" class="hidden">
+ <h1>Website editor</h1><p class="sub">Edit homepage wording and images. Save to publish the changes to the public website.</p>
+ <div class="notice">Changes saved here are read by the public website automatically. Leave a field unchanged if you do not want to edit it.</div>
+ <form id="websiteForm" class="panel">
+  <h2>Homepage hero</h2>
   <div class="form-grid">
-   <div class="field"><label for="calcPrice">Entry price (£)</label><input id="calcPrice" type="number" min="0" step="0.01" value="1.99"></div>
-   <div class="field"><label for="calcQuantity">Maximum entries</label><input id="calcQuantity" type="number" min="1" step="1" value="1000"></div>
-   <div class="field"><label for="calcPrize">Prize cost (£)</label><input id="calcPrize" type="number" min="0" step="0.01" value="100"></div>
-   <div class="field"><label for="calcFees">Estimated payment fees (%)</label><input id="calcFees" type="number" min="0" max="100" step="0.1" value="2.9"></div>
-   <div class="field"><label for="calcMarketing">Marketing costs (£)</label><input id="calcMarketing" type="number" min="0" step="0.01" value="0"></div>
-   <div class="field"><label for="calcOther">Other costs (£)</label><input id="calcOther" type="number" min="0" step="0.01" value="0"></div>
+   <div class="field full"><label for="site_hero_eyebrow">Small heading</label><input id="site_hero_eyebrow" data-content-key="hero_eyebrow"></div>
+   <div class="field full"><label for="site_hero_copy">Intro text</label><textarea id="site_hero_copy" data-content-key="hero_copy"></textarea></div>
+   <div class="field"><label for="site_hero_badge_title">Photo badge heading</label><input id="site_hero_badge_title" data-content-key="hero_badge_title"></div>
+   <div class="field"><label for="site_hero_badge_copy">Photo badge text</label><input id="site_hero_badge_copy" data-content-key="hero_badge_copy"></div>
+   <div class="field full"><label for="site_hero_image">Hero image URL</label><input id="site_hero_image" type="url" data-content-key="hero_image" placeholder="https://..."></div>
   </div>
-  <div class="grid" style="margin-top:16px">
-   <div class="card"><div class="metric-label">Potential ticket revenue</div><div class="metric" id="calcRevenue">£0.00</div></div>
-   <div class="card"><div class="metric-label">Estimated payment fees</div><div class="metric" id="calcFeeValue">£0.00</div></div>
-   <div class="card"><div class="metric-label">Potential 5% Paw Fund allocation</div><div class="metric" id="calcFund">£0.00</div></div>
-   <div class="card"><div class="metric-label">Estimated profit after Paw Fund</div><div class="metric" id="calcNetProfit">£0.00</div></div>
-   <div class="card"><div class="metric-label">Profit margin</div><div class="metric" id="calcMargin">0.0%</div></div>
+  <hr>
+  <h2>Give hope section</h2>
+  <div class="form-grid">
+   <div class="field full"><label for="site_hope_title">Heading</label><textarea id="site_hope_title" data-content-key="hope_title"></textarea></div>
+   <div class="field full"><label for="site_hope_copy">Text</label><textarea id="site_hope_copy" data-content-key="hope_copy"></textarea></div>
+   <div class="field full"><label for="site_hope_image">Image URL</label><input id="site_hope_image" type="url" data-content-key="hope_image" placeholder="https://..."></div>
   </div>
-  <div class="notice" id="calcStatus" role="status" aria-live="polite">Enter your figures to see the estimated profit margin against the 80% target.</div>
-  <p class="small">Assumes every available entry is sold. The Paw Fund estimate is 5% of positive profit before that allocation. Actual payment charges, tax, refunds, unsold entries and operating costs may change the result.</p>
- </div>
+  <hr>
+  <h2>Paw Fund section</h2>
+  <div class="form-grid">
+   <div class="field full"><label for="site_fund_title">Heading</label><textarea id="site_fund_title" data-content-key="fund_title"></textarea></div>
+   <div class="field full"><label for="site_fund_copy">Main text</label><textarea id="site_fund_copy" data-content-key="fund_copy"></textarea></div>
+   <div class="field"><label for="site_fund_card_title">Card heading</label><input id="site_fund_card_title" data-content-key="fund_card_title"></div>
+   <div class="field"><label for="site_fund_card_copy">Card text</label><textarea id="site_fund_card_copy" data-content-key="fund_card_copy"></textarea></div>
+  </div>
+  <div class="actions"><button class="btn primary" type="submit" id="saveWebsite">Save website changes</button><span id="websiteMessage" role="status"></span></div>
+ </form>
 </section>
 
 <section id="view-settings" class="hidden">
- <h1>Settings &amp; security</h1><p class="sub">Administration information and planned integrations.</p>
- <div class="panel"><h2>Admin access</h2><p>Dashboard access uses the secure Cloudflare Worker session. Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
- <div class="panel"><h2>Website connection</h2><p>The public website must request live competitions from the public competitions API to display database changes. We will connect and test that page separately after the dashboard works.</p></div>
- <div class="panel"><h2>Future integrations</h2><ul><li>Payment provider and verified orders</li><li>Automated emails and customer support</li><li>Accounting exports and receipt storage</li><li>Staff accounts and role permissions</li><li>Scheduled publication and reminders</li><li>Database backup and recovery checks</li></ul></div>
+ <h1>Owner settings</h1><p class="sub">Set your business defaults and keep important owner information in one place.</p>
+ <form id="settingsForm" class="panel">
+  <h2>Business details &amp; defaults</h2><div class="form-grid">
+   <div class="field"><label for="sBusiness">Business name</label><input id="sBusiness" maxlength="120" placeholder="Paws &amp; Prizes UK"></div>
+   <div class="field"><label for="sEmail">Customer support email</label><input id="sEmail" type="email" maxlength="200" placeholder="pawsandprizesuk@gmail.com"></div>
+   <div class="field"><label for="sFund">Paw Fund allocation (%) of after-tax profit</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
+   <div class="field"><label for="sVatReserve">VAT reserve (%) of recorded income</label><input id="sVatReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sOpsReserve">Operating reserve (%) of recorded income</label><input id="sOpsReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sPayrollReserve">Staff &amp; payroll reserve (%) of recorded income</label><input id="sPayrollReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sCorpTaxReserve">Corporation tax planning rate (%)</label><input id="sCorpTaxReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
+   <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
+   <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
+   <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
+  </div>
+  <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
+ </form>
+ <div class="panel"><h2>Admin access</h2><p>Your login secrets remain in Cloudflare and are not displayed here.</p><button class="btn" id="settingsLogout">Sign out securely</button></div>
+ <div class="panel"><h2>Integrations still to connect</h2><p>Payment provider, verified orders and ticket allocation, customer emails, refunds, auditable draws, and automated accounting are not active yet.</p></div>
 </section>
 <footer>PAWS &amp; PRIZES · PRIVATE ADMINISTRATION · Keep your login details secure.</footer>
 </main></div>
@@ -484,7 +758,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[];
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 async function api(path, options={}) {
@@ -511,7 +785,7 @@ function compTable(items,compact=false){
  return '<table><thead><tr><th>Competition</th><th>Status</th><th>Tickets sold</th><th>Remaining</th><th>Turnover estimate</th>'+(compact?'':'<th>Closing date</th><th>Actions</th>')+'</tr></thead><tbody>'+
  items.map(c=>{
  const sold=num(c.tickets_sold),qty=num(c.ticket_quantity),remaining=Math.max(0,qty-sold);
- return '<tr><td><strong>'+esc(c.title)+'</strong><div class="small">ID '+esc(c.id)+'</div></td><td>'+statusPill(c.status)+'</td><td>'+sold.toLocaleString("en-GB")+'<div class="progress"><span style="width:'+Math.min(100,qty?sold/qty*100:0)+'%"></span></div><span class="small">'+(qty?Math.round(sold/qty*100):0)+'% sold</span></td><td>'+remaining.toLocaleString("en-GB")+'</td><td>'+money(sold*num(c.ticket_price))+'</td>'+(compact?'':'<td>'+esc(c.closing_date||"—")+'</td><td><button class="btn" data-edit="'+c.id+'">Edit</button> <button class="btn danger" data-delete="'+c.id+'">Delete</button></td>')+'</tr>';
+ return '<tr><td><strong>'+esc(c.title)+'</strong><div class="small">ID '+esc(c.id)+'</div></td><td>'+statusPill(c.status)+'</td><td>'+sold.toLocaleString("en-GB")+'<div class="progress"><span style="width:'+Math.min(100,qty?sold/qty*100:0)+'%"></span></div><span class="small">'+(qty?Math.round(sold/qty*100):0)+'% sold</span></td><td>'+remaining.toLocaleString("en-GB")+'</td><td>'+money(sold*num(c.ticket_price))+'</td>'+(compact?'':'<td>'+esc(c.closing_date||"—")+'</td><td><button class="btn" data-edit="'+c.id+'">Edit</button> <button class="btn" data-duplicate="'+c.id+'">Duplicate</button> <button class="btn danger" data-delete="'+c.id+'">Delete</button></td>')+'</tr>';
  }).join("")+'</tbody></table>';
 }
 function transactionTable(items){
@@ -519,10 +793,141 @@ function transactionTable(items){
  return '<table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Competition</th><th>Amount</th><th></th></tr></thead><tbody>'+
  items.map(t=>'<tr><td>'+esc(t.transaction_date)+'</td><td>'+esc(t.type)+'</td><td>'+esc(t.category)+'</td><td>'+esc(t.description)+'</td><td>'+esc(t.competition_id||"—")+'</td><td>'+money(t.amount)+'</td><td><button class="btn danger" data-txdelete="'+t.id+'">Delete</button></td></tr>').join("")+'</tbody></table>';
 }
+function renderFundPayments(){
+ const approved=applications.filter(a=>["approved","paid"].includes(a.status));
+ const select=$("fpApplication"),previous=select.value;
+ select.innerHTML='<option value="">Choose an approved application</option>'+approved.map(a=>'<option value="'+a.id+'">#'+a.id+' · '+esc(a.applicant_name)+' · Award '+money(a.award_amount)+'</option>').join("");select.value=previous;
+ const paidByApp={};fundPayments.forEach(p=>paidByApp[p.application_id]=(paidByApp[p.application_id]||0)+num(p.amount));
+ const totalAward=approved.reduce((n,a)=>n+num(a.award_amount),0),totalPaid=approved.reduce((n,a)=>n+(paidByApp[a.id]||0),0),remaining=Math.max(0,totalAward-totalPaid);
+ $("fundPaymentSummary").innerHTML=[["Approved awards",totalAward],["Payments recorded",totalPaid],["Award balance remaining",remaining]].map(([label,v])=>'<div class="card"><div class="metric-label">'+label+'</div><div class="metric">'+money(v)+'</div></div>').join("");
+ $("fundPaymentTable").innerHTML=fundPayments.length?'<table><thead><tr><th>Date</th><th>Applicant / application</th><th>Paid</th><th>Reference</th><th>Notes</th></tr></thead><tbody>'+fundPayments.map(p=>'<tr><td>'+esc(p.payment_date)+'</td><td>'+esc(applications.find(a=>String(a.id)===String(p.application_id))?.applicant_name||("Application #"+p.application_id))+'<div class="small">Application #'+p.application_id+'</div></td><td>'+money(p.amount)+'</td><td>'+esc(p.payment_reference||"—")+'</td><td>'+esc(p.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No award payments recorded yet.</div>';
+}
 function applicationTable(items){
  if(!items.length)return '<div class="empty">No applications recorded. Applications are currently closed.</div>';
  return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
  items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
+}
+function renderHealth(){
+ const issues=[];
+ const today=new Date();today.setHours(0,0,0,0);
+ competitions.forEach(c=>{
+  const label=c.title||("Competition #"+c.id);
+  if(!String(c.description||"").trim())issues.push(["warning",label,"Add a clear competition description."]);
+  if(!String(c.image_url||"").trim())issues.push(["warning",label,"Add a main competition image."]);
+  if(!String(c.rules||"").trim())issues.push(["warning",label,"Add and review the competition rules before publishing."]);
+  if(c.closing_date){const d=new Date(c.closing_date);if(!Number.isNaN(d.getTime())&&d<today&&c.status==="live")issues.push(["urgent",label,"The closing date has passed but this competition is still marked live."])}
+  if(num(c.tickets_sold)>num(c.ticket_quantity))issues.push(["urgent",label,"Recorded tickets sold exceed the ticket quantity."]);
+  if(c.status==="live"&&(!c.start_date||!c.closing_date))issues.push(["warning",label,"Check that start and closing dates are set."]);
+ });
+ const awaiting=orders.filter(o=>["awaiting_payment","manual_check"].includes(o.status));
+ if(awaiting.length)issues.push(["warning","Customer orders",awaiting.length+" order record(s) still need payment review or a status update."]);
+ const fundPercent=num(ownerSettings.paw_fund_percent??5);
+ const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
+ const afterTax=Math.max(0,income-expenses)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
+ const estimated=afterTax*fundPercent/100;
+ const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
+ if(estimated>fundPaid)issues.push(["info","Paw Fund", "Estimated allocation is "+money(estimated)+". Recorded Paw Fund payments are "+money(fundPaid)+". Check whether a transfer is due and record it only once made."]);
+ if(!transactions.length)issues.push(["warning","Finances","No finance transactions are recorded. Enter costs and income, then reconcile against actual provider and bank records."]);
+ else issues.push(["info","Finance reconciliation","Check that all income, fees, refunds and expenses match your payment provider and bank statements."]);
+ if(!competitions.length)issues.push(["info","Launch preparation","No competitions have been created yet."]);
+ const urgent=issues.filter(x=>x[0]==="urgent").length;
+ const warning=issues.filter(x=>x[0]==="warning").length;
+ $("healthSummary").innerHTML='<div class="card"><div class="metric-label">Items to review</div><div class="metric">'+issues.length+'</div></div><div class="card"><div class="metric-label">Urgent</div><div class="metric">'+urgent+'</div></div><div class="card"><div class="metric-label">Warnings</div><div class="metric">'+warning+'</div></div><div class="card"><div class="metric-label">Informational</div><div class="metric">'+(issues.length-urgent-warning)+'</div></div>';
+ $("healthItems").innerHTML=issues.length?'<table><thead><tr><th>Priority</th><th>Area</th><th>What to check</th></tr></thead><tbody>'+issues.map(x=>'<tr><td><strong>'+({urgent:"Urgent",warning:"Review",info:"Info"}[x[0]])+'</strong></td><td>'+esc(x[1])+'</td><td>'+esc(x[2])+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No checklist issues detected in the records currently loaded. This is not a guarantee that the business is ready to launch.</div>';
+}
+function renderActivity(){
+ const target=$("activityTable");
+ if(!activity.length){target.innerHTML='<div class="empty">No activity has been recorded yet.</div>';return}
+ target.innerHTML='<table><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>'+activity.map(item=>'<tr><td>'+esc(item.created_at)+'</td><td><strong>'+esc(item.action)+'</strong></td><td>'+esc(item.details||"—")+'</td></tr>').join("")+'</tbody></table>';
+}
+function renderTicketOperations(){
+ const options=competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");
+ const a=$("teCompetition"),av=a.value;a.innerHTML='<option value="">Choose competition</option>'+options;a.value=av;
+ const available=competitions.filter(c=>c.status==="closed"&&!drawRecords.some(d=>Number(d.competition_id)===Number(c.id)));
+ const b=$("dCompetition"),bv=b.value;b.innerHTML='<option value="">Choose closed competition</option>'+available.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");b.value=bv;
+ const counts={};ticketEntries.forEach(e=>{if(e.entry_status==="eligible")counts[e.competition_id]=(counts[e.competition_id]||0)+1});
+ $("ticketTable").innerHTML='<table><thead><tr><th>Competition</th><th>Status</th><th>Capacity</th><th>Eligible entries</th><th>Draw</th></tr></thead><tbody>'+competitions.map(c=>{const d=drawRecords.find(x=>Number(x.competition_id)===Number(c.id));return '<tr><td>'+esc(c.title)+' · #'+c.id+'</td><td>'+statusPill(c.status)+'</td><td>'+num(c.ticket_quantity)+'</td><td>'+ (counts[c.id]||0)+'</td><td>'+(d?'Draw #'+d.id:c.status==="closed"?"Ready":"Not closed")+'</td></tr>'}).join("")+'</tbody></table>';
+ $("ticketTable").innerHTML+='<h3>Individual ticket register</h3>'+(ticketEntries.length?'<table><thead><tr><th>Ticket / competition</th><th>Customer</th><th>Order</th><th>Eligibility</th><th>Save</th></tr></thead><tbody>'+ticketEntries.map(e=>'<tr><td>#'+e.ticket_number+' · '+esc(competitions.find(c=>Number(c.id)===Number(e.competition_id))?.title||("Competition #"+e.competition_id))+'<div class="small">Entry #'+e.id+'</div></td><td>'+esc(e.customer_name)+'<div class="small">'+esc(e.customer_email)+'</div></td><td>'+esc(e.order_reference||"—")+'</td><td><select data-ticketstatus="'+e.id+'">'+[['eligible','Eligible'],['void','Void'],['refunded','Refunded']].map(([v,l])=>'<option value="'+v+'" '+(e.entry_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><button class="btn" data-ticketsave="'+e.id+'">Save</button></td></tr>').join("")+'</tbody></table>':'<div class="empty">No ticket entries recorded yet.</div>');\n $("drawResults").innerHTML=drawRecords.map(d=>{let w=[];try{w=JSON.parse(d.results_json)}catch{}return '<div class="notice"><strong>Draw #'+d.id+' · '+esc(competitions.find(c=>Number(c.id)===Number(d.competition_id))?.title||"Competition")+'</strong><div class="small">'+d.entries_count+' entries · SHA-256 '+esc(d.entries_hash)+'</div>'+w.map(x=>'<p>'+esc(x.emoji)+' Rank '+x.rank+': <strong>'+esc(x.customer_name)+'</strong> · Ticket #'+x.ticket_number+' · '+esc(x.label)+'</p>').join("")+'</div>'}).join("")||'<div class="empty">No draws recorded.</div>';
+}
+function renderWinners(){
+ const compOptions=competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");
+ const select=$("wCompetition"),selected=select.value;
+ select.innerHTML='<option value="">Choose a competition</option>'+compOptions;select.value=selected;
+ $("winnerTable").innerHTML=winnerRecords.length?'<table><thead><tr><th>Winner / competition</th><th>Draw date</th><th>Verification</th><th>Contact</th><th>Prize fulfilment</th><th>Reference / notes</th><th>Save</th></tr></thead><tbody>'+winnerRecords.map(w=>'<tr><td><strong>'+esc(w.winner_name)+'</strong><div class="small">'+esc(w.winner_email||"")+'</div><div class="small">'+esc(competitions.find(c=>String(c.id)===String(w.competition_id))?.title||("Competition #"+w.competition_id))+'</div><div class="small">Winner record #'+w.id+'</div></td><td>'+esc(w.draw_date)+'</td><td><select data-wverify="'+w.id+'">'+[['pending','Pending'],['verified','Verified'],['issue','Issue to resolve']].map(([v,l])=>'<option value="'+v+'" '+(w.verification_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><select data-wcontact="'+w.id+'">'+[['not_contacted','Not contacted'],['contacted','Contacted'],['responded','Responded']].map(([v,l])=>'<option value="'+v+'" '+(w.contact_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><select data-wprize="'+w.id+'">'+[['not_started','Not started'],['purchasing','Purchasing'],['ready','Ready'],['dispatched','Dispatched'],['delivered','Delivered'],['collected','Collected'],['issue','Issue to resolve']].map(([v,l])=>'<option value="'+v+'" '+(w.prize_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><input data-wtracking="'+w.id+'" maxlength="200" value="'+esc(w.dispatch_reference||"")+'" placeholder="Tracking / collection ref"><textarea data-wnotes="'+w.id+'" maxlength="3000">'+esc(w.admin_notes||"")+'</textarea></td><td><button class="btn" data-winnersave="'+w.id+'">Save updates</button></td></tr>').join("")+'</tbody></table>':'<div class="empty">No winner records yet.</div>';
+}
+function renderPeople(){
+ const total=e=>num(e.gross_amount)+num(e.employer_cost)+num(e.pension_amount);
+ $("staffTable").innerHTML=staffMembers.length?'<table><thead><tr><th>Name</th><th>Role</th><th>Type</th><th>Pay basis / rate</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+staffMembers.map(p=>'<tr><td><strong>'+esc(p.full_name)+'</strong><div class="small">#'+p.id+'</div></td><td>'+esc(p.role_title||"—")+'</td><td>'+esc(p.worker_type)+'</td><td>'+esc(p.pay_basis.replace("_"," "))+' · '+money(p.rate_amount)+'</td><td><select data-staff-status="'+p.id+'"><option value="active" '+(p.status==="active"?"selected":"")+'>Active</option><option value="inactive" '+(p.status==="inactive"?"selected":"")+'>Inactive</option></select> <button class="btn" data-staff-save="'+p.id+'">Save</button></td><td>'+esc(p.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No people added yet.</div>';
+ const select=$("payStaff"),selected=select.value;
+ select.innerHTML='<option value="">Choose a person</option>'+staffMembers.map(p=>'<option value="'+p.id+'">'+esc(p.full_name)+' · '+esc(p.worker_type)+'</option>').join('');select.value=selected;
+ $("payPlannedTotal").textContent=money(payrollEntries.filter(e=>e.status==="planned").reduce((n,e)=>n+total(e),0));
+ $("payPaidTotal").textContent=money(payrollEntries.filter(e=>e.status==="paid").reduce((n,e)=>n+total(e),0));
+ $("payrollTable").innerHTML=payrollEntries.length?'<table><thead><tr><th>Person</th><th>Period</th><th>Payment date</th><th>Gross / fee</th><th>Employer costs</th><th>Pension</th><th>Total cost</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+payrollEntries.map(e=>'<tr><td>'+esc(staffMembers.find(p=>String(p.id)===String(e.staff_id))?.full_name||("Person #"+e.staff_id))+'</td><td>'+esc(e.pay_period)+'</td><td>'+esc(e.payment_date)+'</td><td>'+money(e.gross_amount)+'</td><td>'+money(e.employer_cost)+'</td><td>'+money(e.pension_amount)+'</td><td><strong>'+money(total(e))+'</strong></td><td>'+statusPill(e.status)+'</td><td>'+esc(e.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No pay records yet.</div>';
+}
+function renderPayouts(){
+ const counts={auto_queue:0,manual_review:0,approved:0,processing:0,paid:0,rejected:0};payouts.forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++});
+ $("payoutSummary").innerHTML=[["Automatic queue",counts.auto_queue],["Manual review",counts.manual_review],["Approved",counts.approved],["Processing",counts.processing],["Paid",counts.paid]].map(([k,v])=>'<div class="card"><div class="metric-label">'+k+'</div><div class="metric">'+v+'</div></div>').join("");
+ $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
+}
+function renderOrders(){
+ const list=$("ordersTable");
+ $("orderCount").textContent=orders.length+" records";
+ if(!orders.length){list.innerHTML='<div class="empty">No customer or order records yet.</div>';return}
+ list.innerHTML='<table><thead><tr><th>Customer</th><th>Competition</th><th>Amount</th><th>Status</th><th>Reference / notes</th><th>Added</th></tr></thead><tbody>'+
+ orders.map(o=>'<tr><td><strong>'+esc(o.customer_name)+'</strong><div class="small">'+esc(o.customer_email)+'</div><div class="small">Order #'+o.id+'</div></td><td>'+esc(competitions.find(c=>String(c.id)===String(o.competition_id))?.title|| (o.competition_id?'Competition #'+o.competition_id:'—'))+'</td><td>'+money(o.amount)+'</td><td><select data-order-status="'+o.id+'">'+[['awaiting_payment','Awaiting payment'],['manual_check','Needs manual check'],['cancelled','Cancelled'],['refunded_manual','Refund recorded manually']].map(([v,l])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select><button class="btn" data-order-save="'+o.id+'">Update</button></td><td>'+esc(o.order_reference||'—')+'<div class="small">'+esc(o.payment_reference||'')+'</div><div class="small">'+esc(o.admin_notes||'')+'</div></td><td>'+esc(o.created_at||'')+'</td></tr>').join('')+'</tbody></table>';
+ const select=$("oCompetition"), current=select.value;
+ select.innerHTML='<option value="">No competition selected</option>'+competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' (#'+c.id+')</option>').join('');
+ select.value=current;
+}
+function prizeCommitmentData(){
+ return competitions.map(c=>{
+  const paid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="prize cost"&&String(t.competition_id)===String(c.id)).reduce((n,t)=>n+num(t.amount),0);
+  const planned=num(c.prize_value),isDraft=c.status==="draft";
+  return {competition:c,planned,paid,outstanding:isDraft?0:Math.max(0,planned-paid),isDraft};
+ });
+}
+const POT_NAMES={prize:"Prize reserve",vat:"VAT reserve",operating:"Operating expenses",payroll:"Staff and payroll",corporation_tax:"Corporation tax",paw_fund:"Paw Fund",retained_profit:"Remaining company funds"};
+function renderPotLedger(){
+ const keys=Object.keys(POT_NAMES);
+ const balances=Object.fromEntries(keys.map(k=>[k,0]));
+ potMovements.forEach(m=>{if(!(m.pot_key in balances))return;balances[m.pot_key]+=m.movement_type==="allocate"?num(m.amount):-num(m.amount)});
+ $("potBalances").innerHTML=keys.map(k=>'<div class="card"><div class="metric-label">'+esc(POT_NAMES[k])+'</div><div class="metric">'+money(balances[k])+'</div><div class="small">Recorded pot balance</div></div>').join("");
+ if(!potMovements.length){$("potMovementTable").innerHTML='<div class="empty">No pot movements recorded yet.</div>';return}
+ $("potMovementTable").innerHTML='<table><thead><tr><th>Date</th><th>Pot</th><th>Movement</th><th>Amount</th><th>Reference / note</th></tr></thead><tbody>'+potMovements.map(m=>'<tr><td>'+esc(m.movement_date)+'</td><td>'+esc(POT_NAMES[m.pot_key]||m.pot_key)+'</td><td>'+ (m.movement_type==="allocate"?"Moved in":"Moved out")+'</td><td>'+money(m.amount)+'</td><td>'+esc(m.note||"—")+'</td></tr>').join("")+'</tbody></table>';
+}
+function renderPrizeCommitments(){
+ const rows=prizeCommitmentData(),target=$("prizeCommitments");
+ if(!rows.length){target.innerHTML='<div class="empty">No competitions yet. Prize commitments will appear here when you create competitions.</div>';return}
+ const unassigned=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="prize cost"&&!t.competition_id).reduce((n,t)=>n+num(t.amount),0);
+ target.innerHTML='<table><thead><tr><th>Competition</th><th>Status</th><th>Prize value</th><th>Paid and recorded</th><th>Outstanding</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.competition.title)+'</strong><div class="small">ID '+esc(r.competition.id)+'</div></td><td>'+statusPill(r.competition.status)+'</td><td>'+money(r.planned)+'</td><td>'+money(r.paid)+'</td><td>'+(r.isDraft?'<span class="small">Planned draft</span>':money(r.outstanding))+'</td></tr>').join('')+'</tbody></table>'+(unassigned?'<div class="notice">Unassigned prize-cost expenses: '+money(unassigned)+'. Add a competition ID so they can be matched to a prize.</div>':'');
+}
+function renderMoneyPots(){
+ const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
+ const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const prize=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
+ const taxableEstimate=Math.max(0,income-expenses);
+ const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
+ const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
+ const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
+ [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
+}
+function renderSettingsForm(){
+ $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
+ $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
+ $("sFund").value=ownerSettings.paw_fund_percent??"5";
+$("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
+ $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
+ $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
+ $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
+ $("sNotes").value=ownerSettings.internal_notes||"";
+}
+function renderWebsiteForm(){
+ document.querySelectorAll("[data-content-key]").forEach(field=>{
+  const key=field.dataset.contentKey;
+  field.value=siteContent[key] || "";
+ });
 }
 function render(){
  const turnover=competitions.reduce((s,c)=>s+num(c.ticket_price)*num(c.tickets_sold),0);
@@ -531,7 +936,10 @@ function render(){
  const live=competitions.filter(c=>c.status==="live").length;
  const income=transactions.filter(t=>t.type==="income").reduce((s,t)=>s+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+num(t.amount),0);
- const profit=income-expenses, fund=Math.max(0,profit)*.05;
+ const profit=income-expenses;
+ const allocationRate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const estimatedAfterTax=Math.max(0,profit)*(1-allocationRate("corporation_tax_reserve_percent"));
+ const fund=estimatedAfterTax*allocationRate("paw_fund_percent");
  $("mTurnover").textContent=money(turnover);$("mIncome").textContent=money(income);
  $("mExpenses").textContent=money(expenses);$("mProfit").textContent=money(profit);
  $("mTickets").textContent=sold.toLocaleString("en-GB");$("mLive").textContent=live;
@@ -544,10 +952,11 @@ function render(){
  $("overviewComps").innerHTML=compTable(competitions.slice(0,5),true);
  $("allComps").innerHTML=compTable(competitions);$("compCount").textContent=competitions.length+" competitions";
  $("transactions").innerHTML=transactionTable(transactions);
- $("applications").innerHTML=applicationTable(applications);
- $("ticketTable").innerHTML=compTable(competitions);
+ renderPrizeCommitments();
+ $("applications").innerHTML=applicationTable(applications);renderFundPayments();
+ $("ticketTable").innerHTML=compTable(competitions);renderWinners();
  $("reportComps").innerHTML=compTable(competitions);
- $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential 5% allocation: <strong>"+money(fund)+"</strong></p>";
+ $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
  $("loadMessage").className="notice";
 }
@@ -555,59 +964,25 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications")
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];render();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
-function updateProfitCalculator(){
- const ids=["calcPrice","calcQuantity","calcPrize","calcFees","calcMarketing","calcOther"];
- const values=ids.map(id=>Number(value(id)));
- const [price,quantity,prize,feeRate,marketing,other]=values;
- const status=$("calcStatus");
- if(values.some(v=>!Number.isFinite(v)||v<0)||!Number.isSafeInteger(quantity)||quantity<1||feeRate>100){
-  status.textContent="Please enter valid non-negative figures and a whole number of entries.";
-  status.style.background="#fff2c9";status.style.borderColor="#ead99e";
-  return;
- }
- const revenue=price*quantity;
- const fees=revenue*feeRate/100;
- const beforeFund=revenue-prize-fees-marketing-other;
- const fund=Math.max(0,beforeFund)*0.05;
- const net=beforeFund-fund;
- const margin=revenue>0?(net/revenue)*100:0;
- $("calcRevenue").textContent=money(revenue);
- $("calcFeeValue").textContent=money(fees);
- $("calcFund").textContent=money(fund);
- $("calcNetProfit").textContent=money(net);
- $("calcMargin").textContent=margin.toFixed(1)+"%";
- if(revenue<=0){
-  status.textContent="Add a ticket price greater than £0 to calculate the profit margin.";
-  status.style.background="#fff2c9";status.style.borderColor="#ead99e";
- }else if(margin>=80){
-  status.textContent="GREEN — estimated margin is "+margin.toFixed(1)+"%, meeting or exceeding the 80% target.";
-  status.style.background="#e8f5e9";status.style.borderColor="#9ac79e";
- }else if(margin>=70){
-  status.textContent="AMBER — estimated margin is "+margin.toFixed(1)+"%. It is below the 80% target; review costs or pricing.";
-  status.style.background="#fff2c9";status.style.borderColor="#ead99e";
- }else{
-  status.textContent="RED — estimated margin is "+margin.toFixed(1)+"%. It is well below the 80% target; review this competition before proceeding.";
-  status.style.background="#fdebea";status.style.borderColor="#e6aaa6";
- }
-}
-function openComp(c){
+function openComp(c,duplicate=false){
  $("compForm").reset();
- $("compId").value=c?c.id:"";
- $("compFormTitle").textContent=c?"Edit competition #"+c.id:"Create competition";
+ $("compId").value=c&&!duplicate?c.id:"";
+ $("compFormTitle").textContent=duplicate?"Duplicate competition — new draft":c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
- $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??1000;
- $("cPrice").value=c?.ticket_price??1.99;$("cStart").value=toDateInput(c?.start_date);
- $("cClosing").value=toDateInput(c?.closing_date);$("cStatus").value=c?.status||"draft";
- $("cSold").value=num(c?.tickets_sold);$("cImage").value=c?.image_url||"";
- $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";
- $("compMessage").textContent="";$("compFormPanel").classList.remove("hidden");
+ $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
+ $("cSold").value=duplicate?0:num(c?.tickets_sold);
+ if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
+ $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
+ $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function toDateInput(value){
@@ -617,6 +992,66 @@ function toDateInput(value){
 }
 $("newComp").addEventListener("click",()=>openComp(null));
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
+function prizeIconsToText(raw){
+ try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\n")}catch{return ""}
+}
+function readPrizeIcons(){
+ const lines=value("cPrizeIcons").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),items=[],ranks=new Set();
+ for(const line of lines){const parts=line.split("|").map(x=>x.trim()),rank=Number(parts[0]),emoji=parts[1],label=parts.slice(2).join(" | ");
+  if(parts.length<2||!Number.isInteger(rank)||rank<1||rank>100000||!emoji||emoji.length>12||label.length>80||ranks.has(rank))return {error:"Check prize icon lines: use a unique rank | emoji | label (maximum 10)."};
+  ranks.add(rank);items.push({rank,emoji,label});
+ }
+ if(items.length>10)return {error:"You can add up to 10 prize icon markers."};
+ return {items:items.sort((a,b)=>a.rank-b.rank)};
+}
+function competitionDraftFromForm(){
+ const markers=readPrizeIcons();
+ return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
+ prize:value("cPrize").trim(),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
+ ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
+ image_url:value("cImage").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),prize_icons_error:markers.error||""};
+}
+async function createCompetitionArtwork(){
+ const message=$("artworkMessage");message.textContent="Creating artwork…";
+ try{
+  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=675;const ctx=canvas.getContext("2d");
+  if(!ctx)throw new Error("Your browser could not create the artwork.");
+  const file=$("cPhotoFile").files?.[0];let photo=null;
+  if(file){if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024)throw new Error("Choose a JPG, PNG or WebP photo under 8 MB.");photo=await new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("That photo could not be opened."))};img.src=url})}
+  const gradient=ctx.createLinearGradient(0,0,1200,675);gradient.addColorStop(0,"#25251f");gradient.addColorStop(1,"#80621b");ctx.fillStyle=gradient;ctx.fillRect(0,0,1200,675);
+  if(photo){const scale=Math.max(1200/photo.width,675/photo.height),w=photo.width*scale,h=photo.height*scale;ctx.drawImage(photo,(1200-w)/2,(675-h)/2,w,h)}
+  ctx.fillStyle="rgba(20,20,18,.62)";ctx.fillRect(0,0,1200,675);
+  ctx.fillStyle="#f4c542";ctx.font="bold 34px Arial";ctx.fillText("PAWS & PRIZES",70,90);
+  ctx.fillStyle="#ffffff";ctx.font="bold 62px Arial";const title=(value("cTitle").trim()||"YOUR NEXT PRIZE").toUpperCase();
+  const words=title.split(/\s+/);let line="",y=250,lines=[];for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1040&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);
+  lines.slice(0,3).forEach(t=>{ctx.fillText(t,70,y);y+=76});
+  ctx.fillStyle="#f4c542";ctx.font="bold 42px Arial";ctx.fillText((value("cPrize").trim()||"WIN A GREAT PRIZE").slice(0,42),70,Math.min(540,y+45));
+  ctx.fillStyle="#ffffff";ctx.font="28px Arial";ctx.fillText("ENTER FOR YOUR CHANCE TO WIN",70,620);
+  ctx.font="100px Arial";ctx.fillText("🐾",1010,125);
+  let data=canvas.toDataURL("image/jpeg",.78);for(let q=.68;q>=.42&&data.length>800000;q-=.08)data=canvas.toDataURL("image/jpeg",q);
+  if(data.length>850000)throw new Error("The artwork is too large to save. Try a smaller or simpler photo.");
+  $("cImage").value=data;message.textContent="Artwork created and added as the main competition image. Save the competition to keep it.";
+  $("compPreview").classList.add("hidden");
+ }catch(err){message.textContent=err.message||"Could not create artwork."}
+}
+$("createArtwork").addEventListener("click",createCompetitionArtwork);
+function previewCompetition(){
+ const c=competitionDraftFromForm();
+ const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
+ $("compPreviewContent").innerHTML=(c.image_url?'<img src="'+esc(c.image_url)+'" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin-bottom:14px">':'')+
+ '<h2>'+esc(c.title||"Your competition title")+'</h2>'+
+ (c.theme?'<p class="small">'+esc(c.theme)+'</p>':'')+
+ '<p>'+esc(c.description||"Add a description to tell customers about this competition.")+'</p>'+
+ '<p><strong>Prize:</strong> '+esc(c.prize||"Not set")+(c.prize_value?' · '+money(c.prize_value):'')+'</p>'+
+ '<p><strong>Ticket price:</strong> '+money(c.ticket_price)+' · <strong>Tickets:</strong> '+c.ticket_quantity.toLocaleString("en-GB")+'</p>'+
+ (markers.length?'<p><strong>Special prize markers:</strong> '+markers.map(m=>esc(m.emoji)+" "+esc(m.label||("Prize rank "+m.rank))).join(" · ")+'</p>':"")+
+ (c.prize_icons_error?'<p class="error">'+esc(c.prize_icons_error)+'</p>':"")+
+ '<p><strong>Starts:</strong> '+esc(c.start_date||"Not set")+'<br><strong>Closes:</strong> '+esc(c.closing_date||"Not set")+'</p>'+
+ '<h3>Competition rules</h3><p>'+esc(c.rules||"Rules have not been added yet.")+'</p>';
+ $("compPreview").classList.remove("hidden");
+ $("compPreview").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+$("previewComp").addEventListener("click",previewCompetition);
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const id=value("compId");
@@ -626,8 +1061,26 @@ $("compForm").addEventListener("submit",async e=>{
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
   tickets_sold:Number(value("cSold")||0),image_url:value("cImage"),
-  gallery_images:value("cGallery"),rules:value("cRules")
+  gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
  };
+ const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
+ if(data.status==="live"){
+  const missing=[];
+  if(!data.title)missing.push("competition title");
+  if(!data.description.trim())missing.push("description");
+  if(!data.prize.trim())missing.push("prize name");
+  if(!(data.prize_value>0))missing.push("prize value");
+  if(!data.image_url.trim())missing.push("main image");
+  if(!data.rules.trim())missing.push("competition rules");
+  if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
+  if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
+  if(!data.start_date)missing.push("start date");
+  if(!data.closing_date)missing.push("closing date");
+  if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
+  if(data.start_date&&data.closing_date&&new Date(data.closing_date)<=new Date(data.start_date))missing.push("closing date after start date");
+  if(missing.length){setMessage("compMessage","Cannot publish yet. Please add/check: "+missing.join(", ")+".");return;}
+  if(!confirm("Publish this competition as LIVE? It may become visible on your public website."))return;
+ }
  try{
   const result=await api(id?"/api/admin/competitions/"+id:"/api/admin/competitions",{
    method:id?"PUT":"POST",body:JSON.stringify(data)
@@ -639,10 +1092,12 @@ $("compForm").addEventListener("submit",async e=>{
 });
 document.addEventListener("click",async e=>{
  const edit=e.target.closest("[data-edit]");
+ const duplicate=e.target.closest("[data-duplicate]");
  const del=e.target.closest("[data-delete]");
  const txdel=e.target.closest("[data-txdelete]");
  const appsave=e.target.closest("[data-appsave]");
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
+ if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
   const c=competitions.find(x=>String(x.id)===del.dataset.delete);
   if(c&&confirm("Delete competition '"+c.title+"'? This cannot be undone.")){
@@ -663,6 +1118,96 @@ document.addEventListener("click",async e=>{
   catch(err){alert(err.message)}
  }
 });
+$("orderForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={customer_name:value("oName").trim(),customer_email:value("oEmail").trim(),competition_id:value("oCompetition")?Number(value("oCompetition")):null,amount:value("oAmount"),order_reference:value("oReference").trim(),status:value("oStatus"),payment_reference:value("oPaymentRef").trim(),admin_notes:value("oNotes").trim()};
+ const button=$("saveOrder");button.disabled=true;
+ try{await api("/api/admin/orders",{method:"POST",body:JSON.stringify(data)});$("orderForm").reset();$("oAmount").value="0";setMessage("orderMessage","Order record saved. No payment or ticket has been verified or issued.",true);await loadAll()}
+ catch(err){setMessage("orderMessage",err.message)}finally{button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const save=e.target.closest("[data-order-save]");
+ if(save){const id=save.dataset.orderSave;const status=document.querySelector('[data-order-status="'+id+'"]').value;
+  try{await api("/api/admin/orders/"+id,{method:"PATCH",body:JSON.stringify({status})});await loadAll()}
+  catch(err){alert(err.message)}
+ }
+});
+$("settingsForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const button=$("saveSettings");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
+ catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
+});
+$("websiteForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={};
+ document.querySelectorAll("[data-content-key]").forEach(field=>{
+  data[field.dataset.contentKey]=field.value.trim();
+ });
+ const button=$("saveWebsite");button.disabled=true;
+ try{
+  await api("/api/admin/site-content",{method:"PUT",body:JSON.stringify(data)});
+  siteContent={...siteContent,...data};
+  setMessage("websiteMessage","Website changes saved. Refresh the public website to see them.",true);
+ }catch(err){setMessage("websiteMessage",err.message)}
+ finally{button.disabled=false}
+});
+$("payoutForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={customer_name:value("poName").trim(),customer_email:value("poEmail").trim(),amount:Number(value("poAmount")),requested_date:value("poDate"),payout_method:value("poMethod").trim(),admin_notes:value("poNotes").trim()};
+ try{const result=await api("/api/admin/payouts",{method:"POST",body:JSON.stringify(data)});$("payoutForm").reset();setMessage("payoutMessage",result.status==="manual_review"?"Request recorded and held for manual review (> £1,000).":"Request recorded in the automatic queue (≤ £1,000). Automatic transfers are not connected yet.",true);await loadAll()}catch(err){setMessage("payoutMessage",err.message)}
+});
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-payout-save]");if(!b)return;const id=b.dataset.payoutSave;
+ const data={status:document.querySelector('[data-payout-status="'+id+'"]').value,payment_reference:document.querySelector('[data-payout-ref="'+id+'"]').value,admin_notes:document.querySelector('[data-payout-notes="'+id+'"]').value};
+ try{await api("/api/admin/payouts/"+id,{method:"PATCH",body:JSON.stringify(data)});await loadAll()}catch(err){alert(err.message)}
+});
+$("fundPaymentForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={application_id:Number(value("fpApplication")),payment_date:value("fpDate"),amount:Number(value("fpAmount")),payment_reference:value("fpReference").trim(),notes:value("fpNotes").trim()};
+ const button=e.submitter;if(button)button.disabled=true;
+ try{await api("/api/admin/fund-payments",{method:"POST",body:JSON.stringify(data)});$("fundPaymentForm").reset();setMessage("fundPaymentMessage","Payment recorded. Remember to reconcile it to your bank record.",true);await loadAll()}
+ catch(err){setMessage("fundPaymentMessage",err.message)}finally{if(button)button.disabled=false}
+});
+$("ticketEntryForm").addEventListener("submit",async e=>{
+ e.preventDefault();const numbers=value("teNumbers").split(/[\s,;]+/).filter(Boolean).map(Number);
+ if(numbers.some(n=>!Number.isInteger(n))){setMessage("ticketEntryMessage","Enter whole ticket numbers separated by commas or spaces.");return;}
+ const data={competition_id:Number(value("teCompetition")),order_reference:value("teOrder").trim(),customer_name:value("teName").trim(),customer_email:value("teEmail").trim(),payment_reference:value("tePayment").trim(),ticket_numbers:numbers};
+ try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await loadAll()}catch(err){setMessage("ticketEntryMessage",err.message)}
+});
+$("drawForm").addEventListener("submit",async e=>{
+ e.preventDefault();const c=competitions.find(x=>Number(x.id)===Number(value("dCompetition")));if(!c)return;
+ if(!confirm("Run the final draw for "+c.title+"? This permanently records the result and blocks another draw."))return;
+ try{await api("/api/admin/draws",{method:"POST",body:JSON.stringify({competition_id:Number(c.id)})});setMessage("drawMessage","Draw completed and recorded.",true);await loadAll()}catch(err){setMessage("drawMessage",err.message)}
+});
+$("winnerForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={competition_id:Number(value("wCompetition")),winner_name:value("wName").trim(),winner_email:value("wEmail").trim(),draw_date:value("wDrawDate"),verification_status:value("wVerification"),contact_status:value("wContact"),prize_status:value("wPrizeStatus"),dispatch_reference:value("wTracking").trim(),admin_notes:value("wNotes").trim()};
+ try{await api("/api/admin/winners",{method:"POST",body:JSON.stringify(data)});$("winnerForm").reset();setMessage("winnerMessage","Winner record saved.",true);await loadAll()}catch(err){setMessage("winnerMessage",err.message)}
+});
+document.addEventListener("click",async e=>{
+ const tb=e.target.closest("[data-ticketsave]");if(tb){const id=tb.dataset.ticketsave;try{await api("/api/admin/tickets/"+id,{method:"PATCH",body:JSON.stringify({entry_status:document.querySelector('[data-ticketstatus="'+id+'"]').value})});await loadAll()}catch(err){alert(err.message)}return;}
+ const b=e.target.closest("[data-winnersave]");if(!b)return;const id=b.dataset.winnersave;
+ const data={verification_status:document.querySelector('[data-wverify="'+id+'"]').value,contact_status:document.querySelector('[data-wcontact="'+id+'"]').value,prize_status:document.querySelector('[data-wprize="'+id+'"]').value,dispatch_reference:document.querySelector('[data-wtracking="'+id+'"]').value,admin_notes:document.querySelector('[data-wnotes="'+id+'"]').value};
+ try{await api("/api/admin/winners/"+id,{method:"PATCH",body:JSON.stringify(data)});await loadAll()}catch(err){alert(err.message)}
+});
+$("staffForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={full_name:value("staffName").trim(),role_title:value("staffRole").trim(),worker_type:value("staffType"),pay_basis:value("staffBasis"),rate_amount:Number(value("staffRate")),start_date:value("staffStart"),status:value("staffStatus"),notes:value("staffNotes").trim()};
+ try{await api("/api/admin/staff",{method:"POST",body:JSON.stringify(data)});$("staffForm").reset();$("staffRate").value="0";setMessage("staffMessage","Person added.",true);await loadAll()}catch(err){setMessage("staffMessage",err.message)}
+});
+$("payrollForm").addEventListener("submit",async e=>{
+ e.preventDefault();const data={staff_id:Number(value("payStaff")),pay_period:value("payPeriod").trim(),payment_date:value("payDate"),gross_amount:Number(value("payGross")),employer_cost:Number(value("payEmployer")),pension_amount:Number(value("payPension")),status:value("payStatus"),notes:value("payNotes").trim()};
+ try{await api("/api/admin/payroll",{method:"POST",body:JSON.stringify(data)});$("payrollForm").reset();$("payDate").value=new Date().toISOString().slice(0,10);setMessage("payMessage","Pay record saved.",true);await loadAll()}catch(err){setMessage("payMessage",err.message)}
+});
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-staff-save]");if(!b)return;
+ const id=b.dataset.staffSave,status=document.querySelector('[data-staff-status="'+id+'"]').value;
+ try{await api("/api/admin/staff/"+id,{method:"PATCH",body:JSON.stringify({status})});await loadAll()}catch(err){alert(err.message)}
+});
+$("potMovementForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={pot_key:value("potName"),movement_type:value("potAction"),amount:Number(value("potAmount")),movement_date:value("potDate"),note:value("potNote").trim()};
+ try{await api("/api/admin/pot-movements",{method:"POST",body:JSON.stringify(data)});$("potMovementForm").reset();$("potDate").value=new Date().toISOString().slice(0,10);setMessage("potMessage","Pot movement recorded.",true);await loadAll()}
+ catch(err){setMessage("potMessage",err.message)}
+});
 $("financeForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={type:value("fType"),category:value("fCategory"),
@@ -679,9 +1224,8 @@ async function logout(){
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
 $("refresh").addEventListener("click",loadAll);
-["calcPrice","calcQuantity","calcPrize","calcFees","calcMarketing","calcOther"].forEach(id=>{
- $(id).addEventListener("input",updateProfitCalculator);
-});
+$("refreshHealth").addEventListener("click",()=>renderHealth());
+$("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
 $("exportFinance").addEventListener("click",()=>{
  const rows=[["Date","Type","Category","Description","Amount","Competition ID"],
  ...transactions.map(t=>[t.transaction_date,t.type,t.category,t.description,t.amount,t.competition_id||""])];
@@ -692,10 +1236,9 @@ $("exportFinance").addEventListener("click",()=>{
 });
 (async()=>{
  try{
-  const response=await fetch("/api/admin/session");
+  const response=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});
   if(!response.ok){location.replace("/admin/login");return}
-  $("fDate").value=new Date().toISOString().slice(0,10);
-  updateProfitCalculator();
+  $("fDate").value=new Date().toISOString().slice(0,10);$("potDate").value=new Date().toISOString().slice(0,10);$("payDate").value=new Date().toISOString().slice(0,10);
   await loadAll();
  }catch(e){$("loadMessage").textContent="Unable to check your session. Please sign in again."}
 })();
@@ -759,17 +1302,21 @@ export default {
         return page(dashboardPage());
       }
 
+      // Public website content is editable from the private admin dashboard.
+      if (path === "/api/site-content" && method === "GET") {
+        await ensureTables(env);
+        const result = await env.DB.prepare(
+          "SELECT content_key, content_value FROM site_content"
+        ).all();
+        return json(Object.fromEntries((result.results || []).map(row =>
+          [row.content_key, row.content_value]
+        )));
+      }
+
       // Public website can only retrieve published competitions.
       if (path === "/api/competitions" && method === "GET") {
-        // Return only fields intended for public display. This avoids
-        // exposing future admin-only columns if the table is extended.
         const result = await env.DB.prepare(
-          `SELECT id, title, theme, description, prize, prize_value,
-                  ticket_quantity, ticket_price, start_date, closing_date,
-                  status, tickets_sold, image_url, gallery_images, rules
-           FROM competitions
-           WHERE status = 'live'
-           ORDER BY id DESC`
+          "SELECT * FROM competitions WHERE status = 'live' ORDER BY id DESC"
         ).all();
         return json(result.results || []);
       }
@@ -778,8 +1325,25 @@ export default {
       const adminCompetitionList = path === "/api/admin/competitions";
       const adminTransactionList = path === "/api/admin/transactions";
       const adminApplications = path === "/api/admin/fund-applications";
+      const adminSiteContent = path === "/api/admin/site-content";
+      const adminSettings = path === "/api/admin/settings";
+      const adminOrders = path === "/api/admin/orders";
+      const adminActivity = path === "/api/admin/activity";
+      const adminPotMovements = path === "/api/admin/pot-movements";
+      const adminStaff = path === "/api/admin/staff";
+      const adminPayroll = path === "/api/admin/payroll";
+      const adminWinners = path === "/api/admin/winners";
+      const adminFundPayments = path === "/api/admin/fund-payments";
+      const adminPayouts = path === "/api/admin/payouts";
+      const adminTickets = path === "/api/admin/tickets";
+      const adminDraws = path === "/api/admin/draws";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws ||
+        /^\/api\/admin\/tickets\/\d+$/.test(path) ||
+        /^\/api\/admin\/winners\/\d+$/.test(path) ||
+        /^\/api\/admin\/staff\/\d+$/.test(path) ||
+        /^\/api\/admin\/orders\/\d+$/.test(path) ||
+        path.startsWith("/api/admin/payouts/") ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
       if (privateAPI) {
@@ -789,6 +1353,281 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if(adminPayouts){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM customer_payouts ORDER BY id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request),amount=Number(data?.amount);
+            if(!data||typeof data.customer_name!=="string"||!data.customer_name.trim()||typeof data.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customer_email)||!Number.isFinite(amount)||amount<=0||typeof data.requested_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.requested_date))return json({error:"Check the customer, amount and request date."},400);
+            const route=amount>1000?"manual_review":"auto_queue";
+            const result=await env.DB.prepare("INSERT INTO customer_payouts (customer_name,customer_email,amount,requested_date,payout_method,status,admin_notes) VALUES (?,?,?,?,?,?,?)").bind(data.customer_name.trim().slice(0,160),data.customer_email.trim().toLowerCase().slice(0,200),amount,data.requested_date,String(data.payout_method||"").slice(0,200),route,String(data.admin_notes||"").slice(0,2000)).run();
+            await logActivity(env,"Customer cash withdrawal recorded","Request #"+result.meta?.last_row_id+" · £"+amount.toFixed(2)+" · "+route);
+            return json({ok:true,id:result.meta?.last_row_id,status:route},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const payoutPrefix="/api/admin/payouts/";
+        if(path.startsWith(payoutPrefix)&&method==="PATCH"){
+          const id=Number(path.slice(payoutPrefix.length)),data=await body(request);
+          if(!Number.isInteger(id)||id<1)return json({error:"Invalid payout request."},400);
+          const existing=await env.DB.prepare("SELECT id,amount FROM customer_payouts WHERE id=?").bind(id).first();
+          if(!existing)return json({error:"Payout request not found."},404);
+          const statuses=["auto_queue","manual_review","approved","processing","paid","rejected"];
+          if(!data||!statuses.includes(data.status)||typeof data.payment_reference!=="string"||typeof data.admin_notes!=="string")return json({error:"Check the payout status and notes."},400);
+          if(Number(existing.amount)>1000&&data.status==="auto_queue")return json({error:"Payouts over £1,000 cannot enter the automatic queue."},400);
+          await env.DB.prepare("UPDATE customer_payouts SET status=?,payment_reference=?,admin_notes=?,reviewed_at=CASE WHEN ? IN ('approved','rejected') THEN CURRENT_TIMESTAMP ELSE reviewed_at END,paid_at=CASE WHEN ?='paid' THEN CURRENT_TIMESTAMP ELSE paid_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,data.payment_reference.trim().slice(0,200),data.admin_notes.trim().slice(0,2000),data.status,data.status,id).run();
+          await logActivity(env,"Customer cash payout updated","Request #"+id+" · "+data.status+" · £"+Number(existing.amount).toFixed(2));
+          return json({ok:true});
+        }
+
+        if(adminFundPayments){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM paw_fund_payments ORDER BY payment_date DESC,id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request),amount=Number(data?.amount);
+            if(!data||!Number.isInteger(Number(data.application_id))||Number(data.application_id)<1||typeof data.payment_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.payment_date)||!Number.isFinite(amount)||amount<=0||typeof data.payment_reference!=="string"||typeof data.notes!=="string")return json({error:"Check the payment date, amount and application."},400);
+            const application=await env.DB.prepare("SELECT id,award_amount,status,applicant_name FROM fund_applications WHERE id=?").bind(Number(data.application_id)).first();
+            if(!application||!["approved","paid"].includes(application.status)||Number(application.award_amount)<=0)return json({error:"Choose an application with an approved award amount."},400);
+            const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM paw_fund_payments WHERE application_id=?").bind(Number(data.application_id)).first();
+            if(amount>Math.max(0,Number(application.award_amount)-Number(paid?.total||0))+0.000001)return json({error:"This payment is greater than the remaining approved award balance."},400);
+            const result=await env.DB.prepare("INSERT INTO paw_fund_payments (application_id,payment_date,amount,payment_reference,notes) VALUES (?,?,?,?,?)").bind(Number(data.application_id),data.payment_date,amount,data.payment_reference.trim().slice(0,200),data.notes.trim().slice(0,2000)).run();
+            const newPaid=Number(paid?.total||0)+amount;
+            if(newPaid+0.000001>=Number(application.award_amount))await env.DB.prepare("UPDATE fund_applications SET status='paid',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(Number(data.application_id)).run();
+            await logActivity(env,"Paw Fund award payment recorded","Application #"+Number(data.application_id)+" · £"+amount.toFixed(2));
+            return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+
+        if(adminTickets){
+          if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_entries ORDER BY competition_id DESC,ticket_number ASC LIMIT 5000").all();return json(rows.results||[])}
+          if(method==="POST"){
+            const d=await body(request),cid=Number(d?.competition_id),nums=d?.ticket_numbers;
+            if(!Number.isInteger(cid)||cid<1||!Array.isArray(nums)||!nums.length||nums.length>500||typeof d.customer_name!=="string"||!d.customer_name.trim()||typeof d.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.customer_email)||typeof d.order_reference!=="string"||typeof d.payment_reference!=="string")return json({error:"Check the customer, order and ticket details."},400);
+            const c=await env.DB.prepare("SELECT id,status,ticket_quantity,tickets_sold FROM competitions WHERE id=?").bind(cid).first();
+            if(!c||!["live","closed"].includes(c.status))return json({error:"Tickets can only be recorded against a live or closed competition."},400);
+            const list=nums.map(Number),unique=[...new Set(list)];
+            if(unique.length!==list.length||unique.some(n=>!Number.isInteger(n)||n<1||n>Number(c.ticket_quantity)))return json({error:"Ticket numbers must be unique whole numbers within the competition range."},400);
+            if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"The draw is complete; entries are locked."},409);
+            const exists=await env.DB.prepare("SELECT id FROM competition_entries WHERE competition_id=? AND ticket_number IN ("+unique.map(()=>"?").join(",")+")").bind(cid,...unique).all();
+            if((exists.results||[]).length)return json({error:"One or more ticket numbers are already assigned."},409);
+            await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
+            await env.DB.prepare("UPDATE competitions SET tickets_sold=MAX(tickets_sold,(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible')) WHERE id=?").bind(cid,cid).run();
+            await logActivity(env,"Verified ticket entries recorded","Competition #"+cid+" · "+unique.length+" tickets · Order "+d.order_reference.slice(0,80));
+            return json({ok:true,added:unique.length},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const ticketMatch=path.match(/^\/api\/admin\/tickets\/(\d+)$/);
+        if(ticketMatch&&method==="PATCH"){
+          const data=await body(request);
+          if(!data||!["eligible","void","refunded"].includes(data.entry_status))return json({error:"Choose eligible, void or refunded."},400);
+          const entry=await env.DB.prepare("SELECT id,competition_id FROM competition_entries WHERE id=?").bind(Number(ticketMatch[1])).first();
+          if(!entry)return json({error:"Ticket entry not found."},404);
+          if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(entry.competition_id).first())return json({error:"The draw is complete. Ticket entries are locked."},409);
+          await env.DB.prepare("UPDATE competition_entries SET entry_status=? WHERE id=?").bind(data.entry_status,entry.id).run();
+          await env.DB.prepare("UPDATE competitions SET tickets_sold=(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible') WHERE id=?").bind(entry.competition_id,entry.competition_id).run();
+          await logActivity(env,"Ticket entry status updated","Entry #"+entry.id+" · "+data.entry_status);
+          return json({ok:true});
+        }
+
+        if(adminDraws){
+          if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_draws ORDER BY id DESC").all();return json(rows.results||[])}
+          if(method==="POST"){
+            const d=await body(request),cid=Number(d?.competition_id);
+            if(!Number.isInteger(cid)||cid<1)return json({error:"Choose a competition."},400);
+            const c=await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(cid).first();
+            if(!c||c.status!=="closed")return json({error:"Close the competition before running the draw."},400);
+            if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"A draw has already been recorded. A second draw is blocked."},409);
+            const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
+            if(!entries.length)return json({error:"No eligible paid ticket entries have been recorded."},400);
+            if(Number(c.tickets_sold)!==entries.length)return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);
+            let prizes=[];try{prizes=JSON.parse(c.prize_icons||"[]")}catch{}
+            if(!Array.isArray(prizes)||!prizes.length)prizes=[{rank:1,emoji:"🏆",label:"Main prize"}];
+            prizes=prizes.slice(0,10).sort((a,b)=>Number(a.rank)-Number(b.rank));
+            if(entries.length<prizes.length)return json({error:"There are fewer eligible tickets than prize ranks."},400);
+            const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference})));
+            const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(snapshot));
+            const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+            const pool=entries.slice(),winners=[];
+            function randomIndex(max){const limit=Math.floor(4294967296/max)*max,b=new Uint32Array(1);do{crypto.getRandomValues(b)}while(b[0]>=limit);return b[0]%max}
+            for(const p of prizes){const e=pool.splice(randomIndex(pool.length),1)[0];winners.push({rank:Number(p.rank),emoji:String(p.emoji||""),label:String(p.label||""),ticket_number:Number(e.ticket_number),customer_name:e.customer_name,customer_email:e.customer_email,entry_id:e.id,order_reference:e.order_reference})}
+            const date=new Date().toISOString().slice(0,10);
+            const saved=await env.DB.prepare("INSERT INTO competition_draws (competition_id,draw_date,entries_count,entries_hash,results_json,random_method) VALUES (?,?,?,?,?,?)").bind(cid,date,entries.length,hash,JSON.stringify(winners),"Web Crypto getRandomValues with unbiased rejection sampling; winners selected without replacement").run();
+            const drawId=saved.meta?.last_row_id;
+            for(const w of winners)await env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes,ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(cid,w.customer_name,w.customer_email,date,"pending","not_contacted","not_started","","Draw #"+drawId+" · entry #"+w.entry_id,w.ticket_number).run();
+            await logActivity(env,"Secure competition draw completed","Competition #"+cid+" · "+entries.length+" entries · "+winners.length+" winners · SHA-256 "+hash);
+            return json({ok:true,draw_id:drawId,entries_count:entries.length,entries_hash:hash,results:winners},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        if(adminWinners){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM competition_winners ORDER BY draw_date DESC,id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request);
+            const checks=["pending","verified","issue"],contacts=["not_contacted","contacted","responded"],prizes=["not_started","purchasing","ready","dispatched","delivered","collected","issue"];
+            if(!data||!Number.isInteger(Number(data.competition_id))||Number(data.competition_id)<1||typeof data.winner_name!=="string"||!data.winner_name.trim()||typeof data.draw_date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(data.draw_date)||!checks.includes(data.verification_status)||!contacts.includes(data.contact_status)||!prizes.includes(data.prize_status)||typeof data.winner_email!=="string"||typeof data.dispatch_reference!=="string"||typeof data.admin_notes!=="string")return json({error:"Check the winner details."},400);
+            const comp=await env.DB.prepare("SELECT id FROM competitions WHERE id=?").bind(Number(data.competition_id)).first();if(!comp)return json({error:"Choose an existing competition."},400);
+            const result=await env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes) VALUES (?,?,?,?,?,?,?,?,?)").bind(Number(data.competition_id),data.winner_name.trim().slice(0,160),data.winner_email.trim().slice(0,200),data.draw_date,data.verification_status,data.contact_status,data.prize_status,data.dispatch_reference.trim().slice(0,200),data.admin_notes.slice(0,3000)).run();
+            await logActivity(env,"Winner record created","Winner record #"+result.meta?.last_row_id+" · Competition #"+Number(data.competition_id));return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const winnerMatch=path.match(/^\/api\/admin\/winners\/(\d+)$/);
+        if(winnerMatch&&method==="PATCH"){
+          const data=await body(request),checks=["pending","verified","issue"],contacts=["not_contacted","contacted","responded"],prizes=["not_started","purchasing","ready","dispatched","delivered","collected","issue"];
+          if(!data||!checks.includes(data.verification_status)||!contacts.includes(data.contact_status)||!prizes.includes(data.prize_status)||typeof data.dispatch_reference!=="string"||typeof data.admin_notes!=="string")return json({error:"Check the winner updates."},400);
+          const result=await env.DB.prepare("UPDATE competition_winners SET verification_status=?,contact_status=?,prize_status=?,dispatch_reference=?,admin_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.verification_status,data.contact_status,data.prize_status,data.dispatch_reference.slice(0,200),data.admin_notes.slice(0,3000),Number(winnerMatch[1])).run();
+          if(!result.meta?.changes)return json({error:"Winner record not found."},404);
+          await logActivity(env,"Winner fulfilment updated","Winner record #"+Number(winnerMatch[1])+" · "+data.prize_status);return json({ok:true});
+        }
+
+        if (adminStaff) {
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM staff_members ORDER BY status ASC,full_name COLLATE NOCASE").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request);
+            if(!data||typeof data.full_name!=="string"||!data.full_name.trim()||!["employee","contractor"].includes(data.worker_type)||!["hourly","monthly","annual","per_shift","fixed"].includes(data.pay_basis)||!Number.isFinite(Number(data.rate_amount))||Number(data.rate_amount)<0||!["active","inactive"].includes(data.status)||typeof data.notes!=="string")return json({error:"Check the person details."},400);
+            const result=await env.DB.prepare("INSERT INTO staff_members (full_name,role_title,worker_type,pay_basis,rate_amount,start_date,status,notes) VALUES (?,?,?,?,?,?,?,?)").bind(data.full_name.trim().slice(0,160),String(data.role_title||"").slice(0,120),data.worker_type,data.pay_basis,Number(data.rate_amount),/^\d{4}-\d{2}-\d{2}$/.test(data.start_date||"")?data.start_date:null,data.status,data.notes.slice(0,2000)).run();
+            await logActivity(env,"Person added to register","Person #"+result.meta?.last_row_id+" · "+data.full_name.trim().slice(0,120));return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const staffMatch=path.match(/^\/api\/admin\/staff\/(\d+)$/);
+        if(staffMatch&&method==="PATCH"){
+          const data=await body(request);if(!data||!["active","inactive"].includes(data.status))return json({error:"Choose a valid status."},400);
+          const result=await env.DB.prepare("UPDATE staff_members SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,Number(staffMatch[1])).run();
+          if(!result.meta?.changes)return json({error:"Person not found."},404);
+          await logActivity(env,"People register updated","Person #"+Number(staffMatch[1])+" · "+data.status);return json({ok:true});
+        }
+        if(adminPayroll){
+          if(method==="GET"){const result=await env.DB.prepare("SELECT * FROM payroll_entries ORDER BY payment_date DESC,id DESC").all();return json(result.results||[])}
+          if(method==="POST"){
+            const data=await body(request);const amounts=["gross_amount","employer_cost","pension_amount"].map(k=>Number(data?.[k]));
+            if(!data||!Number.isInteger(Number(data.staff_id))||Number(data.staff_id)<1||typeof data.pay_period!=="string"||!data.pay_period.trim()||typeof data.payment_date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(data.payment_date)||amounts.some(n=>!Number.isFinite(n)||n<0)||!["planned","paid"].includes(data.status)||typeof data.notes!=="string")return json({error:"Check the pay record details."},400);
+            const person=await env.DB.prepare("SELECT id FROM staff_members WHERE id=?").bind(Number(data.staff_id)).first();if(!person)return json({error:"Choose a person in the register."},400);
+            const result=await env.DB.prepare("INSERT INTO payroll_entries (staff_id,pay_period,payment_date,gross_amount,employer_cost,pension_amount,status,notes) VALUES (?,?,?,?,?,?,?,?)").bind(Number(data.staff_id),data.pay_period.trim().slice(0,60),data.payment_date,...amounts,data.status,data.notes.slice(0,500)).run();
+            await logActivity(env,"Pay record added","Pay record #"+result.meta?.last_row_id+" · "+data.status);return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+
+        if (adminPotMovements) {
+          const potKeys=["prize","vat","operating","payroll","corporation_tax","paw_fund","retained_profit"];
+          if(method==="GET"){
+            const result=await env.DB.prepare("SELECT * FROM finance_pot_movements ORDER BY movement_date DESC,id DESC").all();
+            return json(result.results||[]);
+          }
+          if(method==="POST"){
+            const data=await body(request);
+            if(!data||!potKeys.includes(data.pot_key)||!["allocate","withdraw"].includes(data.movement_type)||!Number.isFinite(Number(data.amount))||Number(data.amount)<=0||typeof data.movement_date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(data.movement_date)||typeof data.note!=="string"||!data.note.trim()){
+              return json({error:"Check the pot, movement, amount, date and reference."},400);
+            }
+            if(data.movement_type==="withdraw"){
+              const current=await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN movement_type='allocate' THEN amount ELSE -amount END),0) AS balance FROM finance_pot_movements WHERE pot_key=?").bind(data.pot_key).first();
+              if(Number(data.amount)>Number(current?.balance||0)+0.000001)return json({error:"That withdrawal is greater than the recorded balance in this pot."},400);
+            }
+            const result=await env.DB.prepare("INSERT INTO finance_pot_movements (pot_key,movement_type,amount,movement_date,note) VALUES (?,?,?,?,?)").bind(data.pot_key,data.movement_type,Number(data.amount),data.movement_date,data.note.trim().slice(0,300)).run();
+            await logActivity(env,"Money pot movement recorded",data.pot_key+" · "+data.movement_type+" · £"+Number(data.amount).toFixed(2));
+            return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+
+        if (adminActivity) {
+          if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
+          const result = await env.DB.prepare("SELECT id,action,details,created_at FROM activity_log ORDER BY id DESC LIMIT 200").all();
+          return json(result.results || []);
+        }
+
+        if (adminOrders) {
+          if (method === "GET") {
+            const result = await env.DB.prepare("SELECT * FROM customer_orders ORDER BY id DESC").all();
+            return json(result.results || []);
+          }
+          if (method === "POST") {
+            const data = await body(request);
+            if (!data || typeof data.customer_name !== "string" || !data.customer_name.trim() ||
+                typeof data.customer_email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customer_email) ||
+                !Number.isFinite(Number(data.amount)) || Number(data.amount) < 0 ||
+                !["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) {
+              return json({error:"Check the customer and order details."},400);
+            }
+            const result = await env.DB.prepare(
+              "INSERT INTO customer_orders (order_reference,customer_name,customer_email,competition_id,amount,status,payment_reference,admin_notes) VALUES (?,?,?,?,?,?,?,?)"
+            ).bind(
+              String(data.order_reference||"").slice(0,100),data.customer_name.trim().slice(0,160),
+              data.customer_email.trim().toLowerCase().slice(0,200),
+              Number.isInteger(Number(data.competition_id))&&Number(data.competition_id)>0?Number(data.competition_id):null,
+              Number(data.amount),data.status,String(data.payment_reference||"").slice(0,200),
+              String(data.admin_notes||"").slice(0,3000)
+            ).run();
+            await logActivity(env,"Order record added","Order #"+result.meta?.last_row_id+" · "+data.customer_name.trim().slice(0,120));
+            return json({ok:true,id:result.meta?.last_row_id},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        const orderMatch=path.match(/^\/api\/admin\/orders\/(\d+)$/);
+        if(orderMatch&&method==="PATCH"){
+          const data=await body(request);
+          if(!data||!["awaiting_payment","manual_check","cancelled","refunded_manual"].includes(data.status)) return json({error:"Choose a valid order status."},400);
+          const result=await env.DB.prepare("UPDATE customer_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.status,Number(orderMatch[1])).run();
+          if(!result.meta?.changes)return json({error:"Order record not found."},404);
+          await logActivity(env,"Order status updated","Order #"+Number(orderMatch[1])+" · "+data.status);
+          return json({ok:true});
+        }
+
+        if (adminSettings) {
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes"]);
+          if (method === "GET") {
+            const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
+            return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
+          }
+          if (method === "PUT") {
+            const data = await body(request);
+            if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Invalid owner settings."},400);
+            const entries = Object.entries(data);
+            if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
+            const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
+            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
+            await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
+            return json({ok:true,updated:entries.length});
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, PUT"});
+        }
+
+        if (adminSiteContent) {
+          const allowed = new Set([
+            "hero_eyebrow", "hero_copy", "hero_badge_title", "hero_badge_copy",
+            "hero_image", "hope_title", "hope_copy", "hope_image", "fund_title", "fund_copy",
+            "fund_card_title", "fund_card_copy", "fund_image"
+          ]);
+          if (method === "GET") {
+            const result = await env.DB.prepare(
+              "SELECT content_key, content_value FROM site_content"
+            ).all();
+            return json(Object.fromEntries((result.results || []).map(row =>
+              [row.content_key, row.content_value]
+            )));
+          }
+          if (method === "PUT") {
+            const data = await body(request);
+            if (!data || typeof data !== "object" || Array.isArray(data)) {
+              return json({ error: "Invalid website content." }, 400);
+            }
+            const entries = Object.entries(data);
+            if (!entries.length || entries.some(([key, value]) =>
+              !allowed.has(key) || typeof value !== "string" || value.length > 5000
+            )) return json({ error: "Check the website content fields." }, 400);
+            for (const [key, value] of entries) {
+              await env.DB.prepare(
+                "INSERT INTO site_content (content_key, content_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(content_key) DO UPDATE SET content_value=excluded.content_value, updated_at=CURRENT_TIMESTAMP"
+              ).bind(key, value).run();
+            }
+            await logActivity(env,"Website content updated",entries.length+" content field(s) changed");
+            return json({ ok: true, updated: entries.length });
+          }
+          return json({ error: "Method not allowed." }, 405, { Allow: "GET, PUT" });
+        }
 
         if (adminCompetitionList) {
           if (method === "GET") {
@@ -808,6 +1647,7 @@ export default {
               fields.map(() => "?").join(",") + ")"
             ).bind(...fields.map(f => data[f])).run();
 
+            await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
             return json({ ok: true, id: result.meta?.last_row_id }, 201);
           }
 
@@ -831,6 +1671,7 @@ export default {
             ).bind(...fields.map(f => data[f]), id).run();
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
             return json({ ok: true, id });
           }
 
@@ -839,6 +1680,7 @@ export default {
               "DELETE FROM competitions WHERE id = ?"
             ).bind(id).run();
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            await logActivity(env,"Competition deleted","Competition #"+id);
             return json({ ok: true, id });
           }
 
@@ -875,6 +1717,7 @@ export default {
                 ? Number(data.competition_id) : null
             ).run();
 
+            await logActivity(env,"Finance transaction added",data.type+" · "+data.category+" · £"+Number(data.amount).toFixed(2));
             return json({ ok: true, id: result.meta?.last_row_id }, 201);
           }
 
@@ -887,6 +1730,7 @@ export default {
             "DELETE FROM finance_transactions WHERE id = ?"
           ).bind(Number(txMatch[1])).run();
           if (!result.meta?.changes) return json({ error: "Transaction not found." }, 404);
+          await logActivity(env,"Finance transaction deleted","Transaction #"+Number(txMatch[1]));
           return json({ ok: true });
         }
 
@@ -917,6 +1761,7 @@ export default {
             data.admin_notes.slice(0,5000), Number(appMatch[1])).run();
 
           if (!result.meta?.changes) return json({ error: "Application not found." }, 404);
+          await logActivity(env,"Paw Fund application updated","Application #"+Number(appMatch[1])+" · "+data.status);
           return json({ ok: true });
         }
 
