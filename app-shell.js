@@ -40,3 +40,19 @@ document.body.appendChild(mascot);
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
 companion.addEventListener("click",()=>{const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
 })();
+
+// PWA setup: shared across the public customer pages; admin remains outside the app shell.
+(()=>{
+  const head=document.head;
+  if(!head.querySelector('link[rel="manifest"]')){
+    const manifest=document.createElement("link");manifest.rel="manifest";manifest.href="/manifest.webmanifest";head.appendChild(manifest);
+  }
+  const theme=head.querySelector('meta[name="theme-color"]')||document.createElement("meta");
+  theme.name="theme-color";theme.content="#f4c84b";if(!theme.parentNode)head.appendChild(theme);
+  const appleCap=document.createElement("meta");appleCap.name="apple-mobile-web-app-capable";appleCap.content="yes";head.appendChild(appleCap);
+  const appleTitle=document.createElement("meta");appleTitle.name="apple-mobile-web-app-title";appleTitle.content="Paws & Prizes";head.appendChild(appleTitle);
+  const appleStatus=document.createElement("meta");appleStatus.name="apple-mobile-web-app-status-bar-style";appleStatus.content="default";head.appendChild(appleStatus);
+  if("serviceWorker" in navigator && location.protocol==="https:"){
+    window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(error=>console.warn("Paws & Prizes app setup unavailable:",error)));
+  }
+})();
