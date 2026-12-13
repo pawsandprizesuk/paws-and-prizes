@@ -462,7 +462,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 <section id="view-finances" class="hidden">
  <h1>Finances</h1><p class="sub">Record business income and costs. These records help estimate profit.</p>
  <div class="notice"><strong>Important:</strong> these are manual ledger records for now. They are not connected to your bank or payment provider.</div>
- <div class="panel"><h2>Money allocation centre</h2><p class="small">Planning view only. These are virtual pots calculated from your manual ledger and settings; no bank transfers or tax calculations happen automatically.</p><div class="grid"><div class="card"><div class="metric-label">Prize reserve estimate</div><div class="metric" id="potPrize">£0.00</div><div class="small">Based on configured reserve rate</div></div><div class="card"><div class="metric-label">VAT reserve estimate</div><div class="metric" id="potVat">£0.00</div><div class="small">Only if applicable; confirm VAT treatment</div></div><div class="card"><div class="metric-label">Operating reserve</div><div class="metric" id="potOps">£0.00</div><div class="small">For running costs</div></div><div class="card"><div class="metric-label">Staff &amp; payroll reserve</div><div class="metric" id="potPayroll">£0.00</div><div class="small">Wages and employer costs</div></div><div class="card"><div class="metric-label">Corporation tax estimate</div><div class="metric" id="potTax">£0.00</div><div class="small">Planning estimate only</div></div><div class="card"><div class="metric-label">Paw Fund allocation</div><div class="metric" id="potFund">£0.00</div><div class="small">5% of estimated after-tax profit</div></div><div class="card"><div class="metric-label">Remaining after allocations</div><div class="metric" id="potRemaining">£0.00</div><div class="small">Not automatically personal income</div></div></div><div class="notice">Set reserve percentages in Owner Settings. Start with zero until your accountant confirms the correct figures. Avoid counting a cost twice: a reserve is not an expense, and actual payments should be recorded separately.</div></div>
+ <div class="panel"><h2>Money allocation centre</h2><p class="small">Planning view only. These are virtual pots calculated from your manual ledger and settings; no bank transfers or tax calculations happen automatically.</p><div class="grid"><div class="card"><div class="metric-label">Prize commitments outstanding</div><div class="metric" id="potPrize">£0.00</div><div class="small">Prize values less recorded prize-cost payments</div></div><div class="card"><div class="metric-label">VAT reserve estimate</div><div class="metric" id="potVat">£0.00</div><div class="small">Only if applicable; confirm VAT treatment</div></div><div class="card"><div class="metric-label">Operating reserve</div><div class="metric" id="potOps">£0.00</div><div class="small">For running costs</div></div><div class="card"><div class="metric-label">Staff &amp; payroll reserve</div><div class="metric" id="potPayroll">£0.00</div><div class="small">Wages and employer costs</div></div><div class="card"><div class="metric-label">Corporation tax estimate</div><div class="metric" id="potTax">£0.00</div><div class="small">Planning estimate only</div></div><div class="card"><div class="metric-label">Paw Fund allocation</div><div class="metric" id="potFund">£0.00</div><div class="small">5% of estimated after-tax profit</div></div><div class="card"><div class="metric-label">Remaining after allocations</div><div class="metric" id="potRemaining">£0.00</div><div class="small">Not automatically personal income</div></div></div><div class="notice">Set reserve percentages in Owner Settings. Start with zero until your accountant confirms the correct figures. Avoid counting a cost twice: a reserve is not an expense, and actual payments should be recorded separately.</div></div>
  <div class="panel"><h2>Add a transaction</h2>
  <form id="financeForm"><div class="form-grid">
  <div class="field"><label for="fType">Type</label><select id="fType"><option value="income">Income</option><option value="expense">Expense</option></select></div>
@@ -478,6 +478,7 @@ main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  <div class="card"><div class="metric-label">Ledger profit estimate</div><div class="metric" id="fProfit">£0.00</div></div>
  <div class="card"><div class="metric-label">Estimated Paw Fund allocation</div><div class="metric" id="fFund">£0.00</div></div>
  </div>
+ <div class="panel"><h2>Prize commitments by competition</h2><p class="small">Drafts are shown as planned. Scheduled, live and closed competitions count towards outstanding commitments. Record actual prize payments as expenses under “Prize cost” and link them to the competition ID.</p><div id="prizeCommitments" class="table-wrap"></div></div>
  <div class="panel"><h2>Transaction history</h2><div id="transactions" class="table-wrap"></div></div>
 </section>
 
@@ -667,11 +668,24 @@ function renderOrders(){
  select.innerHTML='<option value="">No competition selected</option>'+competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' (#'+c.id+')</option>').join('');
  select.value=current;
 }
+function prizeCommitmentData(){
+ return competitions.map(c=>{
+  const paid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="prize cost"&&String(t.competition_id)===String(c.id)).reduce((n,t)=>n+num(t.amount),0);
+  const planned=num(c.prize_value),isDraft=c.status==="draft";
+  return {competition:c,planned,paid,outstanding:isDraft?0:Math.max(0,planned-paid),isDraft};
+ });
+}
+function renderPrizeCommitments(){
+ const rows=prizeCommitmentData(),target=$("prizeCommitments");
+ if(!rows.length){target.innerHTML='<div class="empty">No competitions yet. Prize commitments will appear here when you create competitions.</div>';return}
+ const unassigned=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="prize cost"&&!t.competition_id).reduce((n,t)=>n+num(t.amount),0);
+ target.innerHTML='<table><thead><tr><th>Competition</th><th>Status</th><th>Prize value</th><th>Paid and recorded</th><th>Outstanding</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.competition.title)+'</strong><div class="small">ID '+esc(r.competition.id)+'</div></td><td>'+statusPill(r.competition.status)+'</td><td>'+money(r.planned)+'</td><td>'+money(r.paid)+'</td><td>'+(r.isDraft?'<span class="small">Planned draft</span>':money(r.outstanding))+'</td></tr>').join('')+'</tbody></table>'+(unassigned?'<div class="notice">Unassigned prize-cost expenses: '+money(unassigned)+'. Add a competition ID so they can be matched to a prize.</div>':'');
+}
 function renderMoneyPots(){
  const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
  const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
- const prize=income*rate("prize_reserve_percent"),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
+ const prize=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
  const taxableEstimate=Math.max(0,income-expenses-prize-vat-ops-payroll);
  const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
  const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
@@ -718,6 +732,7 @@ function render(){
  $("overviewComps").innerHTML=compTable(competitions.slice(0,5),true);
  $("allComps").innerHTML=compTable(competitions);$("compCount").textContent=competitions.length+" competitions";
  $("transactions").innerHTML=transactionTable(transactions);
+ renderPrizeCommitments();
  $("applications").innerHTML=applicationTable(applications);
  $("ticketTable").innerHTML=compTable(competitions);
  $("reportComps").innerHTML=compTable(competitions);
