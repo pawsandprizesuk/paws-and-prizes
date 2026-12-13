@@ -23,6 +23,20 @@ section{padding:84px 0}.eyebrow{color:var(--gold);font-size:.72rem;letter-spacin
 .faq{background:white}.faq-grid{display:grid;grid-template-columns:.75fr 1.25fr;gap:60px}.faq-list{border-top:1px solid var(--line)}details{padding:18px 0;border-bottom:1px solid var(--line)}summary{list-style:none;cursor:pointer;font-weight:850;display:flex;justify-content:space-between;gap:15px}summary::-webkit-details-marker{display:none}summary:after{content:"+";font-size:1.3rem;color:var(--gold)}details[open] summary:after{content:"−"}details p{color:var(--muted);font-size:.88rem;margin:12px 25px 0 0}
 .last{padding:0 0 82px;background:white}.cta{padding:42px;border-radius:28px;background:var(--yellow);display:flex;align-items:center;justify-content:space-between;gap:24px}.cta h2{font-size:clamp(2rem,4vw,3.3rem);margin:0}.cta p{margin:8px 0 0;color:#5e4b1e}
 footer{background:#151a16;color:#d6ddd3;padding:40px 0 22px}.foot-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:35px;padding-bottom:28px}.foot-brand p{color:#aeb8ac;font-size:.84rem;max-width:300px}.foot-title{font-size:.8rem;color:white;font-weight:900;margin-bottom:12px}.foot-links{display:grid;gap:8px;font-size:.82rem;color:#bdc6ba}.foot-links a:hover{color:var(--yellow)}.copyright{border-top:1px solid #343d34;padding-top:17px;display:flex;justify-content:space-between;gap:15px;color:#aab4a8;font-size:.74rem}
+
+/* Dynamic competition cards populated by the existing competitions feed. */
+.competition-card{overflow:hidden;border:1px solid var(--line);border-radius:23px;background:var(--cream)}
+.competition-image{height:210px;position:relative;background:#eee4d0}
+.competition-image img{object-fit:cover}
+.status{position:absolute;left:14px;top:14px;background:var(--yellow);border-radius:99px;padding:6px 11px;font-size:.68rem;font-weight:950;text-transform:uppercase}
+.competition-body{padding:20px}
+.competition-body h3{font-size:1.2rem;letter-spacing:-.04em;margin:0 0 7px}
+.competition-body p{color:var(--muted);font-size:.86rem;min-height:42px}
+.competition-meta{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px;font-size:.78rem}
+.competition-meta small{display:block;color:var(--muted)}
+.competition-meta strong{font-size:.95rem}
+.competition-card .button{width:100%;margin-top:16px}
+
 @media(max-width:850px){.hero-grid{gap:28px}.hero-photo{height:420px}.links{gap:15px}.cards{grid-template-columns:repeat(2,1fr)}.mission-grid,.fund-grid{gap:30px}.faq-grid{gap:30px}}
 @media(max-width:700px){.wrap{width:calc(100% - 32px)}.nav{height:68px}.menu{display:block}.links{display:none;position:absolute;top:68px;left:0;right:0;background:var(--cream);padding:15px 22px 22px;box-shadow:var(--shadow);flex-direction:column;align-items:stretch;gap:0}.links.open{display:flex}.links a{padding:12px 3px;border-bottom:1px solid var(--line)}.links .btn{margin-top:12px}.nav>.btn{display:none}.hero{padding:44px 0 55px}.hero-grid{grid-template-columns:1fr;gap:35px}.hero h1{font-size:clamp(3.7rem,16vw,5.4rem)}.hero-photo{height:370px}.note-card{right:-4px}.paw-card{left:-4px}.promise-grid{grid-template-columns:1fr;gap:12px}.promise-item{justify-content:flex-start}.section-head{display:block}.section-head>.btn{margin-top:18px}section{padding:65px 0}.cards{grid-template-columns:1fr}.mission-grid,.fund-grid,.faq-grid{grid-template-columns:1fr}.mission-image{height:290px;order:-1}.steps{grid-template-columns:1fr}.cta{display:block;padding:30px 24px}.cta .btn{margin-top:20px}.foot-grid{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}.copyright{display:block}.copyright span{display:block;margin-top:7px}}
 @media(max-width:480px){.topline{font-size:.68rem}.hero-photo{height:320px}.photo-caption{left:22px;bottom:20px}.photo-caption strong{font-size:1.4rem}.note-card{font-size:.74rem}.paw-card{font-size:.74rem}.foot-grid{grid-template-columns:1fr}.foot-brand{grid-column:auto}.actions .btn{width:100%}}
