@@ -1,8 +1,8 @@
 (()=>{
 const photo=(src,alt,extra="")=>'<span class="pp-nav-photo-wrap '+extra+'"><img class="pp-nav-photo" src="'+src+'" alt="'+alt+'" loading="lazy" />'+(extra==="pp-nav-trophy"?'<span class="pp-nav-trophy" aria-hidden="true">🏆</span>':"")+'</span>';
 const iconHome=photo("https://images.unsplash.com/photo-1552053831-71594a27632d?w=120&h=120&fit=crop&crop=faces","Dog");
-const iconCompetition=photo("https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=120&h=120&fit=crop&crop=faces","Dog with trophy","pp-nav-trophy");
-const iconCommunity=photo("https://images.unsplash.com/photo-1450778869180-41d0601e046e?w=120&h=120&fit=crop","Pets together");
+const iconCompetition=photo("https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=120&h=120&fit=crop&crop=faces","Dog");
+const iconCommunity=photo("https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=120&h=120&fit=crop&crop=faces","Pets together");
 const iconBasket=photo("https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=120&h=120&fit=crop&crop=faces","Dog");
 const iconAccount=photo("https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=120&h=120&fit=crop&crop=faces","Cat");
 const items=[["/","Home",iconHome],["/competitions.html","Competitions",iconCompetition],["/community.html","Community",iconCommunity],["/basket.html","Basket",iconBasket],["/account.html","Account",iconAccount]];
@@ -11,8 +11,8 @@ const style=document.createElement("style");
 style.textContent=`
 .pp-bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:8px max(8px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));background:rgba(255,254,250,.97);backdrop-filter:blur(18px);border-top:1px solid #e9e2d2;box-shadow:0 -8px 30px #171b1810}
 .pp-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:#747a70;font-size:10px;font-weight:850;text-decoration:none;padding:3px 1px;border-radius:12px}
-.pp-nav-photo-wrap{position:relative;width:34px;height:34px;display:block;transition:transform .2s}
-.pp-nav-photo{width:34px;height:34px;display:block;object-fit:cover;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #171b1826}
+.pp-nav-photo-wrap{position:relative;width:40px;height:40px;display:block;transition:transform .2s}
+.pp-nav-photo{width:40px;height:40px;display:block;object-fit:cover;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #171b1826}
 .pp-nav-trophy{position:absolute;right:-5px;bottom:-4px;width:17px;height:17px;display:grid;place-items:center;background:#fff4ce;border:1px solid #e4c46d;border-radius:50%;font-size:10px;line-height:1}
 .pp-bottom-nav a[aria-current=page] .pp-nav-photo-wrap{transform:translateY(-2px) scale(1.05)}
 .pp-bottom-nav a[aria-current=page]{color:#80600b;background:#fff4ce}
@@ -33,7 +33,9 @@ document.head.appendChild(style);
 const nav=document.createElement("nav");nav.className="pp-bottom-nav";nav.setAttribute("aria-label","Main navigation");
 nav.innerHTML=items.map(([href,label,icon])=>'<a href="'+href+'" '+(active===href?'aria-current="page"':'')+'><span aria-hidden="true">'+icon+'</span><span>'+label+'</span></a>').join("");
 document.body.appendChild(nav);
-const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces" alt="Friendly real-life dog" loading="lazy" /></button>'
+const petPhotos={dog:"https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces",cat:"https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=360&h=440&fit=crop&crop=faces",rabbit:"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces",fox:"https://images.unsplash.com/photo-1474511320723-9a56873867b5?w=360&h=440&fit=crop&crop=faces",panda:"https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?w=360&h=440&fit=crop&crop=faces",hamster:"https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces"};
+let selectedPet="dog";try{const saved=localStorage.getItem("pp_profile_pet_v1");if(petPhotos[saved])selectedPet=saved}catch(e){}
+const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="'+petPhotos[selectedPet]+'" alt="Your chosen animal companion" loading="lazy" /></button>';
 document.body.appendChild(mascot);
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
 companion.addEventListener("click",()=>{const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
