@@ -639,7 +639,9 @@ function renderHealth(){
  const fundPercent=num(ownerSettings.paw_fund_percent??5);
  const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const estimated=Math.max(0,income-expenses)*fundPercent/100;
+ const reserves=income*(num(ownerSettings.prize_reserve_percent??0)+num(ownerSettings.vat_reserve_percent??0)+num(ownerSettings.operating_reserve_percent??0)+num(ownerSettings.payroll_reserve_percent??0))/100;
+ const afterTax=Math.max(0,income-expenses-reserves)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
+ const estimated=afterTax*fundPercent/100;
  const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
  if(estimated>fundPaid)issues.push(["info","Paw Fund", "Estimated allocation is "+money(estimated)+". Recorded Paw Fund payments are "+money(fundPaid)+". Check whether a transfer is due and record it only once made."]);
  if(!transactions.length)issues.push(["warning","Finances","No finance transactions are recorded. Enter costs and income, then reconcile against actual provider and bank records."]);
@@ -699,7 +701,11 @@ function render(){
  const live=competitions.filter(c=>c.status==="live").length;
  const income=transactions.filter(t=>t.type==="income").reduce((s,t)=>s+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+num(t.amount),0);
- const profit=income-expenses, fund=Math.max(0,profit)*(num(ownerSettings.paw_fund_percent??5)/100);
+ const profit=income-expenses;
+ const allocationRate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const reserves=income*(allocationRate("prize_reserve_percent")+allocationRate("vat_reserve_percent")+allocationRate("operating_reserve_percent")+allocationRate("payroll_reserve_percent"));
+ const estimatedAfterTax=Math.max(0,profit-reserves)*(1-allocationRate("corporation_tax_reserve_percent"));
+ const fund=estimatedAfterTax*allocationRate("paw_fund_percent");
  $("mTurnover").textContent=money(turnover);$("mIncome").textContent=money(income);
  $("mExpenses").textContent=money(expenses);$("mProfit").textContent=money(profit);
  $("mTickets").textContent=sold.toLocaleString("en-GB");$("mLive").textContent=live;
