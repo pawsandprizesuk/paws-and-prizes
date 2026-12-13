@@ -603,7 +603,7 @@ function compTable(items,compact=false){
  return '<table><thead><tr><th>Competition</th><th>Status</th><th>Tickets sold</th><th>Remaining</th><th>Turnover estimate</th>'+(compact?'':'<th>Closing date</th><th>Actions</th>')+'</tr></thead><tbody>'+
  items.map(c=>{
  const sold=num(c.tickets_sold),qty=num(c.ticket_quantity),remaining=Math.max(0,qty-sold);
- return '<tr><td><strong>'+esc(c.title)+'</strong><div class="small">ID '+esc(c.id)+'</div></td><td>'+statusPill(c.status)+'</td><td>'+sold.toLocaleString("en-GB")+'<div class="progress"><span style="width:'+Math.min(100,qty?sold/qty*100:0)+'%"></span></div><span class="small">'+(qty?Math.round(sold/qty*100):0)+'% sold</span></td><td>'+remaining.toLocaleString("en-GB")+'</td><td>'+money(sold*num(c.ticket_price))+'</td>'+(compact?'':'<td>'+esc(c.closing_date||"—")+'</td><td><button class="btn" data-edit="'+c.id+'">Edit</button> <button class="btn danger" data-delete="'+c.id+'">Delete</button></td>')+'</tr>';
+ return '<tr><td><strong>'+esc(c.title)+'</strong><div class="small">ID '+esc(c.id)+'</div></td><td>'+statusPill(c.status)+'</td><td>'+sold.toLocaleString("en-GB")+'<div class="progress"><span style="width:'+Math.min(100,qty?sold/qty*100:0)+'%"></span></div><span class="small">'+(qty?Math.round(sold/qty*100):0)+'% sold</span></td><td>'+remaining.toLocaleString("en-GB")+'</td><td>'+money(sold*num(c.ticket_price))+'</td>'+(compact?'':'<td>'+esc(c.closing_date||"—")+'</td><td><button class="btn" data-edit="'+c.id+'">Edit</button> <button class="btn" data-duplicate="'+c.id+'">Duplicate</button> <button class="btn danger" data-delete="'+c.id+'">Delete</button></td>')+'</tr>';
  }).join("")+'</tbody></table>';
 }
 function transactionTable(items){
@@ -710,16 +710,17 @@ async function loadAll(){
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
-function openComp(c){
+function openComp(c,duplicate=false){
  $("compForm").reset();
- $("compId").value=c?c.id:"";
- $("compFormTitle").textContent=c?"Edit competition #"+c.id:"Create competition";
+ $("compId").value=c&&!duplicate?c.id:"";
+ $("compFormTitle").textContent=duplicate?"Duplicate competition — new draft":c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
- $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=toDateInput(c?.start_date);
- $("cClosing").value=toDateInput(c?.closing_date);$("cStatus").value=c?.status||"draft";
- $("cSold").value=num(c?.tickets_sold);$("cImage").value=c?.image_url||"";
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
+ $("cSold").value=duplicate?0:num(c?.tickets_sold);
+ if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";
  $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
@@ -790,10 +791,12 @@ $("compForm").addEventListener("submit",async e=>{
 });
 document.addEventListener("click",async e=>{
  const edit=e.target.closest("[data-edit]");
+ const duplicate=e.target.closest("[data-duplicate]");
  const del=e.target.closest("[data-delete]");
  const txdel=e.target.closest("[data-txdelete]");
  const appsave=e.target.closest("[data-appsave]");
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
+ if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
   const c=competitions.find(x=>String(x.id)===del.dataset.delete);
   if(c&&confirm("Delete competition '"+c.title+"'? This cannot be undone.")){
