@@ -267,6 +267,72 @@ async function ensureTables(env) {
   if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
     await env.DB.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
   }
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_login_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_pets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      pet_type TEXT NOT NULL,
+      pet_name TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(member_id, pet_type)
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_sessions (
+      token_hash TEXT PRIMARY KEY,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+}
+
+
+const TEST_COOKIE = "pp_test_session";
+const TEST_SESSION_SECONDS = 60 * 60 * 24 * 7;
+async function passwordDigest(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:310000,hash:"SHA-256"},material,256);
+  return b64(new Uint8Array(bits));
+}
+async function testTokenHash(token) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return b64(new Uint8Array(digest));
+}
+function testCookie(token, age=TEST_SESSION_SECONDS) {
+  return TEST_COOKIE+"="+token+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+age;
+}
+async function testMember(request, env) {
+  const raw=request.headers.get("Cookie")||"";
+  const part=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(TEST_COOKIE+"="));
+  if(!part||!env.DB)return null;
+  const token=part.slice(TEST_COOKIE.length+1);
+  if(!/^[A-Za-z0-9_-]{40,100}$/.test(token))return null;
+  const row=await env.DB.prepare("SELECT m.id,m.email,m.display_name,m.status,s.expires_at FROM test_sessions s JOIN test_members m ON m.id=s.member_id WHERE s.token_hash=?").bind(await testTokenHash(token)).first();
+  if(!row||row.status!=="active"||Number(row.expires_at)<=Math.floor(Date.now()/1000))return null;
+  return row;
+}
+async function newTestSession(env, memberId) {
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const token=b64(bytes);
+  const expires=Math.floor(Date.now()/1000)+TEST_SESSION_SECONDS;
+  await env.DB.prepare("INSERT INTO test_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)").bind(await testTokenHash(token),memberId,expires).run();
+  return token;
 }
 
 async function logActivity(env, action, details = "") {
@@ -1648,6 +1714,62 @@ export default {
     const method = request.method.toUpperCase();
 
     try {
+
+      if (path === "/api/test/register" && method === "POST") {
+        if (!env.DB || !env.PP_TEST_INVITE_CODE) return json({error:"Private testing registration is not configured yet."},503);
+        await ensureTables(env);
+        const data=await body(request);
+        const email=String(data?.email||"").trim().toLowerCase();
+        const name=String(data?.name||"").trim();
+        const password=String(data?.password||"");
+        if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
+        const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
+        if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
+        const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
+        const hash=await passwordDigest(password,salt);
+        const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt) VALUES(?,?,?,?)").bind(email,name,hash,salt).run();
+        const token=await newTestSession(env,result.meta.last_row_id);
+        return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
+      }
+
+      if (path === "/api/test/login" && method === "POST") {
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);
+        const data=await body(request),email=String(data?.email||"").trim().toLowerCase(),password=String(data?.password||"");
+        if(!email||!password)return json({error:"Enter your email and password."},400);
+        const row=await env.DB.prepare("SELECT id,email,display_name,password_hash,password_salt,status FROM test_members WHERE email=?").bind(email).first();
+        if(!row||row.status!=="active"||await passwordDigest(password,row.password_salt)!==row.password_hash)return json({error:"Email or password not recognised."},401);
+        const token=await newTestSession(env,row.id);
+        await env.DB.prepare("UPDATE test_members SET last_login_at=CURRENT_TIMESTAMP WHERE id=?").bind(row.id).run();
+        return json({ok:true,member:{name:row.display_name,email:row.email},mode:"private_test"},200,{"Set-Cookie":testCookie(token)});
+      }
+
+      if(path==="/api/test/logout"&&method==="POST"){
+        const raw=request.headers.get("Cookie")||"",part=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(TEST_COOKIE+"="));
+        if(part&&env.DB){await ensureTables(env);await env.DB.prepare("DELETE FROM test_sessions WHERE token_hash=?").bind(await testTokenHash(part.slice(TEST_COOKIE.length+1))).run();}
+        return json({ok:true},200,{"Set-Cookie":testCookie("",0)});
+      }
+
+      if(path==="/api/test/me"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({authenticated:false},401);
+        const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
+        return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        if(method==="GET"){const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();return json(pets.results||[]);}
+        const data=await body(request),allowed=["dog","mainecoon","rabbit","hamster","parrot","beardeddragon","ferret"];
+        if(!data||!allowed.includes(data.pet_type)||typeof data.pet_name!=="string"||data.pet_name.length>60)return json({error:"Choose a valid pet type and name."},400);
+        await env.DB.prepare("INSERT INTO test_pets(member_id,pet_type,pet_name) VALUES(?,?,?) ON CONFLICT(member_id,pet_type) DO UPDATE SET pet_name=excluded.pet_name,updated_at=CURRENT_TIMESTAMP").bind(member.id,data.pet_type,data.pet_name.trim()).run();
+        return json({ok:true});
+      }
+
       if (path === "/api/health" && method === "GET") {
         return json({ ok: true, service: "paws-and-prizes" });
       }
