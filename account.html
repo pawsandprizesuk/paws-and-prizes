@@ -16,19 +16,20 @@
 .companion-form input[type=text],.companion-form select{width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #e5ddca;border-radius:12px;font:inherit;background:#fff;margin-top:6px}
 .companion-upload{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 16px;border:1px dashed #c7a94e;border-radius:13px;background:#fffdf7;color:#51431d;font-weight:800;cursor:pointer;text-align:center}
 .companion-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.companion-form button:disabled{opacity:.6;cursor:wait}
+.companion-form button:disabled{opacity:.6;cursor:wait}\n.companion-add{display:block;width:100%;padding:14px 18px;border:1px dashed #c7a94e;border-radius:14px;background:#fffdf7;color:#51431d;font:inherit;font-weight:850;cursor:pointer}\n.companion-add:active{transform:translateY(1px)}\n.companion-form[hidden],.companion-add[hidden]{display:none}
 .companion-note{min-height:20px;color:#63704e;font-size:13px;margin:0}
 .companion-toggle{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800;color:#47533b}
 .companion-toggle input{width:19px;height:19px;accent-color:#68834b}
 .companion-empty{padding:16px;border:1px dashed #d8cba9;border-radius:14px;color:#777d74;text-align:center;font-size:14px}
 @media(max-width:520px){.companion-card{align-items:flex-start;gap:10px}.companion-card img{width:68px;height:68px;flex-basis:68px}.companion-actions button{padding:8px 10px}}
 </style></head><body><div class="wrap account-wrap"><header class="top"><a class="brand" href="/">🐾 PAWS <span>&amp; PRIZES</span></a></header><main>
-<div class="hero"><div class="eyebrow">Your Paws &amp; Prizes space</div><h1>Your account.</h1><p class="muted">Give your pets a little place of their own. Add more than one companion and choose which ones appear as you explore.</p></div>
+<div class="hero"><div class="eyebrow">Your Paws &amp; Prizes space</div><h1>Your account.</h1><p class="muted">Your companion has a little place of their own. You can add another whenever you’re ready.</p></div>
 <section class="panel">
 <h2>Your companions</h2>
-<p class="muted">You can save up to 20 pets. Switch each companion on or off whenever you like. Pets switched on will appear together down the side of the website.</p>
-<div class="companion-list" id="companionList"><div class="companion-empty">Loading your companions…</div></div>
-<form class="companion-form" id="companionForm">
+<p class="muted">Your saved companion appears here. You can add another whenever you like.</p>
+<div class="companion-list" id="companionList"><div class="companion-empty">Loading your companion…</div></div>
+<button class="companion-add" id="addCompanion" type="button">+ Add another companion</button>
+<form class="companion-form" id="companionForm" hidden>
 <h3 id="companionFormTitle" style="margin:0">Add a companion</h3>
 <div><label for="companionName">What’s your pet’s name?</label><input id="companionName" type="text" maxlength="60" placeholder="Enter their name" autocomplete="off" required></div>
 <div><label for="companionType">What kind of pet are they?</label><select id="companionType">
@@ -44,11 +45,11 @@
 </main></div>
 <script>
 (()=>{
-const list=document.getElementById("companionList"),form=document.getElementById("companionForm"),photoInput=document.getElementById("companionPhoto"),nameInput=document.getElementById("companionName"),typeInput=document.getElementById("companionType"),saveButton=document.getElementById("saveCompanion"),note=document.getElementById("companionNote"),formTitle=document.getElementById("companionFormTitle"),cancelEdit=document.getElementById("cancelEdit"),status=document.getElementById("accountStatusText"),signIn=document.getElementById("accountSignIn"),logout=document.getElementById("accountLogout");
+const list=document.getElementById("companionList"),addButton=document.getElementById("addCompanion"),form=document.getElementById("companionForm"),photoInput=document.getElementById("companionPhoto"),nameInput=document.getElementById("companionName"),typeInput=document.getElementById("companionType"),saveButton=document.getElementById("saveCompanion"),note=document.getElementById("companionNote"),formTitle=document.getElementById("companionFormTitle"),cancelEdit=document.getElementById("cancelEdit"),status=document.getElementById("accountStatusText"),signIn=document.getElementById("accountSignIn"),logout=document.getElementById("accountLogout");
 let signedIn=false,pets=[],editing=null,photoData="";
 const photoFallback="https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=240&h=240&fit=crop&crop=faces";
 function dispatchPets(){const active=pets.filter(p=>Number(p.is_active)===1);window.dispatchEvent(new CustomEvent("pp-companions-updated",{detail:{pets:active.map(p=>({photo:p.photo_data,name:p.pet_name,type:p.pet_type}))}}));}
-function resetForm(){editing=null;photoData="";form.reset();formTitle.textContent="Add a companion";saveButton.textContent="Save companion";cancelEdit.hidden=true;note.textContent="Choose a photo and give your companion a name.";}
+function resetForm(){editing=null;photoData="";form.reset();form.hidden=true;addButton.hidden=false;formTitle.textContent="Add a companion";saveButton.textContent="Save companion";cancelEdit.hidden=true;note.textContent="Choose a photo and give your companion a name."; }
 async function makeSmallPhoto(file){
  if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Please choose a JPEG, PNG or WebP photo.");
  if(file.size>15*1024*1024)throw new Error("That photo is too large. Please choose one under 15 MB.");
@@ -57,7 +58,8 @@ async function makeSmallPhoto(file){
 }
 async function refreshPets(){const response=await fetch("/api/test/pets");if(!response.ok)throw new Error("We couldn’t load your companions.");pets=await response.json();renderPets();dispatchPets();}
 function renderPets(){
- if(!pets.length){list.innerHTML='<div class="companion-empty">You haven’t added a companion yet. Add your first pet below.</div>';return;}
+ if(!pets.length){list.innerHTML='<div class="companion-empty">You haven’t added a companion yet.</div>';addButton.textContent="+ Add your first companion";return;}
+ addButton.textContent="+ Add another companion";
  list.innerHTML=pets.map(p=>'<article class="companion-card" data-id="'+p.id+'"><img src="'+(p.photo_data||photoFallback)+'" alt="'+escapeHtml(p.pet_name||"Pet companion")+'"><div class="companion-copy"><strong>'+escapeHtml(p.pet_name||"Your companion")+'</strong><p>'+ (Number(p.is_active)===1?"Showing on your website":"Saved and switched off")+'</p><div class="companion-actions"><label class="companion-toggle"><input type="checkbox" data-action="toggle" '+(Number(p.is_active)===1?"checked":"")+'> Show on website</label><button type="button" class="secondary" data-action="edit">Edit</button><button type="button" class="danger" data-action="delete">Delete</button></div></div></article>').join("");
 }
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
@@ -70,14 +72,14 @@ form.addEventListener("submit",async event=>{
 });
 list.addEventListener("click",async event=>{
  const button=event.target.closest("button[data-action]");if(!button)return;const card=button.closest("[data-id]"),pet=pets.find(p=>Number(p.id)===Number(card.dataset.id));if(!pet)return;
- if(button.dataset.action==="edit"){editing=pet;nameInput.value=pet.pet_name||"";typeInput.value=pet.pet_type||"dog";photoData="";photoInput.value="";formTitle.textContent="Edit "+(pet.pet_name||"companion");saveButton.textContent="Save changes";cancelEdit.hidden=false;note.textContent="Choose a new photo only if you want to replace the current one.";form.scrollIntoView({behavior:"smooth",block:"center"});}
+ if(button.dataset.action==="edit"){editing=pet;form.hidden=false;addButton.hidden=true;nameInput.value=pet.pet_name||"";typeInput.value=pet.pet_type||"dog";photoData="";photoInput.value="";formTitle.textContent="Edit "+(pet.pet_name||"companion");saveButton.textContent="Save changes";cancelEdit.hidden=false;note.textContent="Choose a new photo only if you want to replace the current one.";form.scrollIntoView({behavior:"smooth",block:"center"});}
  if(button.dataset.action==="delete"){if(!confirm("Delete "+(pet.pet_name||"this companion")+"? This cannot be undone."))return;button.disabled=true;try{const response=await fetch("/api/test/pets/"+pet.id,{method:"DELETE"});if(!response.ok)throw new Error("We couldn’t delete that companion.");await refreshPets();if(editing&&Number(editing.id)===Number(pet.id))resetForm();note.textContent="Companion deleted.";}catch(error){note.textContent=error.message;button.disabled=false;}}
 });
 list.addEventListener("change",async event=>{
  const toggle=event.target.closest('input[data-action="toggle"]');if(!toggle)return;const card=toggle.closest("[data-id]"),pet=pets.find(p=>Number(p.id)===Number(card.dataset.id));if(!pet)return;toggle.disabled=true;
  try{const response=await fetch("/api/test/pets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...pet,is_active:toggle.checked})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Couldn’t update that setting.");await refreshPets();note.textContent=pet.pet_name+(toggle.checked?" is now showing on your website.":" has been switched off but remains saved.");}catch(error){toggle.checked=!toggle.checked;note.textContent=error.message;}finally{toggle.disabled=false;}
 });
-cancelEdit.addEventListener("click",resetForm);
+addButton.addEventListener("click",()=>{editing=null;photoData="";form.reset();form.hidden=false;addButton.hidden=true;formTitle.textContent="Add a companion";saveButton.textContent="Save companion";cancelEdit.hidden=true;note.textContent="Choose a photo and give your companion a name.";form.scrollIntoView({behavior:"smooth",block:"center"});});\ncancelEdit.addEventListener("click",resetForm);
 fetch("/api/test/me").then(async response=>{const data=await response.json();if(!response.ok||!data.authenticated){status.textContent="Sign in or create an invited tester account to manage your companions.";list.innerHTML='<div class="companion-empty">Sign in to add and manage your pets.</div>';return;}signedIn=true;status.textContent="Signed in as "+data.member.name+" ("+data.member.email+"). Your account is in private test mode.";signIn.hidden=true;logout.hidden=false;await refreshPets();}).catch(()=>{status.textContent="Account service is temporarily unavailable.";list.innerHTML='<div class="companion-empty">Your companions are temporarily unavailable. Please try again.</div>';});
 logout.addEventListener("click",async()=>{await fetch("/api/test/logout",{method:"POST"});location.href="/login.html";});
 })();
