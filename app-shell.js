@@ -53,7 +53,7 @@ document.body.appendChild(mascot);
 mascot.style.display="none";
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
 const accountNavPhoto=nav.querySelector('a[href="/account.html"] .pp-nav-photo');
-window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;selectedPet=pet;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion";if(accountNavPhoto){accountNavPhoto.src=petPhotos[pet];accountNavPhoto.alt="Your chosen "+pet+" companion"}});
+window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;selectedPet=pet;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion"});
 function applyCompanion(photo,name){
  const img=mascot.querySelector(".pp-mascot-photo");
  if(photo&&/^data:image\/(jpeg|png|webp);base64,/.test(photo)){img.src=photo;mascot.style.display="flex";}else{mascot.style.display="none";}
