@@ -1839,7 +1839,6 @@ export default {
         const active=data.is_active===true||data.is_active===1;
         const showOnWins=data.show_on_wins===false||data.show_on_wins===0?0:1;
         const showName=data.show_name_on_wins===false||data.show_name_on_wins===0?0:1;
-        if(active)await env.DB.prepare("UPDATE test_pet_profiles SET is_active=0 WHERE member_id=?").bind(member.id).run();
         if(data.id){
           const result=await env.DB.prepare("UPDATE test_pet_profiles SET pet_type=?,pet_name=?,breed=?,coat_color=?,markings=?,eye_color=?,photo_data=?,appearance_json=?,is_active=?,show_on_wins=?,show_name_on_wins=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND member_id=?").bind(data.pet_type,petName,breed,coat,markings,eyes,photo,appearanceJson,active?1:0,showOnWins,showName,Number(data.id),member.id).run();
           if(!result.meta.changes)return json({error:"That pet profile could not be found."},404);
