@@ -53,7 +53,18 @@ document.body.appendChild(mascot);
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
 const accountNavPhoto=nav.querySelector('a[href="/account.html"] .pp-nav-photo');
 window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;selectedPet=pet;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion";if(accountNavPhoto){accountNavPhoto.src=petPhotos[pet];accountNavPhoto.alt="Your chosen "+pet+" companion"}});
-fetch("/api/test/pets").then(r=>r.ok?r.json():[]).then(pets=>{const active=pets.find(p=>Number(p.is_active)===1);if(active&&petPhotos[active.pet_type]){selectedPet=active.pet_type;selectedPetName=active.pet_name||"";try{localStorage.setItem("pp_profile_pet_v1",selectedPet);localStorage.setItem("pp_profile_pet_name_v1",selectedPetName)}catch(e){}mascot.querySelector(".pp-mascot-photo").src=petPhotos[selectedPet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+selectedPet+" companion";if(accountNavPhoto)accountNavPhoto.src=petPhotos[selectedPet]}}).catch(()=>{});
+function applyCompanion(photo,name){
+ const img=mascot.querySelector(".pp-mascot-photo");
+ if(photo&&/^data:image\/(jpeg|png|webp);base64,/.test(photo))img.src=photo;
+ selectedPetName=name||"";
+ tip.textContent=selectedPetName?"Hi, I’m "+selectedPetName+"! 🐾":"Psst! Ready for a little fun? 🐾";
+ img.alt=selectedPetName?selectedPetName+", your Paws & Prizes companion":"Your pet companion";
+}
+window.addEventListener("pp-companion-updated",event=>{const d=event.detail||{};applyCompanion(d.photo,d.name)});
+fetch("/api/test/pets").then(r=>r.ok?r.json():[]).then(pets=>{
+ const active=pets.find(p=>Number(p.is_active)===1)||pets[0];
+ if(active){selectedPetName=active.pet_name||"";try{localStorage.setItem("pp_companion_name_v1",selectedPetName)}catch(e){}applyCompanion(active.photo_data,selectedPetName)}
+}).catch(()=>{});
 window.addEventListener("pp-pet-name-changed",event=>{const detail=event.detail||{};if(detail.pet!==selectedPet)return;selectedPetName=detail.name||"";try{localStorage.setItem("pp_profile_pet_name_v1",selectedPetName)}catch(e){}tip.textContent=selectedPetName?"Hi, I’m "+selectedPetName+"! 🐾":"Psst! Ready for a little fun? 🐾"});
 window.addEventListener("pp-companion-win",event=>{const winPet=mascot.querySelector(".pp-mascot-photo");companion.classList.remove("pp-hedgehog-curled");companion.classList.add("pp-win-celebration");tip.textContent=(event.detail&&event.detail.message)||"You won! 🎉";mascot.classList.add("show-tip");if(selectedPet==="hedgehog"){winPet.style.transformOrigin="center";winPet.style.animation="pp-win-roll .8s ease-in-out 2"}setTimeout(()=>{companion.classList.remove("pp-win-celebration");mascot.classList.remove("show-tip");winPet.style.animation="";},3200)});
 
