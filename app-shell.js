@@ -1,18 +1,18 @@
 (()=>{
 const photo=(src,alt,extra="")=>'<span class="pp-nav-photo-wrap '+extra+'"><img class="pp-nav-photo" src="'+src+'" alt="'+alt+'" loading="lazy" />'+(extra==="pp-nav-trophy"?'<span class="pp-nav-trophy" aria-hidden="true">🏆</span>':"")+'</span>';
-const iconHome=photo("https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=240&h=240&fit=crop&crop=faces&q=90","Dog");
-const iconCompetition=photo("https://images.unsplash.com/photo-1552053831-71594a27632d?w=240&h=240&fit=crop&crop=faces&q=90","Dog");
+const iconHome=photo("https://images.pexels.com/photos/15488735/pexels-photo-15488735.jpeg?auto=compress&cs=tinysrgb&w=480&h=480&fit=crop","Goldendoodle");
+const iconCompetition=photo("https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=480&h=480&fit=crop&crop=faces&q=90","Cat");
 const iconCommunity=photo("https://www.publicdomainpictures.net/pictures/770000/velka/dog-and-cat-peeking-17730444098V6.jpg","Dog and cat together");
 const iconBasket=photo("https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=240&h=240&fit=crop&crop=faces&q=90","Rabbit");
-const iconAccount=photo("https://images.unsplash.com/photo-1558391656-72115af13d76?w=240&h=240&fit=crop&crop=faces&q=90","Fluffy cat");
+const iconAccount=photo("https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=480&h=480&fit=crop&crop=faces&q=90","Hamster");
 const items=[["/","Home",iconHome],["/competitions.html","Competitions",iconCompetition],["/community.html","Community",iconCommunity],["/basket.html","Basket",iconBasket],["/account.html","Account",iconAccount]];
 const path=location.pathname,active=path==="/"||path==="/index.html"?"/":path;
 const style=document.createElement("style");
 style.textContent=`
 .pp-bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:8px max(8px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));background:rgba(255,254,250,.97);backdrop-filter:blur(18px);border-top:1px solid #e9e2d2;box-shadow:0 -8px 30px #171b1810}
-.pp-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;color:#747a70;font-size:10px;font-weight:850;text-decoration:none;padding:3px 1px;border-radius:12px}
-.pp-nav-photo-wrap{position:relative;width:40px;height:40px;display:block;transition:transform .2s}
-.pp-nav-photo{width:40px;height:40px;display:block;object-fit:cover;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #171b1826}
+.pp-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:#747a70;font-size:10px;font-weight:850;text-decoration:none;padding:3px 1px;border-radius:12px;white-space:nowrap}
+.pp-nav-photo-wrap{position:relative;width:42px;height:42px;display:block;flex:0 0 42px;transition:transform .2s}
+.pp-nav-photo{width:42px;height:42px;display:block;object-fit:cover;object-position:center;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #171b1826}
 .pp-nav-trophy{position:absolute;right:-5px;bottom:-4px;width:17px;height:17px;display:grid;place-items:center;background:#fff4ce;border:1px solid #e4c46d;border-radius:50%;font-size:10px;line-height:1}
 .pp-bottom-nav a[aria-current=page] .pp-nav-photo-wrap{transform:translateY(-2px) scale(1.05)}
 .pp-bottom-nav a[aria-current=page]{color:#80600b;background:#fff4ce}
