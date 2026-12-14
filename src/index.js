@@ -303,6 +303,37 @@ async function ensureTables(env) {
   if (testPetColumnNames.size && !testPetColumnNames.has("is_active")) {
     await env.DB.prepare("ALTER TABLE test_pets ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0").run();
   }
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_pet_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      pet_type TEXT NOT NULL,
+      pet_name TEXT NOT NULL DEFAULT '',
+      breed TEXT NOT NULL DEFAULT '',
+      coat_color TEXT NOT NULL DEFAULT '',
+      markings TEXT NOT NULL DEFAULT '',
+      eye_color TEXT NOT NULL DEFAULT '',
+      photo_data TEXT NOT NULL DEFAULT '',
+      appearance_json TEXT NOT NULL DEFAULT '{}',
+      is_active INTEGER NOT NULL DEFAULT 0,
+      show_on_wins INTEGER NOT NULL DEFAULT 1,
+      show_name_on_wins INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    INSERT INTO test_pet_profiles(member_id,pet_type,pet_name,is_active)
+    SELECT old.member_id,old.pet_type,old.pet_name,old.is_active
+    FROM test_pets old
+    WHERE NOT EXISTS (
+      SELECT 1 FROM test_pet_profiles current
+      WHERE current.member_id=old.member_id
+        AND current.pet_type=old.pet_type
+        AND current.pet_name=old.pet_name
+    )
+  `).run();
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS test_sessions (
       token_hash TEXT PRIMARY KEY,
@@ -1787,15 +1818,46 @@ export default {
         await ensureTables(env);const member=await testMember(request,env);
         if(!member)return json({error:"Please sign in first."},401);
         if(method==="GET"){
-          const pets=await env.DB.prepare("SELECT pet_type,pet_name,is_active FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
+          const pets=await env.DB.prepare("SELECT id,pet_type,pet_name,breed,coat_color,markings,eye_color,photo_data,appearance_json,is_active,show_on_wins,show_name_on_wins FROM test_pet_profiles WHERE member_id=? ORDER BY id").bind(member.id).all();
           return json(pets.results||[]);
         }
         const data=await body(request);
         const allowed=["dog","mainecoon","cat","rabbit","hamster","guineapig","rat","mouse","ferret","chinchilla","hedgehog","parrot","budgie","cockatiel","beardeddragon","gecko","tortoise","snake"];
-        if(!data||!allowed.includes(data.pet_type)||typeof data.pet_name!=="string"||data.pet_name.length>60)return json({error:"Choose a valid pet type and name."},400);
-        await env.DB.prepare("UPDATE test_pets SET is_active=0 WHERE member_id=?").bind(member.id).run();
-        await env.DB.prepare("INSERT INTO test_pets(member_id,pet_type,pet_name,is_active) VALUES(?,?,?,1) ON CONFLICT(member_id,pet_type) DO UPDATE SET pet_name=excluded.pet_name,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(member.id,data.pet_type,data.pet_name.trim()).run();
-        return json({ok:true,active_pet:data.pet_type});
+        const fields=["pet_name","breed","coat_color","markings","eye_color","photo_data","appearance_json"];
+        if(!data||!allowed.includes(data.pet_type))return json({error:"Choose a valid pet type."},400);
+        for(const field of fields){if(data[field]!==undefined&&typeof data[field]!=="string")return json({error:"Pet details must be text."},400);}
+        const petName=String(data.pet_name||"").trim().slice(0,60);
+        const breed=String(data.breed||"").trim().slice(0,100);
+        const coat=String(data.coat_color||"").trim().slice(0,80);
+        const markings=String(data.markings||"").trim().slice(0,120);
+        const eyes=String(data.eye_color||"").trim().slice(0,60);
+        const photo=String(data.photo_data||"");
+        if(photo.length>1400000|| (photo&&!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)))return json({error:"Use a JPEG, PNG or WebP pet photo smaller than 1 MB."},400);
+        let appearance={};
+        try{appearance=JSON.parse(data.appearance_json||"{}");if(!appearance||typeof appearance!=="object"||Array.isArray(appearance))throw new Error();}catch{return json({error:"Pet appearance settings are invalid."},400);}
+        const appearanceJson=JSON.stringify(appearance).slice(0,4000);
+        const active=data.is_active===true||data.is_active===1;
+        const showOnWins=data.show_on_wins===false||data.show_on_wins===0?0:1;
+        const showName=data.show_name_on_wins===false||data.show_name_on_wins===0?0:1;
+        if(active)await env.DB.prepare("UPDATE test_pet_profiles SET is_active=0 WHERE member_id=?").bind(member.id).run();
+        if(data.id){
+          const result=await env.DB.prepare("UPDATE test_pet_profiles SET pet_type=?,pet_name=?,breed=?,coat_color=?,markings=?,eye_color=?,photo_data=?,appearance_json=?,is_active=?,show_on_wins=?,show_name_on_wins=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND member_id=?").bind(data.pet_type,petName,breed,coat,markings,eyes,photo,appearanceJson,active?1:0,showOnWins,showName,Number(data.id),member.id).run();
+          if(!result.meta.changes)return json({error:"That pet profile could not be found."},404);
+          return json({ok:true,id:Number(data.id)});
+        }
+        const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM test_pet_profiles WHERE member_id=?").bind(member.id).first();
+        if(Number(count?.total||0)>=20)return json({error:"You can save up to 20 pet profiles."},400);
+        const result=await env.DB.prepare("INSERT INTO test_pet_profiles(member_id,pet_type,pet_name,breed,coat_color,markings,eye_color,photo_data,appearance_json,is_active,show_on_wins,show_name_on_wins) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(member.id,data.pet_type,petName,breed,coat,markings,eyes,photo,appearanceJson,active?1:((Number(count?.total||0)===0)?1:0),showOnWins,showName).run();
+        return json({ok:true,id:result.meta.last_row_id});
+      }
+      if(path.startsWith("/api/test/pets/")&&method==="DELETE"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const id=Number(path.split("/").pop());
+        if(!Number.isSafeInteger(id)||id<1)return json({error:"Invalid pet profile."},400);
+        await env.DB.prepare("DELETE FROM test_pet_profiles WHERE id=? AND member_id=?").bind(id,member.id).run();
+        return json({ok:true});
       }
 
       if (path === "/api/health" && method === "GET") {
