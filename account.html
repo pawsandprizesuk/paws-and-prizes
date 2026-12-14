@@ -1,46 +1,113 @@
 <!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbf8ef"><title>Account | Paws &amp; Prizes</title><link rel="stylesheet" href="/app-shell.css"><style>
-.account-wrap{max-width:920px;margin:auto}.pet-profile{display:flex;align-items:center;gap:16px;padding:18px;background:#fff9e8;border:1px solid #f0dfae;border-radius:18px;margin:18px 0}.pet-profile img{width:88px;height:88px;object-fit:cover;object-position:center 35%;border-radius:50%;border:3px solid white;box-shadow:0 3px 12px #171b1820}.pet-profile strong{display:block;font-size:17px}.pet-profile p{margin:4px 0 0;color:#777d74;font-size:13px}.pet-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.pet-choice{border:1px solid #e9e4d8;background:#fff;border-radius:16px;padding:10px;color:#252923;display:flex;flex-direction:column;align-items:center;gap:9px;font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-width:0}.pet-choice img{width:100%;aspect-ratio:1;max-width:116px;object-fit:cover;object-position:center 35%;border-radius:50%;border:3px solid white;box-shadow:0 2px 9px #171b181c}.pet-choice[aria-pressed=true]{border:2px solid #d6a92c;background:#fff8e4;box-shadow:0 0 0 3px #f4e5b7}.pet-choice:focus-visible{outline:3px solid #b58b16;outline-offset:3px}.pet-name-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.pet-name-row input{flex:1;min-width:180px;padding:12px 14px;border:1px solid #e5ddca;border-radius:12px;font:inherit;background:#fff}.pet-name-row button{padding:12px 18px;border:0;border-radius:999px;background:#f4c84b;color:#171b18;font:inherit;font-weight:850;cursor:pointer}.pet-save-note{min-height:20px;color:#63704e;font-size:13px;margin:8px 0 0}@media(min-width:650px){.pet-picker{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.account-wrap{max-width:920px;margin:auto}
+.companion-card{display:flex;align-items:center;gap:18px;padding:18px;background:#fff9e8;border:1px solid #f0dfae;border-radius:18px;margin:18px 0}
+.companion-card img{width:112px;height:112px;flex:0 0 112px;object-fit:cover;object-position:center;border-radius:50%;border:4px solid white;box-shadow:0 3px 12px #171b1820;background:#f5edda}
+.companion-copy{min-width:0}
+.companion-copy strong{display:block;font-size:18px}
+.companion-copy p{margin:5px 0 0;color:#777d74;font-size:13px}
+.companion-form{display:grid;gap:12px;margin-top:16px}
+.companion-form label{font-weight:800}
+.companion-form input[type=text]{width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #e5ddca;border-radius:12px;font:inherit;background:#fff}
+.companion-upload{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 16px;border:1px dashed #c7a94e;border-radius:13px;background:#fffdf7;color:#51431d;font-weight:800;cursor:pointer;text-align:center}
+.companion-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.companion-form button{padding:13px 18px;border:0;border-radius:999px;background:#f4c84b;color:#171b18;font:inherit;font-weight:850;cursor:pointer}
+.companion-form button:disabled{opacity:.6;cursor:wait}
+.companion-note{min-height:20px;color:#63704e;font-size:13px;margin:0}
+@media(max-width:520px){.companion-card{align-items:center}.companion-card img{width:88px;height:88px;flex-basis:88px}}
 </style></head><body><div class="wrap account-wrap"><header class="top"><a class="brand" href="/">🐾 PAWS <span>&amp; PRIZES</span></a></header><main>
-<div class="hero"><div class="eyebrow">Your Paws &amp; Prizes space</div><h1>Your account.</h1><p class="muted">Choose a real-life animal photo to personalise your companion. You can change it whenever you like.</p></div>
-<section class="panel"><h2>Your chosen companion</h2><div class="pet-profile"><img id="selectedPetPreview" src="https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=240&h=240&fit=crop&crop=faces" alt="Your selected animal"><div><strong>Your companion</strong><p id="selectedPetCaption">This animal will appear around the website.</p></div></div><h3>Choose an animal</h3><p class="muted">Select the face you’d like to see around Paws &amp; Prizes.</p>
-<div class="pet-picker" id="petPicker" aria-label="Choose your animal companion"></div><label for="petNameInput"><strong>Name your pet</strong></label><div class="pet-name-row"><input id="petNameInput" type="text" maxlength="60" placeholder="Enter your pet’s name" autocomplete="off"><button id="savePetButton" type="button">Save pet</button></div><p class="pet-save-note" id="petSaveNote" role="status" aria-live="polite">Choose an animal, add its name and save it to your account.</p></section>
+<div class="hero"><div class="eyebrow">Your Paws &amp; Prizes space</div><h1>Your account.</h1><p class="muted">Upload a photo of your own pet, give them a name and make them your Paws & Prizes companion.</p></div>
+<section class="panel">
+<h2>Your companion</h2>
+<div class="companion-card"><img id="companionPreview" src="https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=360&fit=crop&crop=faces" alt="Your pet companion"><div class="companion-copy"><strong id="companionPreviewName">Your little companion</strong><p id="companionPreviewText">Your pet will appear in the corner as you explore Paws &amp; Prizes.</p></div></div>
+<div class="companion-form">
+<label class="companion-upload" for="companionPhoto">Choose a photo of your pet</label>
+<input id="companionPhoto" type="file" accept="image/jpeg,image/png,image/webp">
+<div><label for="companionName">What’s your pet’s name?</label><input id="companionName" type="text" maxlength="60" placeholder="Enter their name" autocomplete="off"></div>
+<button id="saveCompanion" type="button">Save my companion</button>
+<p class="companion-note" id="companionNote" role="status" aria-live="polite">Upload a photo and give your companion a name.</p>
+</div>
+</section>
 <div class="grid"><section class="panel"><h2>Personal details</h2><p class="muted">Your name, email address, contact details and account preferences.</p></section><section class="panel"><h2>My entries &amp; tickets</h2><p class="muted">A history of your entries, ticket numbers and competition results.</p></section><section class="panel"><h2>Orders &amp; payments</h2><p class="muted">Order history, payment records and receipts once checkout is available.</p></section><section class="panel"><h2>Security &amp; preferences</h2><p class="muted">Password changes, communication preferences and account security.</p></section></div>
 <div class="panel" id="accountStatus"><span class="tag">Private test mode</span><h2 style="margin-top:12px">Your testing account</h2><p class="muted" id="accountStatusText">Checking your sign-in…</p><a class="btn" id="accountSignIn" href="/login.html">Sign in</a> <button class="btn" id="accountLogout" type="button" hidden>Sign out</button><p class="muted" style="font-size:12px">No payments, paid entries or real prizes are available during private testing.</p></div>
 </main></div>
 <script>
 (()=>{
-const petList=[
-["dog","Dog","🐶","https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces"],
-["mainecoon","Maine Coon cat","🐱","https://images.unsplash.com/photo-1558391656-72115af13d76?w=600&h=600&fit=crop&crop=faces&q=85"],
-["cat","Cat","🐈","https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&h=600&fit=crop&crop=faces"],
-["rabbit","Rabbit","🐰","https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces"],
-["hamster","Hamster","🐹","https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces"],
-["guineapig","Guinea pig","🐹",""],
-["rat","Rat","🐭",""],
-["mouse","Mouse","🐭",""],
-["ferret","Ferret","🦦","https://blog-imgs-174.fc2.com/h/i/g/higopet15/20241006121010975.jpeg"],
-["chinchilla","Chinchilla","🐭",""],
-["hedgehog","Hedgehog","🦔",""],
-["parrot","Parrot","🦜","https://images.unsplash.com/photo-1588398456836-0fce67467a23?fit=crop&crop=faces&w=600&q=85"],
-["budgie","Budgie","🐦",""],
-["cockatiel","Cockatiel","🐤",""],
-["beardeddragon","Bearded dragon","🦎","https://images.unsplash.com/photo-1530525393181-2483a388767e?fit=crop&crop=faces&w=600&q=85"],
-["gecko","Gecko","🦎",""],
-["tortoise","Tortoise","🐢",""],
-["snake","Snake","🐍",""]
-];
-const names=Object.fromEntries(petList.map(p=>[p[0],p[1]]));
-function emojiArtwork(emoji){const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="#f5edda"/><text x="120" y="158" text-anchor="middle" font-size="132">'+emoji+'</text></svg>';return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)}
-const photos=Object.fromEntries(petList.map(p=>[p[0],p[3]||emojiArtwork(p[2])]));const picker=document.getElementById("petPicker");
-picker.innerHTML=petList.map(([id,label,emoji])=>'<button class="pet-choice" type="button" data-pet="'+id+'" aria-pressed="false"><img src="'+photos[id]+'" alt="'+label+'"><span>'+label+'</span></button>').join("");
-const preview=document.getElementById("selectedPetPreview"),caption=document.getElementById("selectedPetCaption"),note=document.getElementById("petSaveNote"),nameInput=document.getElementById("petNameInput"),saveButton=document.getElementById("savePetButton");
-let signedIn=false,selected="dog",savedPets={};
-function showPet(id){selected=photos[id]?id:"dog";preview.src=photos[selected];preview.alt="Your selected "+names[selected];picker.querySelectorAll("[data-pet]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pet===selected)));nameInput.value=savedPets[selected]||"";caption.textContent=nameInput.value?nameInput.value+" is your chosen companion.":"This "+names[selected]+" will appear around the website.";try{localStorage.setItem("pp_profile_pet_v1",selected)}catch(e){}try{localStorage.setItem("pp_profile_pet_name_v1",savedPets[selected]||"")}catch(e){}window.dispatchEvent(new CustomEvent("pp-pet-changed",{detail:{pet:selected}}));window.dispatchEvent(new CustomEvent("pp-pet-name-changed",{detail:{pet:selected,name:savedPets[selected]||""}}));}
-picker.querySelectorAll("[data-pet]").forEach(b=>b.addEventListener("click",async()=>{showPet(b.dataset.pet);if(signedIn){note.textContent="Saving your choice…";try{const response=await fetch("/api/test/pets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pet_type:selected,pet_name:savedPets[selected]||""})});if(!response.ok)throw new Error("save");note.textContent="Your "+names[selected]+" choice is saved. Add a name below if you like."}catch(e){note.textContent="Your choice is saved on this device, but couldn’t sync to your account just now."}}else{note.textContent="Your choice is saved on this device. Sign in to sync it to your account."}}));
-saveButton.addEventListener("click",async()=>{const petName=nameInput.value.trim();if(!petName){note.textContent="Please enter your pet’s name first.";nameInput.focus();return}if(!signedIn){note.textContent="Please sign in before saving your pet’s name.";return}saveButton.disabled=true;saveButton.textContent="Saving…";try{const response=await fetch("/api/test/pets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pet_type:selected,pet_name:petName})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"save");savedPets[selected]=petName;caption.textContent=petName+" is your chosen companion.";window.dispatchEvent(new CustomEvent("pp-pet-name-changed",{detail:{pet:selected,name:petName}}));note.textContent=petName+" has been saved to your account."; }catch(e){note.textContent=e.message==="save"?"We couldn’t save that just now. Please try again.":e.message;}finally{saveButton.disabled=false;saveButton.textContent="Save pet"}});
-const status=document.getElementById("accountStatusText"),signIn=document.getElementById("accountSignIn"),logout=document.getElementById("accountLogout");
-fetch("/api/test/me").then(async r=>{const d=await r.json();if(!r.ok||!d.authenticated){status.textContent="Sign in or create an invited tester account to save your pet profiles.";const local=(()=>{try{return localStorage.getItem("pp_profile_pet_v1")}catch(e){return "dog"}})();showPet(local);return}signedIn=true;status.textContent="Signed in as "+d.member.name+" ("+d.member.email+"). Your account is in private test mode.";signIn.hidden=true;logout.hidden=false;const petsResponse=await fetch("/api/test/pets");if(petsResponse.ok){const pets=await petsResponse.json();pets.forEach(p=>{if(photos[p.pet_type])savedPets[p.pet_type]=p.pet_name||""});const localChoice=(()=>{try{return localStorage.getItem("pp_profile_pet_v1")}catch(e){return null}})();const activePet=pets.find(p=>Number(p.is_active)===1)?.pet_type;const savedType=photos[activePet]?activePet:(photos[localChoice]?localChoice:(Object.keys(savedPets).find(k=>savedPets[k])||Object.keys(savedPets)[0]||"dog"));showPet(savedType);note.textContent=savedPets[selected]?"Your pet profile is saved to your account.":"Choose an animal, add its name and save it to your account."}}).catch(()=>{status.textContent="Account service is temporarily unavailable."});
+const preview=document.getElementById("companionPreview");
+const previewName=document.getElementById("companionPreviewName");
+const previewText=document.getElementById("companionPreviewText");
+const photoInput=document.getElementById("companionPhoto");
+const nameInput=document.getElementById("companionName");
+const saveButton=document.getElementById("saveCompanion");
+const note=document.getElementById("companionNote");
+const status=document.getElementById("accountStatusText");
+const signIn=document.getElementById("accountSignIn");
+const logout=document.getElementById("accountLogout");
+let signedIn=false,activeProfile=null,photoData="";
+function showCompanion(photo,name){
+ if(photo&&/^data:image\/(jpeg|png|webp);base64,/.test(photo))preview.src=photo;
+ if(name)previewName.textContent=name;else previewName.textContent="Your little companion";
+ previewText.textContent=name?name+" will keep you company around Paws & Prizes.":"Your pet will appear in the corner as you explore Paws & Prizes.";
+}
+async function makeSmallPhoto(file){
+ if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Please choose a JPEG, PNG or WebP photo.");
+ if(file.size>15*1024*1024)throw new Error("That photo is too large. Please choose one under 15 MB.");
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("We couldn’t open that photo. Please try another."));img.src=url;});
+  const scale=Math.min(1,720/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext("2d");
+  if(!ctx)throw new Error("Photo editing isn’t available in this browser.");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  let result=canvas.toDataURL("image/jpeg",0.82);
+  for(const quality of [0.72,0.62,0.52]){if(result.length<=1150000)break;result=canvas.toDataURL("image/jpeg",quality);}
+  if(result.length>1350000)throw new Error("That photo is still too large. Please choose a smaller image.");
+  return result;
+ }finally{URL.revokeObjectURL(url);}
+}
+photoInput.addEventListener("change",async()=>{
+ const file=photoInput.files&&photoInput.files[0];if(!file)return;
+ note.textContent="Preparing your photo…";
+ try{photoData=await makeSmallPhoto(file);preview.src=photoData;preview.alt="Preview of your uploaded pet";note.textContent="Lovely! Now give your companion a name and save."; }
+ catch(error){photoData="";photoInput.value="";note.textContent=error.message;}
+});
+nameInput.addEventListener("input",()=>{const name=nameInput.value.trim();previewName.textContent=name||"Your little companion";previewText.textContent=name?name+" will keep you company around Paws & Prizes.":"Your pet will appear in the corner as you explore Paws & Prizes.";});
+saveButton.addEventListener("click",async()=>{
+ const name=nameInput.value.trim();
+ if(!name){note.textContent="Please add your pet’s name first.";nameInput.focus();return;}
+ if(!photoData&&!(activeProfile&&activeProfile.photo_data)){note.textContent="Please choose a photo of your pet first.";photoInput.click();return;}
+ if(!signedIn){note.textContent="Please sign in before saving your companion.";return;}
+ saveButton.disabled=true;saveButton.textContent="Saving…";
+ try{
+  const payload={pet_type:activeProfile?.pet_type||"dog",pet_name:name,photo_data:photoData||(activeProfile?.photo_data||""),is_active:true};
+  if(activeProfile?.id)payload.id=activeProfile.id;
+  const response=await fetch("/api/test/pets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"We couldn’t save your companion. Please try again.");
+  activeProfile={...(activeProfile||{}),...payload,id:data.id||activeProfile?.id};
+  showCompanion(payload.photo_data,name);
+  try{localStorage.setItem("pp_companion_name_v1",name)}catch(e){}
+  window.dispatchEvent(new CustomEvent("pp-companion-updated",{detail:{photo:payload.photo_data,name}}));
+  note.textContent=name+" is saved! You’ll see them in the corner as you browse.";
+  photoData="";
+ }catch(error){note.textContent=error.message;}
+ finally{saveButton.disabled=false;saveButton.textContent="Save my companion";}
+});
+fetch("/api/test/me").then(async response=>{
+ const data=await response.json();
+ if(!response.ok||!data.authenticated){status.textContent="Sign in or create an invited tester account to save your companion.";return;}
+ signedIn=true;status.textContent="Signed in as "+data.member.name+" ("+data.member.email+"). Your account is in private test mode.";signIn.hidden=true;logout.hidden=false;
+ const petsResponse=await fetch("/api/test/pets");
+ if(!petsResponse.ok)throw new Error("pets");
+ const pets=await petsResponse.json();
+ activeProfile=pets.find(p=>Number(p.is_active)===1)||pets[0]||null;
+ if(activeProfile){nameInput.value=activeProfile.pet_name||"";if(activeProfile.photo_data){photoData="";showCompanion(activeProfile.photo_data,activeProfile.pet_name||"");window.dispatchEvent(new CustomEvent("pp-companion-updated",{detail:{photo:activeProfile.photo_data,name:activeProfile.pet_name||""}}));}else{showCompanion("",activeProfile.pet_name||"");}}
+ note.textContent=activeProfile?.photo_data?"Your companion is saved to your account. You can change the photo or name any time.":"Upload a photo and give your companion a name.";
+ }).catch(()=>{status.textContent="Account service is temporarily unavailable."});
 logout.addEventListener("click",async()=>{await fetch("/api/test/logout",{method:"POST"});location.href="/login.html"});
 })();
 </script><script src="/app-shell.js"></script></body></html>
