@@ -48,27 +48,41 @@ document.body.appendChild(nav);
 function petEmojiArt(emoji){const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="#f5edda"/><text x="120" y="158" text-anchor="middle" font-size="132">'+emoji+'</text></svg>';return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)}
 const petPhotos={"dog":"https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces","mainecoon":"https://images.unsplash.com/photo-1558391656-72115af13d76?w=600&h=600&fit=crop&crop=faces&q=85","cat":"https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&h=600&fit=crop&crop=faces","rabbit":"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces","hamster":"https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces","guineapig":petEmojiArt("🐹"),"rat":petEmojiArt("🐭"),"mouse":petEmojiArt("🐭"),"ferret":"https://blog-imgs-174.fc2.com/h/i/g/higopet15/20241006121010975.jpeg","chinchilla":petEmojiArt("🐭"),"hedgehog":petEmojiArt("🦔"),"parrot":"https://images.unsplash.com/photo-1588398456836-0fce67467a23?fit=crop&crop=faces&w=600&q=85","budgie":petEmojiArt("🐦"),"cockatiel":petEmojiArt("🐤"),"beardeddragon":"https://images.unsplash.com/photo-1530525393181-2483a388767e?fit=crop&crop=faces&w=600&q=85","gecko":petEmojiArt("🦎"),"tortoise":petEmojiArt("🐢"),"snake":petEmojiArt("🐍")};
 let selectedPet="dog",selectedPetName="";try{const saved=localStorage.getItem("pp_profile_pet_v1");if(petPhotos[saved])selectedPet=saved;selectedPetName=localStorage.getItem("pp_profile_pet_name_v1")||""}catch(e){}
-const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="'+petPhotos[selectedPet]+'" alt="Your chosen animal companion" loading="lazy" /></button><span class="pp-win-confetti" aria-hidden="true"></span>';
-document.body.appendChild(mascot);
-mascot.style.display="none";
-const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
-window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;selectedPet=pet;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion"});
-function applyCompanion(photo,name){
- const img=mascot.querySelector(".pp-mascot-photo");
- if(photo&&/^data:image\/(jpeg|png|webp);base64,/.test(photo)){img.src=photo;mascot.style.display="flex";}else{mascot.style.display="none";}
- selectedPetName=name||"";
- tip.textContent=selectedPetName?"Hi, I’m "+selectedPetName+"! 🐾":"Psst! Ready for a little fun? 🐾";
- img.alt=selectedPetName?selectedPetName+", your Paws & Prizes companion":"Your pet companion";
-}
-window.addEventListener("pp-companion-updated",event=>{const d=event.detail||{};applyCompanion(d.photo,d.name)});
-fetch("/api/test/pets").then(r=>r.ok?r.json():[]).then(pets=>{
- const active=pets.find(p=>Number(p.is_active)===1)||pets[0];
- if(active){selectedPetName=active.pet_name||"";try{localStorage.setItem("pp_companion_name_v1",selectedPetName)}catch(e){}applyCompanion(active.photo_data,selectedPetName)}
-}).catch(()=>{});
-window.addEventListener("pp-pet-name-changed",event=>{const detail=event.detail||{};if(detail.pet!==selectedPet)return;selectedPetName=detail.name||"";try{localStorage.setItem("pp_profile_pet_name_v1",selectedPetName)}catch(e){}tip.textContent=selectedPetName?"Hi, I’m "+selectedPetName+"! 🐾":"Psst! Ready for a little fun? 🐾"});
-window.addEventListener("pp-companion-win",event=>{const winPet=mascot.querySelector(".pp-mascot-photo");companion.classList.remove("pp-hedgehog-curled");companion.classList.add("pp-win-celebration");tip.textContent=(event.detail&&event.detail.message)||"You won! 🎉";mascot.classList.add("show-tip");if(selectedPet==="hedgehog"){winPet.style.transformOrigin="center";winPet.style.animation="pp-win-roll .8s ease-in-out 2"}setTimeout(()=>{companion.classList.remove("pp-win-celebration");mascot.classList.remove("show-tip");winPet.style.animation="";},3200)});
 
-companion.addEventListener("click",()=>{if(selectedPet==="hedgehog"){companion.classList.toggle("pp-hedgehog-curled");tip.textContent=companion.classList.contains("pp-hedgehog-curled")?"I'm having a little curl-up! 🦔":"I'm back! 🦔";mascot.classList.add("show-tip");return}const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
+const companionStack=document.createElement("div");
+companionStack.className="pp-companion-stack";
+companionStack.setAttribute("aria-label","Your active pet companions");
+companionStack.style.cssText="position:fixed;z-index:990;right:10px;bottom:calc(94px + env(safe-area-inset-bottom));display:none;flex-direction:column-reverse;align-items:center;gap:8px;max-height:62vh;overflow-y:auto;padding:5px 3px;pointer-events:auto;scrollbar-width:thin";
+document.body.appendChild(companionStack);
+const companionStyle=document.createElement("style");
+companionStyle.textContent=".pp-companion-item{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:6px;pointer-events:auto}.pp-companion-tip{max-width:120px;padding:7px 9px;background:#fffefa;border:1px solid #eadfbf;border-radius:12px 12px 3px 12px;box-shadow:0 5px 16px #171b181c;color:#33392f;font-size:10px;font-weight:750;line-height:1.3;display:none}.pp-companion-item.pp-tip-open .pp-companion-tip{display:block}.pp-companion-button{border:0;background:transparent;padding:0;width:62px;height:68px;cursor:pointer;filter:drop-shadow(0 4px 7px #171b1826);animation:pp-float 3.8s ease-in-out infinite}.pp-companion-photo{width:60px;height:64px;display:block;object-fit:cover;object-position:center;border-radius:48%;border:3px solid #fffefa;box-shadow:0 4px 12px #171b1830}.pp-companion-button:focus-visible{outline:3px solid #b58b16;outline-offset:3px;border-radius:50%}.pp-companion-button.pp-win-celebration{animation:pp-win-bounce .65s ease-in-out 4}@media(max-width:380px){.pp-companion-button{width:52px;height:58px}.pp-companion-photo{width:50px;height:54px}.pp-companion-tip{max-width:95px}}";
+document.head.appendChild(companionStyle);
+function applyCompanions(pets){
+ const active=(pets||[]).filter(p=>p&&p.photo&&/^data:image\/(jpeg|png|webp);base64,/.test(p.photo));
+ companionStack.innerHTML="";
+ if(!active.length){companionStack.style.display="none";return;}
+ active.forEach((pet,index)=>{
+  const item=document.createElement("div");item.className="pp-companion-item";
+  const tip=document.createElement("div");tip.className="pp-companion-tip";tip.textContent=pet.name?"Hi, I’m "+pet.name+"! 🐾":"Your Paws & Prizes pal!";
+  const button=document.createElement("button");button.type="button";button.className="pp-companion-button";button.setAttribute("aria-label","Say hello to "+(pet.name||"your pet companion"));
+  const img=document.createElement("img");img.className="pp-companion-photo";img.src=pet.photo;img.alt=pet.name||"Your pet companion";img.loading="lazy";button.appendChild(img);
+  button.addEventListener("click",()=>{const opened=item.classList.toggle("pp-tip-open");button.setAttribute("aria-expanded",String(opened));});
+  item.append(tip,button);companionStack.appendChild(item);
+ });
+ companionStack.style.display="flex";
+}
+window.addEventListener("pp-companions-updated",event=>applyCompanions((event.detail&&event.detail.pets)||[]));
+window.addEventListener("pp-companion-updated",event=>{const d=event.detail||{};applyCompanions(d.photo?[{photo:d.photo,name:d.name||""}]:[]);});
+fetch("/api/test/pets").then(r=>r.ok?r.json():[]).then(pets=>{
+ const active=pets.filter(p=>Number(p.is_active)===1).map(p=>({photo:p.photo_data,name:p.pet_name||"",type:p.pet_type}));
+ applyCompanions(active);
+}).catch(()=>{});
+window.addEventListener("pp-companion-win",event=>{
+ const items=[...companionStack.querySelectorAll(".pp-companion-item")];
+ items.forEach(item=>{const button=item.querySelector(".pp-companion-button");button.classList.add("pp-win-celebration");item.classList.add("pp-tip-open");const tip=item.querySelector(".pp-companion-tip");tip.textContent=(event.detail&&event.detail.message)||"You won! 🎉";});
+ setTimeout(()=>items.forEach(item=>{item.querySelector(".pp-companion-button").classList.remove("pp-win-celebration");item.classList.remove("pp-tip-open");}),3200);
+});
+
 })();
 
 // PWA setup: shared across the public customer pages; admin remains outside the app shell.
