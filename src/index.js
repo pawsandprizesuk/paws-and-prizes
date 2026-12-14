@@ -1339,7 +1339,7 @@ function updateSitePhotoPreview(field){
  const preview=$("preview_"+key);
  if(!preview)return;
  const url=String(field.value||"").trim();
- if(/^https:\/\//i.test(url)){
+ if(/^https:\\/\\//i.test(url)){
   preview.src=url;preview.hidden=false;
   preview.onerror=()=>{preview.hidden=true};
  }else{preview.removeAttribute("src");preview.hidden=true}
