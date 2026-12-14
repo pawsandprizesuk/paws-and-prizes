@@ -16,7 +16,10 @@
 .companion-form input[type=text],.companion-form select{width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #e5ddca;border-radius:12px;font:inherit;background:#fff;margin-top:6px}
 .companion-upload{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 16px;border:1px dashed #c7a94e;border-radius:13px;background:#fffdf7;color:#51431d;font-weight:800;cursor:pointer;text-align:center}
 .companion-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.companion-form button:disabled{opacity:.6;cursor:wait}\n.companion-add{display:block;width:100%;padding:14px 18px;border:1px dashed #c7a94e;border-radius:14px;background:#fffdf7;color:#51431d;font:inherit;font-weight:850;cursor:pointer}\n.companion-add:active{transform:translateY(1px)}\n.companion-form[hidden],.companion-add[hidden]{display:none}
+.companion-form button:disabled{opacity:.6;cursor:wait}
+.companion-add{display:block;width:100%;padding:14px 18px;border:1px dashed #c7a94e;border-radius:14px;background:#fffdf7;color:#51431d;font:inherit;font-weight:850;cursor:pointer}
+.companion-add:active{transform:translateY(1px)}
+.companion-form[hidden],.companion-add[hidden]{display:none}
 .companion-note{min-height:20px;color:#63704e;font-size:13px;margin:0}
 .companion-toggle{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800;color:#47533b}
 .companion-toggle input{width:19px;height:19px;accent-color:#68834b}
@@ -79,7 +82,8 @@ list.addEventListener("change",async event=>{
  const toggle=event.target.closest('input[data-action="toggle"]');if(!toggle)return;const card=toggle.closest("[data-id]"),pet=pets.find(p=>Number(p.id)===Number(card.dataset.id));if(!pet)return;toggle.disabled=true;
  try{const response=await fetch("/api/test/pets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...pet,is_active:toggle.checked})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Couldn’t update that setting.");await refreshPets();note.textContent=pet.pet_name+(toggle.checked?" is now showing on your website.":" has been switched off but remains saved.");}catch(error){toggle.checked=!toggle.checked;note.textContent=error.message;}finally{toggle.disabled=false;}
 });
-addButton.addEventListener("click",()=>{editing=null;photoData="";form.reset();form.hidden=false;addButton.hidden=true;formTitle.textContent="Add a companion";saveButton.textContent="Save companion";cancelEdit.hidden=true;note.textContent="Choose a photo and give your companion a name.";form.scrollIntoView({behavior:"smooth",block:"center"});});\ncancelEdit.addEventListener("click",resetForm);
+addButton.addEventListener("click",()=>{editing=null;photoData="";form.reset();form.hidden=false;addButton.hidden=true;formTitle.textContent="Add a companion";saveButton.textContent="Save companion";cancelEdit.hidden=true;note.textContent="Choose a photo and give your companion a name.";form.scrollIntoView({behavior:"smooth",block:"center"});});
+cancelEdit.addEventListener("click",resetForm);
 fetch("/api/test/me").then(async response=>{const data=await response.json();if(!response.ok||!data.authenticated){status.textContent="Sign in or create an invited tester account to manage your companions.";list.innerHTML='<div class="companion-empty">Sign in to add and manage your pets.</div>';return;}signedIn=true;status.textContent="Signed in as "+data.member.name+" ("+data.member.email+"). Your account is in private test mode.";signIn.hidden=true;logout.hidden=false;await refreshPets();}).catch(()=>{status.textContent="Account service is temporarily unavailable.";list.innerHTML='<div class="companion-empty">Your companions are temporarily unavailable. Please try again.</div>';});
 logout.addEventListener("click",async()=>{await fetch("/api/test/logout",{method:"POST"});location.href="/login.html";});
 })();
