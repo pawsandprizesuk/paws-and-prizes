@@ -50,12 +50,13 @@ const petPhotos={"dog":"https://images.unsplash.com/photo-1543466835-00a7907e9de
 let selectedPet="dog",selectedPetName="";try{const saved=localStorage.getItem("pp_profile_pet_v1");if(petPhotos[saved])selectedPet=saved;selectedPetName=localStorage.getItem("pp_profile_pet_name_v1")||""}catch(e){}
 const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mascot.innerHTML='<div class="pp-mascot-tip" id="ppMascotTip">Psst! Ready for a little fun? 🐾</div><button class="pp-mascot-button" type="button" aria-label="Say hello to your Paws and Prizes pet companion" aria-expanded="false"><img class="pp-mascot-photo" src="'+petPhotos[selectedPet]+'" alt="Your chosen animal companion" loading="lazy" /></button><span class="pp-win-confetti" aria-hidden="true"></span>';
 document.body.appendChild(mascot);
+mascot.style.display="none";
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
 const accountNavPhoto=nav.querySelector('a[href="/account.html"] .pp-nav-photo');
 window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;selectedPet=pet;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion";if(accountNavPhoto){accountNavPhoto.src=petPhotos[pet];accountNavPhoto.alt="Your chosen "+pet+" companion"}});
 function applyCompanion(photo,name){
  const img=mascot.querySelector(".pp-mascot-photo");
- if(photo&&/^data:image\/(jpeg|png|webp);base64,/.test(photo))img.src=photo;
+ if(photo&&/^data:image\/(jpeg|png|webp);base64,/.test(photo)){img.src=photo;mascot.style.display="flex";}else{mascot.style.display="none";}
  selectedPetName=name||"";
  tip.textContent=selectedPetName?"Hi, I’m "+selectedPetName+"! 🐾":"Psst! Ready for a little fun? 🐾";
  img.alt=selectedPetName?selectedPetName+", your Paws & Prizes companion":"Your pet companion";
