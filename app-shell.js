@@ -52,7 +52,6 @@ const mascot=document.createElement("div");mascot.className="pp-mascot-wrap";mas
 document.body.appendChild(mascot);
 mascot.style.display="none";
 const companion=mascot.querySelector("button"),tip=mascot.querySelector(".pp-mascot-tip");
-const accountNavPhoto=nav.querySelector('a[href="/account.html"] .pp-nav-photo');
 window.addEventListener("pp-pet-changed",event=>{const pet=event.detail&&event.detail.pet;if(!petPhotos[pet])return;selectedPet=pet;mascot.querySelector(".pp-mascot-photo").src=petPhotos[pet];mascot.querySelector(".pp-mascot-photo").alt="Your chosen "+pet+" companion"});
 function applyCompanion(photo,name){
  const img=mascot.querySelector(".pp-mascot-photo");
@@ -69,7 +68,6 @@ fetch("/api/test/pets").then(r=>r.ok?r.json():[]).then(pets=>{
 window.addEventListener("pp-pet-name-changed",event=>{const detail=event.detail||{};if(detail.pet!==selectedPet)return;selectedPetName=detail.name||"";try{localStorage.setItem("pp_profile_pet_name_v1",selectedPetName)}catch(e){}tip.textContent=selectedPetName?"Hi, I’m "+selectedPetName+"! 🐾":"Psst! Ready for a little fun? 🐾"});
 window.addEventListener("pp-companion-win",event=>{const winPet=mascot.querySelector(".pp-mascot-photo");companion.classList.remove("pp-hedgehog-curled");companion.classList.add("pp-win-celebration");tip.textContent=(event.detail&&event.detail.message)||"You won! 🎉";mascot.classList.add("show-tip");if(selectedPet==="hedgehog"){winPet.style.transformOrigin="center";winPet.style.animation="pp-win-roll .8s ease-in-out 2"}setTimeout(()=>{companion.classList.remove("pp-win-celebration");mascot.classList.remove("show-tip");winPet.style.animation="";},3200)});
 
-if(accountNavPhoto){accountNavPhoto.src=petPhotos[selectedPet];accountNavPhoto.alt="Your chosen "+selectedPet+" companion"}
 companion.addEventListener("click",()=>{if(selectedPet==="hedgehog"){companion.classList.toggle("pp-hedgehog-curled");tip.textContent=companion.classList.contains("pp-hedgehog-curled")?"I'm having a little curl-up! 🦔":"I'm back! 🦔";mascot.classList.add("show-tip");return}const show=mascot.classList.toggle("show-tip");companion.setAttribute("aria-expanded",String(show));tip.textContent=show?"I'm your Paws & Prizes pal. Have a look around! 🐾":"Psst! Ready for a little fun? 🐾"});
 })();
 
