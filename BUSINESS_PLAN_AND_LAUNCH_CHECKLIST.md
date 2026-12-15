@@ -279,6 +279,36 @@ The Government's Voluntary Code of Good Practice for Prize Draw Operators was up
 - ASA/CAP — Promotions and competitions: https://www.asa.org.uk/topic/Promotions_and_competitions.html
 - ICO — Cookies and similar technologies: https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
 
+## 4B. Competitor benchmark — Jammy and Chaotic (reviewed 15 December 2026)
+
+This is a functional benchmark only. Paws & Prizes must use original wording, original artwork and a model approved for its own circumstances. Competitor terms are not legal precedent or proof that the same mechanic is suitable for Paws & Prizes.
+
+### Features worth learning from
+
+- **Clear promoter identity:** display the legal promoter name, company number where applicable, registered office/contact route and the customer-facing trading name.
+- **One complete rule set:** publish general terms plus competition-specific rules showing prize details, ticket price, total entries, per-person limits, opening/closing times, eligibility, free-entry route and draw method.
+- **Account and eligibility controls:** require an account, 18+ eligibility, duplicate-account controls and proportionate winner identity/age checks.
+- **Free-entry operations:** publish simple instructions, use ordinary post where applicable, require the details needed to match the entry to an account, timestamp receipt, validate and allocate entries into the same pool as paid entries.
+- **Draw transparency:** explain the selection method, preserve an entry snapshot and audit trail, publish the result appropriately and make prize fulfilment evidence available.
+- **Winner service:** explain how winners are contacted, the verification needed, how cash or physical prizes are delivered, expected timeframes and what happens if a winner cannot be reached.
+- **Customer service:** provide clear support and complaints routes, and a process for investigating payment, entry and draw disputes.
+- **Wallet clarity:** if Paws & Prizes later offers a wallet, explain promotional credit separately from cash funds, make checkout use optional as designed, and publish clear rules for refunds, withdrawals, prize credits and account closure.
+- **Fairness and trust:** make it clear that paid and valid free entries have equal chances and that the advertised prize will be awarded under the published rules.
+
+### Decisions for Paws & Prizes
+
+- Start with straightforward main prize draws; do not add instant-win mechanics to the initial launch scope.
+- Keep the user's preferred spin-to-reveal experience as a presentation feature only if it does not affect allocation, odds or the random outcome.
+- Do not copy another operator's postal-entry ticket multipliers, entry cut-offs, wallet rules, account sanctions, prize substitutions or winner publicity clauses without legal review.
+- Do not rely on competitor wording to justify changing draw dates, cancelling a draw, reducing a prize or withholding an award.
+- Build our own terms and policies around our actual product, free-entry route, payment provider, wallet design and customer protections.
+
+### Public competitor references reviewed
+
+- Jammy — Terms & Conditions: https://www.jammy.co.uk/terms-conditions/
+- Chaotic — Competition Terms & Conditions: https://chaotic.co.uk/terms-conditions
+- Chaotic — Fairness & Transparency: https://chaotic.co.uk/Fairness-Transparency
+
 ## 5. Social media content pillars
 
 1. **Paws & Prizes:** brand introduction, how it works, FAQs and behind-the-scenes building.
