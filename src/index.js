@@ -159,6 +159,18 @@ async function ensureTables(env) {
   await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS site_metrics (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      page_path TEXT NOT NULL,
+      traffic_source TEXT NOT NULL DEFAULT 'direct',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_site_metrics_created ON site_metrics(created_at)
+  `).run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS activity_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       action TEXT NOT NULL,
@@ -650,6 +662,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition Growth Planner</a>
  <a class="nav" href="#view-social-growth" data-view="social-growth">📱 &nbsp; Social media growth</a>
+ <a class="nav" href="#view-business-intelligence" data-view="business-intelligence">📊 &nbsp; Business Intelligence Centre</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
  <a class="nav" href="#view-people" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</a>
@@ -775,6 +788,21 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <button class="btn primary" id="saveSocialMetrics" type="submit">Save social figures</button><p id="socialMetricsMessage" role="status"></p>
  </form>
  <div class="panel"><h2>What we'll add next</h2><ul><li>Follower growth over time, with dated snapshots.</li><li>Reach, views, likes, comments and engagement per platform.</li><li>Which posts send visitors to Paws &amp; Prizes.</li><li>Website registrations and sales attributed to each channel.</li><li>Automatic refresh after each platform connection is approved.</li></ul><p class="small">The platforms have different permissions and reporting rules. We will use official integrations where available; no guessed or fabricated figures.</p></div>
+</section>
+<section id="view-business-intelligence" class="hidden">
+ <h1>Business Intelligence Centre</h1>
+ <p class="sub">A live picture of website activity and customer growth, using recorded figures rather than guesses.</p>
+ <div class="notice"><strong>Early-stage tracking:</strong> website page views begin recording after this update is deployed. They are not unique visitors and may include automated traffic. Registration figures currently show private test accounts only. Paid sales and profit forecasts will remain unavailable until verified checkout and sales data exist.</div>
+ <div class="grid">
+  <div class="card"><div class="small">All recorded page views</div><div class="stat" id="biViewsAll">—</div></div>
+  <div class="card"><div class="small">Page views · last 7 days</div><div class="stat" id="biViews7">—</div></div>
+  <div class="card"><div class="small">Page views · last 30 days</div><div class="stat" id="biViews30">—</div></div>
+  <div class="card"><div class="small">Private test accounts</div><div class="stat" id="biTestAccounts">—</div></div>
+ </div>
+ <div class="panel"><div class="panel-head"><h2>Where visitors come from</h2><button class="btn" type="button" id="refreshBusinessIntel">Refresh figures</button></div><div id="biSources" class="empty">Loading traffic sources…</div></div>
+ <div class="panel"><h2>Most viewed pages · last 30 days</h2><div id="biPages" class="empty">Loading page activity…</div></div>
+ <div class="panel"><h2>What the figures mean</h2><ul><li>Page views count page loads, not individual people.</li><li>Traffic source is based on campaign tags or the referring website where available.</li><li>Test accounts are shown separately; they are not paying customers.</li><li>Sales, cash received, costs, prize commitments and profit will only be forecast from verified records.</li></ul></div>
+ <p id="biMessage" role="status"></p>
 </section>
 <section id="view-orders" class="hidden">
  <h1>Customers &amp; orders</h1><p class="sub">Keep a manual record of customer enquiries and order details while the payment system is being selected.</p>
@@ -1384,6 +1412,18 @@ function renderMoneyPots(){
  const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
+async function loadBusinessIntelligence(){
+ try{
+  const d=await api("/api/admin/metrics");
+  $("biViewsAll").textContent=Number(d.page_views||0).toLocaleString("en-GB");
+  $("biViews7").textContent=Number(d.views_7d||0).toLocaleString("en-GB");
+  $("biViews30").textContent=Number(d.views_30d||0).toLocaleString("en-GB");
+  $("biTestAccounts").textContent=Number(d.private_test_accounts||0).toLocaleString("en-GB");
+  $("biSources").innerHTML=d.sources.length? "<table><thead><tr><th>Source</th><th>Page views · 30 days</th></tr></thead><tbody>"+d.sources.map(x=>"<tr><td>"+esc(x.traffic_source)+"</td><td>"+Number(x.views).toLocaleString("en-GB")+"</td></tr>").join("")+"</tbody></table>":"No tracked traffic yet.";
+  $("biPages").innerHTML=d.top_pages.length? "<table><thead><tr><th>Page</th><th>Views · 30 days</th></tr></thead><tbody>"+d.top_pages.map(x=>"<tr><td>"+esc(x.page_path)+"</td><td>"+Number(x.views).toLocaleString("en-GB")+"</td></tr>").join("")+"</tbody></table>":"No page views recorded yet.";
+  $("biMessage").textContent=d.note;
+ }catch(e){$("biMessage").textContent="Could not load business figures: "+e.message;}
+}
 function renderSocialMetrics(){
  ["facebook","instagram","tiktok","youtube"].forEach(k=>{
   const cap=k[0].toUpperCase()+k.slice(1);
@@ -1501,7 +1541,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1738,6 +1778,7 @@ $("maintenanceButton").addEventListener("click",async()=>{
  try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"maintenance"})});setMessage("launchMessage","Website switched to maintenance mode.",true);await loadLaunchControl();}
  catch(err){setMessage("launchMessage",err.message);}
 });
+$("refreshBusinessIntel").addEventListener("click",loadBusinessIntelligence);
 $("socialMetricsForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={};
@@ -2021,6 +2062,17 @@ export default {
         return json({ok:true});
       }
 
+      if (path === "/api/metrics" && method === "POST") {
+        if (!env.DB) return json({ok:false},503);
+        await ensureTables(env);
+        const data=await body(request);
+        const pagePath=String(data?.path||"/").slice(0,180);
+        const source=String(data?.source||"direct").slice(0,100);
+        if(!pagePath.startsWith("/") || pagePath.startsWith("/admin") || pagePath.startsWith("/api/")) return json({ok:false},400);
+        await env.DB.prepare("INSERT INTO site_metrics(page_path,traffic_source) VALUES(?,?)").bind(pagePath,source||"direct").run();
+        return json({ok:true},202,{"Cache-Control":"no-store"});
+      }
+
       if (path === "/api/health" && method === "GET") {
         return json({ ok: true, service: "paws-and-prizes" });
       }
@@ -2130,8 +2182,9 @@ export default {
       const adminDraws = path === "/api/admin/draws";
       const adminLaunch = path === "/api/admin/launch";
       const adminTestMembers = path === "/api/admin/test-members";
+      const adminMetrics = path === "/api/admin/metrics";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminMetrics ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -2146,6 +2199,15 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminMetrics) {
+          if(method!=="GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
+          const totals=await env.DB.prepare("SELECT COUNT(*) AS page_views, SUM(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_7d, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS views_30d FROM site_metrics").first();
+          const pages=await env.DB.prepare("SELECT page_path,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY page_path ORDER BY views DESC LIMIT 8").all();
+          const sources=await env.DB.prepare("SELECT traffic_source,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY traffic_source ORDER BY views DESC LIMIT 8").all();
+          const signups=await env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS last_30d FROM test_members").first();
+          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages:pages.results||[],sources:sources.results||[],private_test_accounts:Number(signups?.total||0),test_accounts_30d:Number(signups?.last_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
+        }
 
         if (adminTestMembers) {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
@@ -2607,7 +2669,15 @@ export default {
       }
 
       // Public pages and other static files remain served from ASSETS.
-      if (env.ASSETS) return env.ASSETS.fetch(request);
+      if (env.ASSETS) {
+        const assetResponse=await env.ASSETS.fetch(request);
+        const contentType=assetResponse.headers.get("content-type")||"";
+        if(method==="GET" && contentType.includes("text/html") && !path.startsWith("/admin")) {
+          const tracker=`<script>(function(){try{var u=new URL(location.href);var source=u.searchParams.get("utm_source")||u.searchParams.get("source");if(!source&&document.referrer){try{source=new URL(document.referrer).hostname}catch(e){source="referral"}}if(!source)source="direct";fetch("/api/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname,source:source.slice(0,100)}),keepalive:true}).catch(function(){});}catch(e){}})();</script>`;
+          return new HTMLRewriter().on("body",{element(el){el.append(tracker,{html:true});}}).transform(assetResponse);
+        }
+        return assetResponse;
+      }
       return json({ error: "Website assets are unavailable." }, 500);
 
     } catch (error) {
