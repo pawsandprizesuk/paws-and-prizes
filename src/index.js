@@ -752,6 +752,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
    <div class="card"><div class="metric-label">Ticket allocation</div><div class="metric" id="gpQuantity">1,000</div></div>
    <div class="card"><div class="metric-label">Suggested total prize fund</div><div class="metric" id="gpPrize">£200.00</div></div>
    <div class="card"><div class="metric-label">Maximum gross ticket sales</div><div class="metric" id="gpGross">£490.00</div></div>
+   <div class="card"><div class="metric-label">Estimated amount after prize</div><div class="metric" id="gpAfterPrize">£290.00</div><div class="small">Before fees, tax/VAT, marketing and other costs</div></div>
   </div>
   <div id="gpFundingMessage" class="notice">This is a demonstration draft recommendation, not permission to run a real competition.</div>
   <div class="actions"><button class="btn primary" id="buildGrowthDraft" type="button">✨ Build my next competition draft</button><button class="btn" id="refreshGrowthPlanner" type="button">Refresh calculations</button></div>
@@ -797,12 +798,12 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <div class="panel-head"><h2>Competition idea studio</h2><span class="small">Ideas to review — not market-proven predictions</span></div>
   <p>Explore a mix of smaller regular draws, pet prizes, seasonal ideas and bigger headline competitions. Each idea is a starting point: confirm supplier prices, legal terms and prize funding before anything goes live.</p>
   <div class="grid">
-   <div class="card"><div class="metric-label">Regular cash draw</div><h3>Little win, often</h3><p>Example: £250 cash prize · 1,000 tickets · 99p each.</p><p><strong>Maximum gross: £990</strong></p><p class="small">Simple to understand and potentially repeatable. Check demand before choosing a prize value.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Pet bundle</div><h3>The pampered pet box</h3><p>Example: food, toys, treats and a cosy bed · £150 estimated prize cost · 500 tickets · 99p.</p><p><strong>Maximum gross: £495</strong></p><p class="small">Strong brand fit; confirm the bundle contents and delivery cost.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Big headline prize</div><h3>Dream pet-friendly break</h3><p>Example: £750 prize budget · 2,000 tickets · £1.49.</p><p><strong>Maximum gross: £2,980</strong></p><p class="small">Could attract attention, but carries a larger upfront commitment and needs careful supplier checks.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Seasonal</div><h3>Christmas paws hamper</h3><p>Example: £100 hamper · 400 tickets · 99p.</p><p><strong>Maximum gross: £396</strong></p><p class="small">Timely, giftable and easy to theme. Plan dates and delivery deadlines early.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Pet lifestyle</div><h3>Garden play makeover</h3><p>Example: £500 prize budget · 1,000 tickets · £1.49.</p><p><strong>Maximum gross: £1,490</strong></p><p class="small">A distinctive prize for pet owners; define exactly what is included and any location limits.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Community</div><h3>Paw Fund supporter draw</h3><p>Example: pet food and essentials bundle · £200 prize budget · 750 tickets · 99p.</p><p><strong>Maximum gross: £742.50</strong></p><p class="small">Connects the competition to the mission. Be precise and transparent about any charitable contribution.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Regular cash draw</div><h3>Little win, often</h3><p>Example: £250 cash prize · 1,000 tickets · 99p each.</p><p><strong>Maximum gross: £990</strong><p><strong>After prize: £740</strong></p></p><p class="small">Simple to understand and potentially repeatable. Check demand before choosing a prize value.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Pet bundle</div><h3>The pampered pet box</h3><p>Example: food, toys, treats and a cosy bed · £150 estimated prize cost · 500 tickets · 99p.</p><p><strong>Maximum gross: £495</strong><p><strong>After prize: £345</strong></p></p><p class="small">Strong brand fit; confirm the bundle contents and delivery cost.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Big headline prize</div><h3>Dream pet-friendly break</h3><p>Example: £750 prize budget · 2,000 tickets · £1.49.</p><p><strong>Maximum gross: £2,980</strong><p><strong>After prize: £2,230</strong></p></p><p class="small">Could attract attention, but carries a larger upfront commitment and needs careful supplier checks.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Seasonal</div><h3>Christmas paws hamper</h3><p>Example: £100 hamper · 400 tickets · 99p.</p><p><strong>Maximum gross: £396</strong><p><strong>After prize: £296</strong></p></p><p class="small">Timely, giftable and easy to theme. Plan dates and delivery deadlines early.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Pet lifestyle</div><h3>Garden play makeover</h3><p>Example: £500 prize budget · 1,000 tickets · £1.49.</p><p><strong>Maximum gross: £1,490</strong><p><strong>After prize: £990</strong></p></p><p class="small">A distinctive prize for pet owners; define exactly what is included and any location limits.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Community</div><h3>Paw Fund supporter draw</h3><p>Example: pet food and essentials bundle · £200 prize budget · 750 tickets · 99p.</p><p><strong>Maximum gross: £742.50</strong><p><strong>After prize: £542.50</strong></p></p><p class="small">Connects the competition to the mission. Be precise and transparent about any charitable contribution.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
   </div>
   <div class="notice"><strong>Important:</strong> maximum gross is only ticket price multiplied by ticket quantity if every ticket sells. It is not profit or a sales forecast. These example figures are illustrative, not based on your current traffic or customer demand. The assistant must use actual results as they accumulate and label low-confidence ideas clearly.</div>
  </div>
@@ -813,6 +814,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <div class="card"><div class="small">Private test accounts</div><div class="stat" id="biTestAccounts">—</div></div>
  </div>
  <div class="panel"><div class="panel-head"><h2>Website traffic · last 30 days</h2><button class="btn" type="button" id="refreshBusinessIntel">Refresh figures</button></div><p class="small">Daily recorded page views. The graph will become more useful as real visitors arrive.</p><div id="biTrafficGraph" class="empty">Loading graph…</div></div>
+ <div class="panel"><h2>Daily recorded profit &amp; loss</h2><p class="small">Income minus expenses dated today in your finance ledger. Updates when records are saved or figures refreshed; this is not a live bank feed.</p><div class="grid"><div class="card"><div class="metric-label">Income today</div><div class="metric" id="dailyIncome">£0.00</div></div><div class="card"><div class="metric-label">Expenses today</div><div class="metric" id="dailyExpenses">£0.00</div></div><div class="card"><div class="metric-label">Net today</div><div class="metric" id="dailyNet">£0.00</div><div class="small" id="dailyNetLabel">Break-even</div></div></div><div id="competitionProfitTable" class="table-wrap"></div></div>
  <div class="panel"><h2>Where visitors come from</h2><div id="biSources" class="empty">Loading traffic sources…</div></div>
  <div class="panel"><h2>Most viewed pages · last 30 days</h2><div id="biPages" class="empty">Loading page activity…</div></div>
  <div class="panel"><h2>What the figures mean</h2><ul><li>Page views count page loads, not individual people.</li><li>Traffic source is based on campaign tags or the referring website where available.</li><li>Test accounts are shown separately; they are not paying customers.</li><li>Sales, cash received, costs, prize commitments and profit will only be forecast from verified records.</li></ul></div>
@@ -1405,6 +1407,7 @@ function renderGrowthPlanner(){
  $("gpQuantity").textContent=p.quantity.toLocaleString("en-GB");
  $("gpPrize").textContent=money(p.prize);
  $("gpGross").textContent=money(p.price*p.quantity);
+ $("gpAfterPrize").textContent=money(p.price*p.quantity-p.prize);
  $("gpStagePill").textContent=p.name.toUpperCase()+" STAGE";
  const funding=$("gpFundingMessage");
  if(g.available>=p.prize){
@@ -1415,7 +1418,24 @@ function renderGrowthPlanner(){
   funding.className="notice";
  }
 }
+function renderDailyProfit(){
+ const today=new Date().toISOString().slice(0,10);
+ const todays=transactions.filter(t=>String(t.transaction_date||"").slice(0,10)===today);
+ const income=todays.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=todays.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
+ const net=income-expenses;
+ $("dailyIncome").textContent=money(income);$("dailyExpenses").textContent=money(expenses);$("dailyNet").textContent=money(net);
+ $("dailyNetLabel").textContent=net>0?"Profit recorded today":net<0?"Loss recorded today":"Currently breaking even";
+ $("dailyNet").style.color=net>0?"#237a45":net<0?"#b42318":"";
+ const rows=competitions.map(c=>{
+  const sold=num(c.tickets_sold),gross=sold*num(c.ticket_price),prize=num(c.prize_value);
+  const costs=transactions.filter(t=>t.type==="expense"&&String(t.competition_id)===String(c.id)).reduce((n,t)=>n+num(t.amount),0);
+  return {c,sold,gross,prize,costs,net:gross-prize-costs};
+ });
+ $("competitionProfitTable").innerHTML='<h3>Competition-by-competition estimate</h3><table><thead><tr><th>Competition</th><th>Sold</th><th>Ticket turnover*</th><th>Prize</th><th>Recorded costs</th><th>Estimated balance</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.c.title)+'</td><td>'+r.sold.toLocaleString("en-GB")+'</td><td>'+money(r.gross)+'</td><td>'+money(r.prize)+'</td><td>'+money(r.costs)+'</td><td><strong>'+money(r.net)+'</strong></td></tr>').join("")+'</tbody></table><p class="small">*Turnover is ticket price × tickets marked sold, not verified receipts. Estimate subtracts the full prize value and recorded competition expenses, but excludes payment fees, tax/VAT and unentered overheads. Treat drafts as planning only.</p>';
+}
 function renderMoneyPots(){
+ renderDailyProfit();
  const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
  const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
