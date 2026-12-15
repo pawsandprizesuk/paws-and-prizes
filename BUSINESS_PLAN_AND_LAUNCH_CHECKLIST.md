@@ -249,6 +249,36 @@ Use these as workstreams. A task is not complete merely because a box is ticked;
 - [ ] Review weekly performance, costs, Paw Fund and cash position.
 - [ ] Review monthly tax/accounting, security, customer protection and supplier performance.
 
+## 4A. Prize draw operator good-practice baseline (reviewed 15 December 2026)
+
+The Government's Voluntary Code of Good Practice for Prize Draw Operators was updated on 25 November 2026. It is a voluntary code, not a substitute for the Gambling Act, consumer law, advertising rules or legal advice. Paws & Prizes should use it as a minimum operational benchmark for any Great Britain free draw that has both paid and free entry routes.
+
+- [ ] Restrict participation to adults aged 18+ and use a reasonable age-verification process.
+- [ ] Provide a clear complaints process and appropriate dispute-resolution route where needed.
+- [ ] Do not accept credit-card payments above the Code's £250 per-player monthly limit; do not accept credit cards for instant-win draws if such draws are ever introduced.
+- [ ] Provide suitable monthly total-spend limits across all draws, either operator-set or customer-set, with the ability to set a limit to £0.
+- [ ] Provide temporary account suspension for at least six months and permanent account closure; suppress marketing during suspension. Consider a shorter pause option too.
+- [ ] Monitor activity for indicators of financial or other harm and use proportionate interventions, including stopping further participation where necessary.
+- [ ] Signpost suitable support services and responsible-participation information.
+- [ ] Allow an appropriate period between opening and concluding each draw.
+- [ ] Do not allow instant-win draws to become the majority of competitions if instant wins are ever offered.
+- [ ] Make all draw mechanics and prize allocation clear, including the use of chance and the mechanism used.
+- [ ] Use an independently supervised draw or a verifiably random, auditable computer process.
+- [ ] Explain maximum entry numbers and other useful odds information before entry where possible.
+- [ ] Make free-entry routes prominent before purchase, equally visible and genuinely no more expensive or less convenient; allow enough time for postal entries to arrive and be processed.
+- [ ] Award the advertised prize promptly; do not reduce the prize, extend the closing date or cancel solely because sales are low.
+- [ ] Explain Paw Fund/charitable contributions accurately, including calculation and timing; do not imply registered charity status without authority.
+- [ ] Review all marketing against CAP/BCAP requirements and avoid suggesting participation is a solution to financial problems or a route to financial security.
+
+**Geographical scope:** The Government Code described above focuses on Great Britain. Northern Ireland has a separate legal framework. If Paws & Prizes intends to accept entries from Northern Ireland, obtain specific legal advice on that territory before enabling it. A Great Britain compliance review must not be treated as automatic UK-wide approval.
+
+**Primary references (checked 15 December 2026):**
+- Government Voluntary Code: https://www.gov.uk/government/publications/voluntary-code-of-good-practice-for-prize-draw-operators/voluntary-code-of-good-practice-for-prize-draw-operators
+- Gambling Commission — Free draws and prize competitions: https://www.gamblingcommission.gov.uk/public-and-players/guide/page/free-draws-and-prize-competitions/
+- ASA/CAP — Free entry routes: https://www.asa.org.uk/advice-online/promotional-marketing-free-entry-routes.html
+- ASA/CAP — Promotions and competitions: https://www.asa.org.uk/topic/Promotions_and_competitions.html
+- ICO — Cookies and similar technologies: https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+
 ## 5. Social media content pillars
 
 1. **Paws & Prizes:** brand introduction, how it works, FAQs and behind-the-scenes building.
