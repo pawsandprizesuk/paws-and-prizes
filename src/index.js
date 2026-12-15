@@ -648,6 +648,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
  <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
+ <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition Growth Planner</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
  <a class="nav" href="#view-people" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</a>
@@ -718,6 +719,44 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <p id="compMessage" role="status"></p>
  </form></div>
  <div class="panel"><div class="panel-head"><h2>All competitions</h2><span class="small" id="compCount">0 competitions</span></div><div id="allComps" class="table-wrap"></div></div>
+</section>
+
+<section id="view-growth-planner" class="hidden">
+ <h1>Competition Growth Planner</h1>
+ <p class="sub">Your mostly automatic competition builder. It learns from recorded results, prepares the next draft and checks prize funding before you consider publishing.</p>
+ <div class="notice"><strong>Private planning tool — safe mode.</strong> Generated competitions are always saved as drafts. This planner never publishes, takes payments, allocates entries or runs draws. Recorded finance figures must be reconciled against real bank and payment-provider records.</div>
+ <div class="grid">
+  <div class="card"><div class="metric-label">Recommended growth stage</div><div class="metric" id="gpStage">Stage 1</div><div class="small" id="gpStageReason">Starting out — no completed competition history recorded yet.</div></div>
+  <div class="card"><div class="metric-label">Recorded ticket-sales income</div><div class="metric" id="gpSales">£0.00</div><div class="small">Manual finance ledger entries categorised as Ticket sales</div></div>
+  <div class="card"><div class="metric-label">Prize reserve recorded</div><div class="metric" id="gpPrizePot">£0.00</div><div class="small">Money movements recorded in the Prize reserve pot</div></div>
+  <div class="card"><div class="metric-label">Available after commitments</div><div class="metric" id="gpAvailable">£0.00</div><div class="small">Recorded reserve less outstanding non-demo prize commitments</div></div>
+ </div>
+ <div class="panel">
+  <div class="panel-head"><div><h2>Your next recommended competition</h2><p class="small">The suggested size increases only as recorded results and completed draws build up.</p></div><span class="pill draft" id="gpStagePill">STARTER STAGE</span></div>
+  <div class="grid">
+   <div class="card"><div class="metric-label">Ticket price</div><div class="metric" id="gpPrice">49p</div></div>
+   <div class="card"><div class="metric-label">Ticket allocation</div><div class="metric" id="gpQuantity">1,000</div></div>
+   <div class="card"><div class="metric-label">Suggested total prize fund</div><div class="metric" id="gpPrize">£200.00</div></div>
+   <div class="card"><div class="metric-label">Maximum gross ticket sales</div><div class="metric" id="gpGross">£490.00</div></div>
+  </div>
+  <div id="gpFundingMessage" class="notice">This is a demonstration draft recommendation, not permission to run a real competition.</div>
+  <div class="actions"><button class="btn primary" id="buildGrowthDraft" type="button">✨ Build my next competition draft</button><button class="btn" id="refreshGrowthPlanner" type="button">Refresh calculations</button></div>
+  <p id="gpBuildMessage" role="status"></p>
+ </div>
+ <div class="panel"><h2>How the planner grows</h2>
+  <div class="table-wrap"><table><thead><tr><th>Stage</th><th>Ticket price</th><th>Tickets</th><th>Prize fund</th><th>Maximum gross sales</th><th>Progression guide</th></tr></thead><tbody>
+   <tr><td>1 · Starter</td><td>49p</td><td>1,000</td><td>£200</td><td>£490</td><td>Starting point</td></tr>
+   <tr><td>2 · Building</td><td>49p</td><td>2,500</td><td>£500</td><td>£1,225</td><td>At least 1 recorded completed draw and £500 ticket-sales income</td></tr>
+   <tr><td>3 · Growing</td><td>99p</td><td>5,000</td><td>£1,500</td><td>£4,950</td><td>At least 3 completed draws and £2,500 ticket-sales income</td></tr>
+   <tr><td>4 · Established</td><td>99p</td><td>10,000</td><td>£3,000</td><td>£9,900</td><td>At least 5 completed draws and £7,500 ticket-sales income</td></tr>
+   <tr><td>5 · Flagship</td><td>99p</td><td>25,000</td><td>£7,500</td><td>£24,750</td><td>At least 10 completed draws and £20,000 ticket-sales income</td></tr>
+  </tbody></table></div>
+  <p class="small">These are cautious example planning stages, not sales forecasts or guarantees. Ticket-sales income is manually recorded at present and is not automatically verified. A higher stage is only a recommendation; it does not prove demand or affordability.</p>
+ </div>
+ <div class="panel"><h2>How prize protection works</h2>
+  <ul><li>Before a real competition can be approved, its full advertised prize fund must already be secured.</li><li>The planner compares the recorded Prize reserve with outstanding prize commitments.</li><li>If funding is insufficient, it will clearly flag the shortfall and keep the generated competition as a draft.</li><li>It never delays a draw, changes odds, withholds a winner or reduces an advertised prize because sales are low.</li></ul>
+  <p class="small">This is an internal planning check, not a bank balance, legal approval, tax calculation or substitute for professional review.</p>
+ </div>
 </section>
 
 <section id="view-orders" class="hidden">
@@ -1270,6 +1309,53 @@ function renderPrizeCommitments(){
  const unassigned=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="prize cost"&&!t.competition_id).reduce((n,t)=>n+num(t.amount),0);
  target.innerHTML='<table><thead><tr><th>Competition</th><th>Status</th><th>Prize value</th><th>Paid and recorded</th><th>Outstanding</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.competition.title)+'</strong><div class="small">ID '+esc(r.competition.id)+'</div></td><td>'+statusPill(r.competition.status)+'</td><td>'+money(r.planned)+'</td><td>'+money(r.paid)+'</td><td>'+(r.isDraft?'<span class="small">Planned draft</span>':money(r.outstanding))+'</td></tr>').join('')+'</tbody></table>'+(unassigned?'<div class="notice">Unassigned prize-cost expenses: '+money(unassigned)+'. Add a competition ID so they can be matched to a prize.</div>':'');
 }
+function growthPlannerData(){
+ const ticketSales=transactions.filter(t=>t.type==="income"&&String(t.category||"").trim().toLowerCase()==="ticket sales").reduce((n,t)=>n+num(t.amount),0);
+ const completed=drawRecords.length;
+ let stage=1;
+ if(completed>=10&&ticketSales>=20000)stage=5;
+ else if(completed>=5&&ticketSales>=7500)stage=4;
+ else if(completed>=3&&ticketSales>=2500)stage=3;
+ else if(completed>=1&&ticketSales>=500)stage=2;
+ const plans={
+  1:{price:0.49,quantity:1000,prize:200,name:"Starter"},
+  2:{price:0.49,quantity:2500,prize:500,name:"Building"},
+  3:{price:0.99,quantity:5000,prize:1500,name:"Growing"},
+  4:{price:0.99,quantity:10000,prize:3000,name:"Established"},
+  5:{price:0.99,quantity:25000,prize:7500,name:"Flagship"}
+ };
+ const plan=plans[stage];
+ const completedReason=completed+" completed draw"+(completed===1?"":"s")+" recorded";
+ const salesReason=money(ticketSales)+" ticket-sales income recorded";
+ let reason="Starting point — complete a real competition and record its reconciled results before moving up.";
+ if(stage>1)reason=completedReason+" · "+salesReason+".";
+ let reserve=potMovements.filter(m=>m.pot_key==="prize").reduce((n,m)=>n+(m.movement_type==="allocate"?num(m.amount):-num(m.amount)),0);
+ const demoWords=c=>[c.title,c.theme,c.description,c.rules].join(" ").toLowerCase();
+ const obligations=prizeCommitmentData().filter(r=>!/(demo|test|preview)/.test(demoWords(r.competition))).reduce((n,r)=>n+r.outstanding,0);
+ return {stage,plan,ticketSales,completed,reserve,obligations,available:reserve-obligations,reason};
+}
+function renderGrowthPlanner(){
+ const host=$("gpStage");if(!host)return;
+ const g=growthPlannerData(),p=g.plan;
+ $("gpStage").textContent="Stage "+g.stage+" · "+p.name;
+ $("gpStageReason").textContent=g.reason;
+ $("gpSales").textContent=money(g.ticketSales);
+ $("gpPrizePot").textContent=money(g.reserve);
+ $("gpAvailable").textContent=money(g.available);
+ $("gpPrice").textContent=money(p.price);
+ $("gpQuantity").textContent=p.quantity.toLocaleString("en-GB");
+ $("gpPrize").textContent=money(p.prize);
+ $("gpGross").textContent=money(p.price*p.quantity);
+ $("gpStagePill").textContent=p.name.toUpperCase()+" STAGE";
+ const funding=$("gpFundingMessage");
+ if(g.available>=p.prize){
+  funding.textContent="The recorded reserve appears to cover this example prize fund. Reconcile the money against your bank records and obtain the required legal and operational approvals before any real competition is considered.";
+  funding.className="notice good";
+ }else{
+  funding.textContent="Demo drafts only: the recorded prize reserve is "+money(Math.max(0,g.available))+", while this example prize fund is "+money(p.prize)+". Shortfall: "+money(Math.max(0,p.prize-g.available))+". Do not publish a real competition until the full prize fund is secured.";
+  funding.className="notice";
+ }
+}
 function renderMoneyPots(){
  const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
  const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
@@ -1377,7 +1463,7 @@ function render(){
  $("transactions").innerHTML=transactionTable(transactions);
  renderPrizeCommitments();
  $("applications").innerHTML=applicationTable(applications);renderFundPayments();
- $("ticketTable").innerHTML=compTable(competitions);renderWinners();
+ $("ticketTable").innerHTML=compTable(competitions);renderWinners();renderGrowthPlanner();
  $("reportComps").innerHTML=compTable(competitions);
  $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
@@ -1451,7 +1537,7 @@ async function createCompetitionArtwork(){
   const words=title.split(/\\s+/);let line="",y=250,lines=[];for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1040&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);
   lines.slice(0,3).forEach(t=>{ctx.fillText(t,70,y);y+=76});
   ctx.fillStyle="#f4c542";ctx.font="bold 42px Arial";ctx.fillText((value("cPrize").trim()||"WIN A GREAT PRIZE").slice(0,42),70,Math.min(540,y+45));
-  ctx.fillStyle="#ffffff";ctx.font="28px Arial";ctx.fillText("ENTER FOR YOUR CHANCE TO WIN",70,620);
+  ctx.fillStyle="#ffffff";ctx.font="bold 25px Arial";ctx.fillText(value("cStatus")==="live"?"ENTER FOR YOUR CHANCE TO WIN":"DEMO PREVIEW ONLY · NOT OPEN FOR ENTRY",70,620);
   ctx.font="100px Arial";ctx.fillText("🐾",1010,125);
   let data=canvas.toDataURL("image/jpeg",.78);for(let q=.68;q>=.42&&data.length>800000;q-=.08)data=canvas.toDataURL("image/jpeg",q);
   if(data.length>850000)throw new Error("The artwork is too large to save. Try a smaller or simpler photo.");
@@ -1460,6 +1546,45 @@ async function createCompetitionArtwork(){
  }catch(err){message.textContent=err.message||"Could not create artwork."}
 }
 $("createArtwork").addEventListener("click",createCompetitionArtwork);
+async function buildGrowthCompetitionDraft(){
+ const button=$("buildGrowthDraft"),message=$("gpBuildMessage");
+ button.disabled=true;message.textContent="Preparing your competition, prize package and artwork…";
+ try{
+  const g=growthPlannerData(),p=g.plan;
+  openComp(null);
+  $("cTitle").value=["The Little Paws Big Win","The Paws & Prizes Cash Club","The Golden Paw Giveaway","The Pawsome Prize Party","The Golden Paw Mega Giveaway"][g.stage-1];
+  $("cTheme").value="DEMO PREVIEW · Growth Planner Stage "+g.stage;
+  $("cDescription").value="DEMO PREVIEW ONLY — This competition has been prepared by the Paws & Prizes Growth Planner for private website testing. It is not open for entry. No tickets can be purchased, no payments are accepted and no real prize is being offered. Prize package: £100 grand prize, two £25 prizes and five £10 prizes in the starter example. The prize breakdown and artwork are editable in Admin.";
+  const prizeLines=g.stage===1?"£100 grand prize + 2 × £25 cash prizes + 5 × £10 cash prizes (8 demo prize positions)":
+   "Multiple cash prizes with a total planned prize value of "+money(p.prize)+" (demo prize package — edit the individual awards before any real promotion).";
+  $("cPrize").value=prizeLines;
+  $("cPrizeValue").value=p.prize;
+  $("cQuantity").value=p.quantity;
+  $("cPrice").value=p.price.toFixed(2);
+  $("cStart").value="";$("cClosing").value="";$("cStatus").value="draft";
+  $("cRules").value="PRIVATE DEMO PREVIEW ONLY. This saved draft is not an invitation to enter and is not a live prize promotion. No entries, ticket purchases, payments, prize allocation or draw are available. Before any real promotion, the full prize package, entry routes, eligibility, terms, draw arrangements, prize funding and legal compliance must be independently reviewed and approved. Never change the advertised prize or delay a draw because sales are low.";
+  $("cPrizeIcons").value="1 | 🏆 | Grand prize\n2 | 🐾 | Cash prize\n4 | 🐾 | Cash prize";
+  $("cGallery").value="";$("cImage").value="";$("cPhotoFile").value="";
+  await createCompetitionArtwork();
+  if(!$("cImage").value)throw new Error("The artwork could not be created. You can try again or add your own photo.");
+  const data=competitionDraftFromForm();
+  if(data.prize_icons_error)throw new Error(data.prize_icons_error);
+  const saved=await api("/api/admin/competitions",{method:"POST",body:JSON.stringify({
+   title:data.title,theme:data.theme,description:data.description,prize:data.prize,prize_value:data.prize_value,
+   ticket_quantity:data.ticket_quantity,ticket_price:data.ticket_price,start_date:"",closing_date:"",
+   status:"draft",tickets_sold:0,image_url:data.image_url,gallery_images:"",rules:data.rules,prize_icons:data.prize_icons
+  })});
+  await loadAll();
+  $("compFormPanel").classList.add("hidden");
+  message.textContent="Your Stage "+g.stage+" competition draft has been saved (ID "+saved.id+"). It has not been published. Find it under Competitions to review or edit.";
+  message.className="good";
+ }catch(err){
+  message.textContent=err.message||"The draft could not be created.";
+  message.className="error";
+ }finally{button.disabled=false}
+}
+$("buildGrowthDraft").addEventListener("click",buildGrowthCompetitionDraft);
+$("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$("gpBuildMessage").textContent="Growth calculations refreshed from the records currently saved in Admin.";});
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
