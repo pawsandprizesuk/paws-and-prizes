@@ -812,7 +812,8 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <div class="card"><div class="small">Page views · last 30 days</div><div class="stat" id="biViews30">—</div></div>
   <div class="card"><div class="small">Private test accounts</div><div class="stat" id="biTestAccounts">—</div></div>
  </div>
- <div class="panel"><div class="panel-head"><h2>Where visitors come from</h2><button class="btn" type="button" id="refreshBusinessIntel">Refresh figures</button></div><div id="biSources" class="empty">Loading traffic sources…</div></div>
+ <div class="panel"><div class="panel-head"><h2>Website traffic · last 30 days</h2><button class="btn" type="button" id="refreshBusinessIntel">Refresh figures</button></div><p class="small">Daily recorded page views. The graph will become more useful as real visitors arrive.</p><div id="biTrafficGraph" class="empty">Loading graph…</div></div>
+ <div class="panel"><h2>Where visitors come from</h2><div id="biSources" class="empty">Loading traffic sources…</div></div>
  <div class="panel"><h2>Most viewed pages · last 30 days</h2><div id="biPages" class="empty">Loading page activity…</div></div>
  <div class="panel"><h2>What the figures mean</h2><ul><li>Page views count page loads, not individual people.</li><li>Traffic source is based on campaign tags or the referring website where available.</li><li>Test accounts are shown separately; they are not paying customers.</li><li>Sales, cash received, costs, prize commitments and profit will only be forecast from verified records.</li></ul></div>
  <p id="biMessage" role="status"></p>
@@ -1432,6 +1433,18 @@ async function loadBusinessIntelligence(){
   $("biViews7").textContent=Number(d.views_7d||0).toLocaleString("en-GB");
   $("biViews30").textContent=Number(d.views_30d||0).toLocaleString("en-GB");
   $("biTestAccounts").textContent=Number(d.private_test_accounts||0).toLocaleString("en-GB");
+  const series=Array.isArray(d.daily_views)?d.daily_views:[];
+  const graph=$("biTrafficGraph");
+  if(graph){
+   if(!series.length){graph.innerHTML='<div class="notice">No daily traffic recorded yet. The graph will start plotting once visitors browse the website.</div>';}
+   else{
+    const vals=series.map(x=>Number(x.views)||0),max=Math.max(1,...vals),w=640,h=190,l=34,r=12,t=12,b=30,pw=w-l-r,ph=h-t-b;
+    const points=vals.map((v,i)=>{const x=l+(vals.length===1?pw/2:i*pw/(vals.length-1));const y=t+ph-(v/max)*ph;return x.toFixed(1)+","+y.toFixed(1)}).join(" ");
+    const dots=vals.map((v,i)=>{const x=l+(vals.length===1?pw/2:i*pw/(vals.length-1)),y=t+ph-(v/max)*ph;return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3" fill="#bd9224"><title>'+esc(series[i].day)+': '+v+' views</title></circle>'}).join("");
+    const labels=series.map((x,i)=>i===0||i===vals.length-1||i%7===0?'<text x="'+(l+(vals.length===1?pw/2:i*pw/(vals.length-1))).toFixed(1)+'" y="'+(h-8)+'" text-anchor="middle" font-size="10" fill="#777">'+esc(String(x.day).slice(5))+'</text>':"").join("");
+    graph.innerHTML='<div style="width:100%;overflow:hidden"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Daily website page views over the last 30 days" style="width:100%;height:auto;display:block"><line x1="'+l+'" y1="'+(t+ph)+'" x2="'+(w-r)+'" y2="'+(t+ph)+'" stroke="#ddd"/><polyline points="'+points+'" fill="none" stroke="#bd9224" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+dots+labels+'</svg></div><p class="small">Highest day: '+Math.max(...vals).toLocaleString("en-GB")+' page views.</p>';
+   }
+  }
   $("biSources").innerHTML=d.sources.length? "<table><thead><tr><th>Source</th><th>Page views · 30 days</th></tr></thead><tbody>"+d.sources.map(x=>"<tr><td>"+esc(x.traffic_source)+"</td><td>"+Number(x.views).toLocaleString("en-GB")+"</td></tr>").join("")+"</tbody></table>":"No tracked traffic yet.";
   $("biPages").innerHTML=d.top_pages.length? "<table><thead><tr><th>Page</th><th>Views · 30 days</th></tr></thead><tbody>"+d.top_pages.map(x=>"<tr><td>"+esc(x.page_path)+"</td><td>"+Number(x.views).toLocaleString("en-GB")+"</td></tr>").join("")+"</tbody></table>":"No page views recorded yet.";
   $("biMessage").textContent=d.note;
@@ -2218,8 +2231,9 @@ export default {
           const totals=await env.DB.prepare("SELECT COUNT(*) AS page_views, SUM(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_7d, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS views_30d FROM site_metrics").first();
           const pages=await env.DB.prepare("SELECT page_path,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY page_path ORDER BY views DESC LIMIT 8").all();
           const sources=await env.DB.prepare("SELECT traffic_source,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY traffic_source ORDER BY views DESC LIMIT 8").all();
+          const daily=await env.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").all();
           const signups=await env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS last_30d FROM test_members").first();
-          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages:pages.results||[],sources:sources.results||[],private_test_accounts:Number(signups?.total||0),test_accounts_30d:Number(signups?.last_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
+          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages:pages.results||[],sources:sources.results||[],daily_views:daily.results||[],private_test_accounts:Number(signups?.total||0),test_accounts_30d:Number(signups?.last_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
         }
 
         if (adminTestMembers) {
