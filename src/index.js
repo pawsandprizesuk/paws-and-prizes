@@ -2595,7 +2595,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v2","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
