@@ -649,6 +649,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
  <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition Growth Planner</a>
+ <a class="nav" href="#view-social-growth" data-view="social-growth">📱 &nbsp; Social media growth</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
  <a class="nav" href="#view-people" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</a>
@@ -759,6 +760,22 @@ table{min-width:640px}footer{padding-bottom:32px}}
  </div>
 </section>
 
+<section id="view-social-growth" class="hidden">
+ <h1>Social media growth</h1>
+ <p class="sub">Keep your channels together and record follower baselines while we prepare secure platform connections.</p>
+ <div class="notice"><strong>Connection status: not connected yet.</strong> Follower figures entered here are manual records, not live platform data. Automatic updates and post engagement will need approved connections to each platform. Never enter your social-media passwords here.</div>
+ <form id="socialMetricsForm" class="panel">
+  <div class="panel-head"><div><h2>Your social channels</h2><p class="small">Add your profile link and current follower/subscriber count. Save again when the numbers change.</p></div></div>
+  <div class="grid">
+   <div class="card"><h3>Facebook</h3><label>Page link</label><input id="smFacebookUrl" type="url" placeholder="https://facebook.com/yourpage"><label>Followers</label><input id="smFacebookFollowers" type="number" min="0" step="1" placeholder="0"></div>
+   <div class="card"><h3>Instagram</h3><label>Profile link</label><input id="smInstagramUrl" type="url" placeholder="https://instagram.com/youraccount"><label>Followers</label><input id="smInstagramFollowers" type="number" min="0" step="1" placeholder="0"></div>
+   <div class="card"><h3>TikTok</h3><label>Profile link</label><input id="smTiktokUrl" type="url" placeholder="https://tiktok.com/@youraccount"><label>Followers</label><input id="smTiktokFollowers" type="number" min="0" step="1" placeholder="0"></div>
+   <div class="card"><h3>YouTube</h3><label>Channel link</label><input id="smYoutubeUrl" type="url" placeholder="https://youtube.com/@yourchannel"><label>Subscribers</label><input id="smYoutubeFollowers" type="number" min="0" step="1" placeholder="0"></div>
+  </div>
+  <button class="btn primary" id="saveSocialMetrics" type="submit">Save social figures</button><p id="socialMetricsMessage" role="status"></p>
+ </form>
+ <div class="panel"><h2>What we'll add next</h2><ul><li>Follower growth over time, with dated snapshots.</li><li>Reach, views, likes, comments and engagement per platform.</li><li>Which posts send visitors to Paws &amp; Prizes.</li><li>Website registrations and sales attributed to each channel.</li><li>Automatic refresh after each platform connection is approved.</li></ul><p class="small">The platforms have different permissions and reporting rules. We will use official integrations where available; no guessed or fabricated figures.</p></div>
+</section>
 <section id="view-orders" class="hidden">
  <h1>Customers &amp; orders</h1><p class="sub">Keep a manual record of customer enquiries and order details while the payment system is being selected.</p>
  <div class="notice"><strong>Manual records only:</strong> this page does not take payments, confirm transactions, allocate tickets or prove that money has arrived. Do not mark an order as paid based only on a customer message.</div>
@@ -1367,6 +1384,14 @@ function renderMoneyPots(){
  const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
+function renderSocialMetrics(){
+ ["facebook","instagram","tiktok","youtube"].forEach(k=>{
+  const cap=k[0].toUpperCase()+k.slice(1);
+  const url=$("sm"+cap+"Url"),followers=$("sm"+cap+"Followers");
+  if(url)url.value=ownerSettings["social_"+k+"_url"]||"";
+  if(followers)followers.value=ownerSettings["social_"+k+"_followers"]||"";
+ });
+}
 function renderSettingsForm(){
  $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
  $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
@@ -1476,7 +1501,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members")
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -1712,6 +1737,18 @@ $("maintenanceButton").addEventListener("click",async()=>{
  if(!confirm("Switch the public website to maintenance mode? Your private admin will remain available."))return;
  try{await api("/api/admin/launch",{method:"POST",body:JSON.stringify({action:"maintenance"})});setMessage("launchMessage","Website switched to maintenance mode.",true);await loadLaunchControl();}
  catch(err){setMessage("launchMessage",err.message);}
+});
+$("socialMetricsForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={};
+ ["facebook","instagram","tiktok","youtube"].forEach(k=>{
+  const cap=k[0].toUpperCase()+k.slice(1);
+  data["social_"+k+"_url"]=value("sm"+cap+"Url").trim();
+  data["social_"+k+"_followers"]=value("sm"+cap+"Followers").trim();
+ });
+ const button=$("saveSocialMetrics");button.disabled=true;
+ try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};setMessage("socialMetricsMessage","Social channel figures saved. These are manual figures until official connections are set up.",true)}
+ catch(err){setMessage("socialMetricsMessage",err.message)}finally{button.disabled=false}
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -2371,7 +2408,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v2","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v2","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
