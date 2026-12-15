@@ -161,14 +161,15 @@ The final terms must explain which balances can be withdrawn, any lawful withdra
 
 Paws & Prizes intends to make participation adult-only and to support safer participation. Before launch, the service should provide:
 - a clear 18+ restriction and proportionate age-verification process;
-- a customer-set monthly spend limit, including the ability to set it to £0, or another suitable and proportionate enforceable limit;
-- a temporary suspension option and permanent account-closure option;
-- no marketing or participation during a suspension;
+- a customer-set monthly total spend limit across all draws, available before further entries and including the ability to set it to £0; the operator must ensure the limit cannot be exceeded;
+- a credit-card control aligned with the Government Code: no more than £250 per player per month for credit-card payments, and no credit-card payments at all for instant-win draws; the business should consider avoiding credit cards altogether at launch;
+- a temporary suspension option lasting at least six months, plus permanent account closure; any shorter “pause” is an additional option, not a substitute;
+- no entries or marketing during a suspension;
 - monitoring for indicators of financial or other harm, with proportionate intervention and the ability to prevent further entries;
 - clear signposting to independent support, such as Citizens Advice, National Debtline, MoneyHelper, Samaritans or Mind, where appropriate;
 - responsible advertising that does not suggest draws solve financial problems, replace employment or provide financial security.
 
-The Government's Voluntary Code of Good Practice for Prize Draw Operators, updated 25 November 2026, is a relevant Great Britain good-practice baseline. It is voluntary and does not replace law. The exact applicability and any differences for Northern Ireland must be checked before deciding geographic coverage.
+The Government's Voluntary Code of Good Practice for Prize Draw Operators, updated 25 November 2026, is a relevant Great Britain good-practice baseline. It includes a £250 monthly credit-card cap per player (and no credit cards for instant-win draws), enforceable monthly spend limits with a £0 option, minimum six-month temporary suspension, harm monitoring and support signposting, transparent free-entry information and auditable fair draws. It is voluntary and does not replace law. The exact applicability and any differences for Northern Ireland must be checked before deciding geographic coverage.
 
 **Important:** these are product requirements, not promises that can be made until the controls exist and have been tested.
 
