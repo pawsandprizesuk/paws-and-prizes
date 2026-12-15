@@ -1927,6 +1927,18 @@ export default {
         )));
       }
 
+      // Safe public demo feed: show owner-published test competitions while the site remains in setup mode.
+      // This endpoint exposes display-only fields and never enables entries, checkout or ticket allocation.
+      if (path === "/api/demo-competitions" && method === "GET") {
+        await ensureTables(env);
+        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if (mode?.setting_value === "live") return json([]);
+        const result = await env.DB.prepare(
+          "SELECT id,title,description,prize,prize_value,image_url,status FROM competitions WHERE status='live' ORDER BY id DESC"
+        ).all();
+        return json(result.results || []);
+      }
+
       // Public website can only retrieve published competitions after launch.
       if (path === "/api/competitions" && method === "GET") {
         await ensureTables(env);
