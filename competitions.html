@@ -3,5 +3,18 @@ const list=document.getElementById('list'),search=document.getElementById('searc
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(){const q=search.value.trim().toLowerCase();const rows=all.filter(x=>(x.title+' '+(x.description||'')).toLowerCase().includes(q));list.innerHTML=rows.length?rows.map(x=>'<article class="panel"><img class="card-image" src="'+esc(x.image_url||'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=900&q=80')+'" alt=""><div style="padding-top:14px"><span class="tag">DEMO · NOT OPEN FOR ENTRY</span><h2 style="margin:10px 0 6px">'+esc(x.title)+'</h2><p class="muted">'+esc(x.description||'Discover this prize preview.')+'</p><div class="price">'+esc(x.prize||'Prize details coming soon')+' <small class="muted">demo preview</small></div><p class="muted" style="margin-top:10px">No entries or payments are possible during this preview.</p><span class="btn" aria-disabled="true" style="display:block;margin-top:15px;width:100%;opacity:.72;text-align:center">Preview only · entry disabled</span></div></article>').join(''):'<div class="empty">No competitions match that search just yet.</div>'}
 search.addEventListener('input',render);
-fetch('/api/demo-competitions',{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{all=Array.isArray(data)?data:[];render();if(!all.length)list.innerHTML='<div class="empty"><strong>No demo competitions to preview just yet 🐾</strong><br>We're getting the prizes ready. Check back soon!</div>'}).catch(()=>list.innerHTML='<div class="empty">We couldn't load competitions just now. Please try again shortly.</div>');
+async function loadDemoCompetitions(){
+  try{
+    const response=await fetch('/api/demo-competitions',{headers:{Accept:'application/json'},cache:'no-store'});
+    if(!response.ok)throw Error();
+    all=await response.json();
+    if(!Array.isArray(all))all=[];
+    render();
+    if(!all.length)list.innerHTML='<div class="empty"><strong>No demo competitions to preview just yet 🐾</strong><br>We\'re getting the prizes ready. Check back soon!</div>';
+  }catch(error){
+    list.innerHTML='<div class="empty">We couldn\'t load competitions just now. Please try again shortly.</div>';
+  }
+}
+loadDemoCompetitions();
+setInterval(()=>{if(!document.hidden)loadDemoCompetitions()},15000);
 </script></body></html>
