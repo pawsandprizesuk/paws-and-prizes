@@ -1017,15 +1017,21 @@ table{min-width:640px}footer{padding-bottom:32px}}
   <p><strong>Not ready to trade yet:</strong> legal approval, an approved payment provider, customer accounts, secure checkout, ticket automation and full testing still need completing. Keep the site in setup mode.</p>
   <p><strong>Our provisional launch target: 1 June 2027.</strong> This is a planning date, not a promise. We will move it if a solicitor, payment provider or technical test says more time is needed.</p>
  </div>
+ <div class="panel" style="border-left:5px solid var(--gold)">
+  <h2>Your launch position</h2>
+  <p><strong>Already built:</strong> public website foundation, private mobile Admin, competition manager and drafts, traffic graph, manual social growth tracker, growth planner, finance ledger, Paw Fund records and private test foundations.</p>
+  <p><strong>Part-built or awaiting verification:</strong> end-to-end competition publishing, customer journey, financial calculations, customer protection controls and operational workflows.</p>
+  <p><strong>Not approved for real trading:</strong> legal model, payment provider, full free-entry process, live payment reconciliation, complete policies, age and player-protection checks, security testing and final accountant/legal sign-off.</p>
+  <p><strong>Important:</strong> the public website and paid entry must remain in setup/testing mode. A tick in this checklist is a progress record, not proof of legal compliance or automatic launch approval.</p>
+ </div>
  <div class="panel">
-  <h2>Accelerated launch countdown</h2>
-  <div class="notice"><strong>Earliest target: within 3–4 weeks.</strong> This is an ambitious target, not a guaranteed date. It depends on prompt legal advice, written payment-provider approval and every technical and safety test passing. If an external approval takes longer, the launch moves — we do not bypass the gate.</div>
-  <div class="plan-group"><h3>STEP 1 · Immediately — first 48 hours</h3><p><strong>Your job:</strong> Contact Business Lincolnshire for the earliest start-up appointment and find a solicitor who specifically understands UK prize competitions. Send them the current competition model, entry routes, draft rules and Paw Fund plan.</p><p><strong>Our job:</strong> Freeze the launch scope to one simple first competition and identify the exact technical work still outstanding. Keep the public website in its restored design and keep paid entry switched off.</p></div>
-  <div class="plan-group"><h3>STEP 2 · Days 1–5 — legal model and business decisions</h3><p><strong>Your job:</strong> Request an urgent fixed-fee legal review. Get written answers on the competition structure, free-entry route, skill question if applicable, rules, draw process, advertising and customer protections. Ask an accountant about business structure, tax and records.</p><p><strong>Gate:</strong> We do not activate paid competitions or apply misleading wording until the model and rules have been reviewed.</p></div>
-  <div class="plan-group"><h3>STEP 3 · Days 3–14 — payments and core website build</h3><p><strong>Your job:</strong> Approach suitable payment providers with the reviewed model and request written acceptance.</p><p><strong>Our job:</strong> Complete and test secure customer accounts, email verification, password reset, approved checkout, verified payment notifications, automatic ticket allocation, free-entry handling, refunds, ticket limits and auditable winner records.</p><p><strong>Gate:</strong> No live checkout without written provider approval and working payment verification.</p></div>
-  <div class="plan-group"><h3>STEP 4 · Days 10–18 — launch essentials</h3><p><strong>Your job:</strong> Select one affordable first prize and confirm it can be supplied. Prepare customer support and launch social content.</p><p><strong>Our job:</strong> Finish the launch rules and policy pages, age and customer-protection checks, security and backups, finance reconciliation and clear Paw Fund information. Keep optional extras out of the critical path if they are not needed for safe first launch.</p></div>
-  <div class="plan-group"><h3>STEP 5 · Days 18–28 — full testing and launch decision</h3><p><strong>Our job:</strong> Run the complete customer journey on mobile with test accounts and test payments. Check failed payments never create tickets, refunds work, free entries are handled correctly, ticket limits hold, draws are auditable and winner records are accurate.</p><p><strong>Your job:</strong> Obtain final legal and payment-provider sign-offs, confirm prize fulfilment and customer support, and review the final launch checklist.</p><p><strong>Final gate:</strong> The admin launch control stays locked until all mandatory legal, payment, security and technical checks pass. If any approval or test is outstanding, we postpone rather than risk customers' money.</p></div>
-  <p class="small"><strong>Keep for after the first safe launch:</strong> optional enhancements such as expanded Pawsome Pal profiles and paid Feed a Friend features can follow once the core competition journey is proven. The existing pet preview and restored public design remain in place.</p>
+  <h2>Our build programme</h2>
+  <div class="notice"><strong>We are working in controlled stages, not promising an arbitrary launch date.</strong> First establish the lawful model and business structure; then complete customer and payment systems; then test and obtain external approvals. Anything that could put customer money, prize delivery or legal compliance at risk stays locked.</div>
+  <div class="plan-group"><h3>Stage 1 · Legal and business blueprint</h3><p><strong>Prepared here:</strong> competitor feature benchmark, requirements register, draft policy inventory, operating model and questions for a specialist solicitor and accountant.</p><p><strong>External decision needed:</strong> written advice on the exact competition/free-entry model, company structure, tax and geographic eligibility.</p></div>
+  <div class="plan-group"><h3>Stage 2 · Build the operating platform</h3><p>Complete customer accounts, approved payments, free-entry processing, ticket allocation, wallet accounting, refunds, draw audit records, customer support and operational alerts. No live payments until the provider approves the model in writing.</p></div>
+  <div class="plan-group"><h3>Stage 3 · Policies and protections</h3><p>Prepare the complete customer policy library and internal procedures, then have legally sensitive documents reviewed before publication. Include age checks, spend limits, suspension, complaints, privacy, cookies, advertising and Paw Fund transparency.</p></div>
+  <div class="plan-group"><h3>Stage 4 · Finance and owner control centre</h3><p>Connect verified payment and settlement data, actual costs, refunds, prize commitments and tax provisions. Show the difference between turnover, cash, accounting profit, retained profit and dividends that may legally be declared.</p></div>
+  <div class="plan-group"><h3>Stage 5 · Test, sign off and launch</h3><p>Run full mobile tests, security checks, payment simulations, free-entry tests, draw audits and prize fulfilment rehearsals. Launch only after mandatory legal, payment, financial and technical gates have been signed off.</p></div>
  </div>
  <div class="panel"><h2>Who to contact — in this order</h2><ol><li><strong>Business adviser — first:</strong> Business Lincolnshire, <a href="mailto:businesslincolnshire@lincolnshire.gov.uk">businesslincolnshire@lincolnshire.gov.uk</a>, 01522 782067. Free start-up guidance and signposting.</li><li><strong>Solicitor — second:</strong> find one with specific prize competition/promotional law experience. Ask for a fixed-fee review of the exact model and terms.</li><li><strong>Accountant — third:</strong> a small-business accountant who explains company setup, bookkeeping, tax, VAT and cash flow in plain English.</li><li><strong>Payment provider — after legal advice:</strong> approach specialist providers and disclose the full model. Get written acceptance before integration.</li><li><strong>Prize suppliers — once the model is clear:</strong> obtain written quotes/availability and keep invoices or supply agreements.</li></ol><p><strong>What to say to the adviser:</strong> “I am starting Paws &amp; Prizes UK, an online pet-themed prize competition website. I have built an early website and admin system, but I have never run a business before. I need help understanding the right legal business structure, funding, cash-flow planning and the order I should do everything in. Can I have a start-up adviser appointment?”</p></div>
  <div class="panel"><h2>Your simple business plan</h2><p><strong>What we offer:</strong> carefully managed online prize competitions for UK adults, with clear rules and fair entry arrangements.</p><p><strong>Who it is for:</strong> adult pet lovers and people who enjoy prize competitions.</p><p><strong>Why customers may choose us:</strong> friendly pet-themed branding, clear competition information, a personal Pawsome Pal and transparent Paw Fund updates.</p><p><strong>How we earn:</strong> only through a legally approved competition model and approved payment provider. Every competition must cover its prize, fees, marketing, refunds, operating costs and tax before we assume there is profit.</p><p><strong>How we start:</strong> one affordable prize and one competition. Test the process, look after customers and grow only when the figures and systems prove reliable.</p><p><strong>Our promise:</strong> never promise a prize we cannot supply, never treat estimated sales as cleared money and never imply the Paw Fund is a registered charity unless that is legally true.</p></div>
@@ -1489,34 +1495,106 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
 }
 const PLAN_GROUPS=[
- ["1. Start immediately",[
-  "Contact Business Lincolnshire and request the earliest start-up adviser appointment",
-  "Prepare a one-page explanation of the competition model, entry routes, prizes and Paw Fund",
-  "Find a UK solicitor experienced in prize competitions and request an urgent fixed-fee review"
+ ["1. Company, ownership and money",[
+  "Choose the legal business structure and confirm who owns the shares and in what percentages",
+  "Confirm directors, company registration details, registered office and Companies House filings if using a limited company",
+  "Open a dedicated business bank account and separate business money from personal money",
+  "Agree bookkeeping, record retention, accounting year and accountant support",
+  "Get written accountant advice on Corporation Tax, VAT, payroll, dividends and director duties",
+  "Set up a documented process for monthly accounts, bank reconciliation and management reports"
  ]],
- ["2. Legal and business decisions — days 1–5",[
-  "Get written advice on the exact competition model, free-entry route, rules, draws and advertising",
-  "Ask an accountant about the right business structure, tax, records and business banking",
-  "Confirm the launch rules and customer-protection requirements before enabling paid entry"
+ ["2. Competition law and fair entry",[
+  "Obtain specialist written legal advice on the exact paid-entry plus free-entry model under the Gambling Act 2005",
+  "Confirm the free-entry route is genuinely free, no less convenient, equally promoted and properly recorded",
+  "Confirm the free-entry route is visible before checkout and gives entries the same chance as paid entries",
+  "Approve the competition rules, entry limits, eligibility, opening and closing rules and draw procedure",
+  "Confirm how each prize is funded and secured before a competition opens",
+  "Confirm advertised prizes, closing dates and winner selection cannot be changed unfairly due to low sales",
+  "Approve the random selection method, audit evidence, independent oversight where needed and dispute process",
+  "Confirm the geographic eligibility rules, including separate advice for Northern Ireland if UK-wide entry is intended"
  ]],
- ["3. Payments and core build — days 3–14",[
-  "Apply to suitable payment providers using the legally reviewed business model and request written acceptance",
-  "Complete secure customer registration, login, email verification and password reset",
-  "Complete approved checkout, verified payment webhooks and automatic ticket allocation",
-  "Complete free-entry handling, refunds, ticket limits, auditable draws and winner records"
+ ["3. Customer policies and website disclosures",[
+  "Draft and obtain legal approval for the main Website Terms of Use",
+  "Draft and obtain legal approval for the General Competition Terms and individual competition rules",
+  "Publish clear Free Entry Policy and step-by-step free-entry instructions on every relevant competition",
+  "Publish a Privacy Notice covering data collected, purposes, lawful bases, retention, rights and contact details",
+  "Implement a compliant Cookie Policy and consent controls for non-essential cookies",
+  "Publish Refunds, Cancellations and Payment Policy consistent with consumer law and payment-provider rules",
+  "Publish Wallet, Prize Credit and Withdrawal Policy, including optional wallet use and failed-payment handling",
+  "Publish Winner Selection, Verification, Prize Delivery and Cash Prize Payment Policy",
+  "Publish Complaints and Disputes Policy with response times and escalation route",
+  "Publish Responsible Participation, Account Suspension and Account Closure information",
+  "Publish Promoter identity, registered details, postal address and customer support contact information",
+  "Publish Paw Fund contribution wording that accurately explains the calculation, timing and whether it is a registered charity"
  ]],
- ["4. Launch essentials — days 10–18",[
-  "Choose one affordable first prize and confirm availability and fulfilment",
-  "Finalise terms, competition rules, privacy, cookies, complaints and customer support information",
-  "Complete age checks, fraud controls, security, backups and Paw Fund wording",
-  "Prepare launch social accounts and a small batch of launch content"
+ ["4. Player protection and responsible participation",[
+  "Restrict entry to adults aged 18 or over and implement proportionate age verification",
+  "Implement customer-set or operator-set spend limits across all competitions, including a zero limit",
+  "Implement temporary suspension, permanent closure and marketing suppression during suspension",
+  "Create monitoring and intervention procedures for signs of financial or other harm",
+  "Display responsible participation guidance and appropriate support signposting",
+  "Review the Government Voluntary Code of Good Practice for Prize Draw Operators and record the approach to each relevant measure",
+  "Review advertising against CAP and BCAP requirements and prevent under-18 or vulnerable-person targeting",
+  "Review payment methods against the voluntary code, including its credit-card restrictions"
  ]],
- ["5. Test and approve — days 18–28",[
-  "Run end-to-end tests on mobile using test accounts and test payments",
-  "Prove failed payments create no tickets and refunds, free entries and ticket limits work correctly",
-  "Verify draw records, winner checks, prize fulfilment and finance totals",
-  "Obtain final legal and payment-provider approval, fix all critical issues and take a backup",
-  "Use the launch control only after every mandatory gate is genuinely passed"
+ ["5. Customer accounts, payments and tickets",[
+  "Complete secure customer registration, email verification, login, password reset and account recovery",
+  "Complete written payment-provider approval for the exact business and competition model",
+  "Integrate hosted or tokenised checkout without storing card details",
+  "Verify payment-provider webhooks server-side before confirming payment or allocating tickets",
+  "Prove failed, pending, duplicate and reversed payments cannot create valid entries",
+  "Implement optional wallet contribution at checkout with a clear full-price or wallet-plus-balance choice",
+  "Implement wallet ledger, refunds, prize credits, withdrawals, reconciliation and fraud controls",
+  "Implement ticket limits, duplicate-entry prevention and reliable entry confirmations",
+  "Implement postal/free-entry intake, eligibility checks, timestamping and auditable allocation",
+  "Implement customer email notifications for orders, entries, draw updates, wins and refunds"
+ ]],
+ ["6. Draws, winners and prize fulfilment",[
+  "Complete a documented and tested random draw process with immutable entry snapshots",
+  "Keep auditable records of draw inputs, algorithm/version, result, date, time and operator actions",
+  "Create winner identity, age, eligibility and payment-account verification workflow",
+  "Create prize supplier checks, invoices, proof of purchase and fulfilment tracking",
+  "Create cash prize approval and payment controls, including enhanced manual checks for high-value payments",
+  "Create an unclaimed prize, invalid winner and reserve-winner procedure consistent with published rules",
+  "Create a complaints and technical-incident investigation trail for each competition"
+ ]],
+ ["7. Finance, tax and owner reporting",[
+  "Connect confirmed payment, refund, chargeback and payout records to the finance ledger",
+  "Reconcile payment-provider settlements against orders, fees, refunds and bank deposits",
+  "Separate prize commitments, VAT where applicable, operating costs, payroll, tax and Paw Fund allocations",
+  "Avoid double-counting reserves and actual expenses in profit calculations",
+  "Build competition-level contribution reporting using cleared receipts and actual costs, not ticket estimates alone",
+  "Build a daily business profit-and-loss view with timestamped data freshness and missing-data warnings",
+  "Build an accountant-reviewed Corporation Tax provision and VAT treatment",
+  "Build retained-profit and potential distributable-dividend reporting with a clear legal/accounting approval gate",
+  "Create monthly management accounts and downloadable records for the accountant"
+ ]],
+ ["8. Privacy, security and business continuity",[
+  "Map personal data, document lawful bases, retention periods, processors and data-sharing arrangements",
+  "Complete an appropriate data protection impact assessment and processor agreements where required",
+  "Set up privacy requests, deletion/retention handling and a personal data breach response process",
+  "Review admin access, unique staff accounts, least privilege, multi-factor authentication and access logs",
+  "Test backups and database restoration, and document incident response and recovery steps",
+  "Run security testing for customer accounts, admin endpoints, payment callbacks and personal data",
+  "Set up monitoring and alerts for site errors, failed payments, unusual activity and service outages"
+ ]],
+ ["9. Customer service, marketing and daily operations",[
+  "Set up a monitored support inbox and customer service response process",
+  "Prepare approved templates for entry queries, refunds, complaints, winners and delivery updates",
+  "Create an operational calendar for competition opening, closing, draws, fulfilment and reporting",
+  "Prepare a small approved competition pipeline with prize quotes, margins and artwork",
+  "Set up social media links, content calendar, advertising approvals and marketing consent controls",
+  "Set up supplier and partnership records, including Paw Fund partners and contribution evidence",
+  "Create a weekly owner report covering sales, profit, cash, competitions, customer issues and actions"
+ ]],
+ ["10. Final launch approval",[
+  "Complete mobile end-to-end tests for registration, free entry, checkout, wallet, refunds and account controls",
+  "Complete draw and winner simulations and verify the audit trail independently",
+  "Complete payment-provider, legal, accounting, privacy and security sign-offs",
+  "Confirm prize funding, supplier availability, customer support cover and business insurance position",
+  "Review all public policies, competition pages, disclosures and marketing claims on mobile",
+  "Confirm backups, monitoring, incident contacts and rollback plan are working",
+  "Record the final owner launch approval only after every mandatory gate has passed"
  ]]
 ];
 function renderSocialPlan(){
@@ -1526,7 +1604,7 @@ function renderSocialPlan(){
 function renderPlanChecklist(){
  renderSocialPlan();
  const host=$("planChecklist");if(!host)return;
- let progress={};try{progress=JSON.parse(ownerSettings.plan_progress_v2||"{}")}catch{}
+ let progress={};try{progress=JSON.parse(ownerSettings.plan_progress_v3||"{}")}catch{}
  host.innerHTML=PLAN_GROUPS.map(([group,tasks],g)=>'<div class="plan-group"><h3>'+group+'</h3>'+tasks.map((task,t)=>{const key=g+"_"+t;return '<label class="plan-task"><input type="checkbox" data-plan-task="'+key+'" '+(progress[key]?'checked':'')+'> <span>'+task+'</span></label>'}).join("")+'</div>').join("");
  const boxes=host.querySelectorAll("[data-plan-task]"),done=[...boxes].filter(x=>x.checked).length,pct=boxes.length?Math.round(done/boxes.length*100):0;
  $("planProgressLabel").textContent=pct+"% complete";$("planProgressBar").style.width=pct+"%";
@@ -1846,7 +1924,7 @@ $("settingsForm").addEventListener("submit",async e=>{
 });
 $("savePlanProgress").addEventListener("click",async()=>{
  const progress={};document.querySelectorAll("[data-plan-task]").forEach(box=>{progress[box.dataset.planTask]=box.checked});
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress_v2:JSON.stringify(progress)};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress_v3:JSON.stringify(progress)};
  const button=$("savePlanProgress");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
  catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
