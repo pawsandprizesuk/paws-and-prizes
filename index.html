@@ -407,6 +407,8 @@
       }
     }
     loadCompetitions();
+    // Keep demo previews in sync while the public page is open.
+    setInterval(()=>{ if(!document.hidden) loadCompetitions(); },15000);
   </script>
 <script src="/app-shell.js"></script>
 </body>
