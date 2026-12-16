@@ -94,3 +94,20 @@ Start in **draft-only mode**. Build a content calendar, platform-specific drafts
 ## Operational truthfulness
 
 An agent is not "working" merely because a card says so. Status must come from actual task execution and health checks. Forecasts must identify assumptions and uncertainty. Social reach, followers, sales and profit must come from connected source data, not generated estimates presented as facts.
+
+
+## Mandatory security and live-money standard
+
+The detailed requirements are maintained in [SECURITY_RELIABILITY_LIVE_MONEY_STANDARD.md](./SECURITY_RELIABILITY_LIVE_MONEY_STANDARD.md). This standard is a release blocker, not an optional future enhancement.
+
+- Build the same versioned robot/workflow definitions for demo and live, but isolate their databases, credentials, queues, storage, integrations and permissions. Demo records must never be converted into live records.
+- Live activation is a staged, owner-approved process, not an unrestricted toggle. Server-side environment checks and deny-by-default capability policies enforce the boundary.
+- No robot has authority to move money, change balances or bank details, approve payouts/refunds/withdrawals, alter draw outcomes, delete audit evidence or disable safety controls.
+- Financial arithmetic, payment verification, ledger entries, reserves and reconciliation use deterministic tested code and authoritative provider records, not AI estimates.
+- Use least-privilege access, strong admin authentication/MFA, secure sessions, protected secrets, input validation, rate limits, dependency scanning, monitoring, backups and tested recovery.
+- Treat external content and customer input as untrusted; defend against prompt injection and data exfiltration. AI agents cannot modify their own policies or approve their own high-risk actions.
+- Emergency stop, credential revocation, circuit breakers, immutable/append-only audit events, safe retries and incident procedures are required before live use.
+- Independent penetration testing, legal and payment readiness, recovery rehearsals and documented owner sign-off are mandatory before accepting real money.
+- Never label the system 100% secure or guarantee zero errors. Show evidence-based security and readiness statuses, and fail safely when integrity is uncertain.
+
+The existing demo foundation does not yet meet or prove this standard. No live-money capability is authorised until each launch gate has evidence and has been independently reviewed.
