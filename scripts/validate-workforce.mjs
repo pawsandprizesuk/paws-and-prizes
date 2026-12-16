@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ROBOT_ROLES } from "../src/robot-registry.js";
 
 const expected = [
@@ -21,4 +22,14 @@ for (const role of ROBOT_ROLES) {
   }
 }
 assert.equal(new Set(ROBOT_ROLES.map(role => role.name)).size, 12, "Robot names must be unique.");
-console.log("Workforce contract validation passed: 12 complete robot roles, with duties, inputs, outputs, permissions, escalation paths, partners, cadence and checks.");
+
+const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
+const taskBlock = demoSource.match(/const work = \[([\\s\\S]*?)\\n  \];/);
+assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
+const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z]+)"/g), match => match[1]);
+assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every robot must receive exactly one task in each demo cycle.");
+assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
+assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
+assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
+assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
+console.log("Workforce validation passed: 12 complete role contracts and 12 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
