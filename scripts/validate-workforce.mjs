@@ -36,6 +36,8 @@ assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must ha
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
 assert.ok(demoSource.includes("createCompetitionDraft"), "Competition Operations must create persistent competition proposals.");
+const snapshotBlock = demoSource.slice(demoSource.indexOf("export async function demoSnapshot"), demoSource.indexOf("export async function demoControl"));
+assert.ok(snapshotBlock.includes('createCompetitionDraft(db,s,"demo-initial")'), "The first fictional competition must appear immediately on the owner's first Demo HQ visit.");
 assert.ok(demoSource.includes("createSocialPack"), "Approved competitions must trigger a Social Media content pack.");
 assert.ok(demoSource.includes('"Facebook"') && demoSource.includes('"Instagram"') && demoSource.includes('"TikTok"') && demoSource.includes('"YouTube"'), "Social Studio must create drafts for all four agreed platforms.");
 assert.ok(demoSource.includes("competition_proposal") && demoSource.includes("social_content_pack"), "Competition and social publishing must have separate owner approvals.");
