@@ -1,0 +1,39 @@
+name: Validate Paws & Prizes
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - feature/ai-workforce-foundation
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js scripts/validate-workforce.mjs; do
+            echo "Checking $file"
+            node --input-type=module --check < "$file"
+          done
+
+      - name: Validate all robot role contracts
+        run: node scripts/validate-workforce.mjs
+
+      - name: Validate Wrangler Worker bundle without deploying
+        run: npx --yes wrangler@4 deploy --dry-run

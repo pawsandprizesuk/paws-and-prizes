@@ -1,3 +1,5 @@
+import { workforceDemoPage } from "./workforce-demo.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoScheduledTick } from "./demo-business.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -548,6 +550,78 @@ document.getElementById("login").addEventListener("submit",async function(e){
 
 function maintenancePage() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw">🐾</div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
+}
+
+function workforcePage() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071426"><title>Paws &amp; Prizes | AI Command Centre</title>
+<style>
+:root{color-scheme:dark;--bg:#06101f;--panel:#0b1b31;--panel2:#10243d;--line:#183b60;--blue:#20a9ff;--cyan:#64d9ff;--gold:#f4c86a;--text:#edf6ff;--muted:#91a9c3;--green:#42dfa0;--amber:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 55% -15%,#123c67 0,#071426 48%,#040b15 100%);color:var(--text);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}.shell{min-height:100vh;display:grid;grid-template-columns:248px minmax(0,1fr)}
+aside{background:rgba(4,13,25,.94);border-right:1px solid var(--line);padding:22px 15px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;align-items:center;gap:11px;padding:4px 8px 25px}.brand-mark{width:43px;height:43px;border:1px solid #a77b36;border-radius:14px;display:grid;place-items:center;color:var(--gold);font-size:25px;background:linear-gradient(145deg,#283b55,#101c30);box-shadow:0 0 22px #e5ae4b25}.brand strong{display:block;font-size:17px;letter-spacing:.5px}.brand small{color:var(--gold);font-size:10px;letter-spacing:1px}
+.nav-label{font-size:10px;letter-spacing:1.6px;color:#6f89a6;font-weight:800;padding:14px 10px 7px}.nav{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid transparent;border-radius:11px;color:#a9bed3;margin:3px 0;font-weight:600}.nav span:first-child{width:22px;text-align:center;font-size:17px}.nav:hover,.nav.active{color:#fff;background:linear-gradient(90deg,#12385c,#10253d);border-color:#1e5a88;box-shadow:inset 3px 0 var(--cyan)}
+.side-status{margin:25px 3px 0;padding:13px;border:1px solid #17654e;background:#09271f;border-radius:12px;color:#8df0c5;font-size:12px}
+main{min-width:0;padding:26px clamp(15px,3vw,38px) 42px;max-width:1700px;width:100%;margin:0 auto}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:22px}.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2px;font-weight:800;text-transform:uppercase}.topbar h1{font-size:clamp(23px,3vw,34px);margin:3px 0 0;letter-spacing:-.8px}.top-actions{display:flex;align-items:center;gap:9px}.chip{border:1px solid var(--line);background:#0a1b30;padding:8px 11px;border-radius:99px;color:#a9c2da;font-size:11px}.btn{border:1px solid #23608b;background:#0c2844;color:#eaf7ff;border-radius:10px;padding:10px 14px;font-weight:700}.btn:hover{border-color:var(--cyan);box-shadow:0 0 15px #20a9ff22}.btn.gold{background:linear-gradient(135deg,#f7d98e,#b98534);border-color:#f4c86a;color:#1c2230}
+.hero{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.5fr);gap:18px;padding:22px;border:1px solid #23618f;border-radius:20px;background:linear-gradient(115deg,#102d4b,#0a1a30 62%,#102943);box-shadow:0 0 32px #0b9ff022,inset 0 1px #a4dfff18;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:320px;height:320px;border:1px solid #3ca8ef20;border-radius:50%;right:20%;top:-210px;box-shadow:0 0 0 28px #3ca8ef0b,0 0 0 58px #3ca8ef08}
+.exec{display:flex;align-items:center;gap:17px;position:relative;z-index:1}.bot{width:86px;height:86px;flex:0 0 86px;border-radius:25px;display:grid;place-items:center;font-size:47px;background:radial-gradient(circle at 35% 25%,#315f83,#0a1a2e 72%);border:1px solid #42bfff;box-shadow:0 0 25px #159ce955,inset 0 0 18px #53c7ff20}.exec h2{font-size:20px;margin:0 0 4px;color:#fff}.exec p{margin:0;color:#9db8d2;font-size:12px}.exec .role{color:var(--gold);font-size:10px;letter-spacing:1.3px;font-weight:800;text-transform:uppercase}
+.exec-note{margin-top:12px;padding:10px 12px;border:1px solid #24557b;background:#081b30a8;border-radius:10px;color:#a9c4dc;font-size:12px;position:relative;z-index:1}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-content:center;position:relative;z-index:1}.metric{border-left:1px solid #24435f;padding:8px 13px;min-width:0}.metric small{display:block;color:#91a9c3;font-size:10px;text-transform:uppercase;letter-spacing:.8px}.metric strong{display:block;font-size:clamp(19px,2.2vw,27px);margin:5px 0 1px;overflow-wrap:anywhere}.metric em{font-style:normal;color:#7694b1;font-size:10px}
+.section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:27px 0 13px}.section-head h2{margin:0;font-size:19px}.section-head p{margin:3px 0 0;color:var(--muted);font-size:12px}.legend{color:#8ea8c2;font-size:10px}
+.workforce{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.agent{min-width:0;border:1px solid #1b4267;border-radius:15px;background:linear-gradient(145deg,#0d2038,#09182a);padding:13px;display:flex;gap:11px;align-items:center;transition:.18s}.agent:hover{transform:translateY(-2px);border-color:#3ca9e9;box-shadow:0 8px 25px #0005}.avatar{width:58px;height:58px;flex:0 0 58px;border:1px solid #2876a6;border-radius:17px;display:grid;place-items:center;font-size:30px;background:radial-gradient(circle at 35% 25%,#244d70,#0a192b 75%);box-shadow:inset 0 0 16px #3cbcff20}.agent h3{font-size:12px;line-height:1.25;margin:0 0 5px}.agent p{font-size:10px;line-height:1.35;color:#8faac4;margin:5px 0 0}.status{display:inline-flex;align-items:center;gap:5px;font-size:9px;color:var(--amber);font-weight:800;text-transform:uppercase;letter-spacing:.7px}.status:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px currentColor}
+.lower{display:grid;grid-template-columns:1.2fr .9fr .9fr;gap:13px;margin-top:15px}.panel{border:1px solid #1b4267;border-radius:15px;background:linear-gradient(145deg,#0d2038,#091729);padding:16px;min-width:0}.panel h2{font-size:14px;margin:0 0 12px}.feed-item{display:flex;gap:10px;padding:10px 0;border-top:1px solid #19344e;color:#9cb4cc;font-size:11px}.feed-item:first-of-type{border-top:0}.feed-icon{width:27px;height:27px;border-radius:9px;display:grid;place-items:center;background:#122d49;color:var(--cyan);flex:0 0 27px}.feed-item strong{display:block;color:#e7f3ff;font-size:11px}.feed-item small{color:#708ba8;font-size:9px}
+.socials{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.social{padding:10px;border:1px solid #1b3e5d;border-radius:10px;background:#0a1a2c}.social b{display:block;font-size:11px}.social span{color:#7894b0;font-size:10px}
+.action-list{display:grid;gap:8px}.action-list a{padding:10px 11px;border:1px solid #245078;border-radius:9px;background:#0c2742;color:#d8edff;font-size:11px;font-weight:700}.action-list a:hover{border-color:var(--cyan)}
+.fund{margin-top:14px;border:1px solid #84622f;border-radius:15px;padding:17px;background:linear-gradient(110deg,#2b2419,#152239);display:flex;justify-content:space-between;gap:12px;align-items:center}.fund h2{margin:0;color:#f5d28b;font-size:15px}.fund p{color:#b7b0a1;font-size:11px;margin:4px 0 0}.fund .paw{font-size:35px}
+.note{margin-top:14px;color:#7892ad;font-size:10px;line-height:1.5}
+@media(max-width:1120px){.workforce{grid-template-columns:repeat(3,minmax(0,1fr))}.lower{grid-template-columns:1fr 1fr}.lower .panel:first-child{grid-column:1/-1}}
+@media(max-width:760px){.shell{grid-template-columns:1fr}aside{position:relative;height:auto;padding:10px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding:3px 7px 10px}.brand-mark{width:34px;height:34px;font-size:20px}.brand strong{font-size:14px}.nav-label{display:none}aside nav{display:flex;overflow:auto;gap:5px;padding-bottom:2px}.nav{white-space:nowrap;flex:0 0 auto;padding:9px 11px;font-size:11px}.side-status{display:none}main{padding:17px 12px 30px}.topbar{align-items:flex-start}.top-actions .chip{display:none}.hero{grid-template-columns:1fr;padding:16px;gap:14px}.exec{gap:12px}.bot{width:65px;height:65px;flex-basis:65px;font-size:35px;border-radius:19px}.exec h2{font-size:17px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.metric{padding:8px;border-left:0;border-top:1px solid #24435f}.workforce{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.agent{padding:9px;gap:8px}.avatar{width:46px;height:46px;flex-basis:46px;font-size:24px;border-radius:14px}.agent h3{font-size:10px}.agent p{font-size:9px}.lower{grid-template-columns:1fr}.lower .panel:first-child{grid-column:auto}.section-head{align-items:flex-start;flex-direction:column}.fund{padding:13px}.topbar h1{font-size:23px}.top-actions .btn{padding:8px 10px;font-size:10px}}
+@media(max-width:390px){.workforce{grid-template-columns:1fr}.agent{padding:11px}.avatar{width:52px;height:52px;flex-basis:52px}}
+</style></head><body>
+<div class="shell">
+<aside><div class="brand"><div class="brand-mark">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>AI OPERATIONS HQ</small></div></div>
+<nav>
+<div class="nav-label">COMMAND</div><a class="nav active" href="/admin"> <span>◈</span> Command Centre</a><a class="nav" href="/admin/classic#view-competitions"><span>🏆</span> Competitions</a><a class="nav" href="/admin/classic#view-orders"><span>👥</span> Customers</a><a class="nav" href="/admin/classic#view-social-growth"><span>◉</span> Social Studio</a><a class="nav" href="/admin/classic#view-finances"><span>£</span> Finance</a><a class="nav" href="/admin/classic#view-pawfund"><span>🐾</span> Paw Fund</a>
+<div class="nav-label">MANAGEMENT</div><a class="nav" href="/admin/classic#view-reports"><span>▥</span> Reports</a><a class="nav" href="/admin/classic#view-health"><span>⌁</span> System Health</a><a class="nav" href="/admin/classic#view-settings"><span>⚙</span> Settings</a>
+</nav><div class="side-status">◉ &nbsp; Secure owner area<br><span style="color:#77bfa3">Workforce foundation · setup phase</span></div></aside>
+<main>
+<div class="topbar"><div><div class="eyebrow">PAWS &amp; PRIZES / INTELLIGENCE DIVISION</div><h1>AI Command Centre</h1></div><div class="top-actions"><span class="chip">OWNER ACCESS</span><button class="btn" id="refresh">↻ Refresh</button><button class="btn" id="logout">Sign out</button></div></div>
+<section class="hero"><div><div class="exec"><div class="bot">🤖</div><div><div class="role">Chief Executive · Orchestrator</div><h2>Your AI Director</h2><p>Coordinates the specialist departments</p></div></div><div class="exec-note" id="execNote">Workforce blueprint loaded. AI agents are being connected in stages; no automated tasks are running yet.</div></div>
+<div class="metrics"><div class="metric"><small>Recorded page views</small><strong id="pageViews">—</strong><em>All-time · analytics record</em></div><div class="metric"><small>Private test accounts</small><strong id="testAccounts">—</strong><em>Founding member testing</em></div><div class="metric"><small>Competitions</small><strong id="competitionCount">—</strong><em>Stored in admin database</em></div><div class="metric"><small>Pending approvals</small><strong>0</strong><em>Approval system not connected</em></div></div></section>
+<div class="section-head"><div><h2>Your AI Workforce</h2><p>Meet the specialist robots and see the job each department will own.</p></div><div class="legend">AMBER · DESIGNED / NOT YET CONNECTED</div></div>
+<section class="workforce" aria-label="AI workforce departments">
+<article class="agent"><div class="avatar">🤖</div><div><h3>Chief Executive</h3><span class="status">Coordinator planned</span><p>Assigns work and reports to you.</p></div></article>
+<article class="agent"><div class="avatar">🏆</div><div><h3>Competition Operations</h3><span class="status">Not connected</span><p>Researches prizes and prepares drafts.</p></div></article>
+<article class="agent"><div class="avatar">📣</div><div><h3>Marketing &amp; Campaigns</h3><span class="status">Not connected</span><p>Plans promotions and campaign ideas.</p></div></article>
+<article class="agent"><div class="avatar">📱</div><div><h3>Social Media Studio</h3><span class="status">Not connected</span><p>Creates platform-ready content and schedules.</p></div></article>
+<article class="agent"><div class="avatar">💬</div><div><h3>Customer Support</h3><span class="status">Not connected</span><p>Drafts helpful replies and escalates issues.</p></div></article>
+<article class="agent"><div class="avatar">💷</div><div><h3>Finance &amp; Reconciliation</h3><span class="status">Not connected</span><p>Checks records, costs and forecasts.</p></div></article>
+<article class="agent"><div class="avatar">🖥️</div><div><h3>Website Operations</h3><span class="status">Not connected</span><p>Monitors journeys, errors and uptime.</p></div></article>
+<article class="agent"><div class="avatar">🛡️</div><div><h3>Security &amp; Reliability</h3><span class="status">Not connected</span><p>Reviews alerts and system safeguards.</p></div></article>
+<article class="agent"><div class="avatar">📈</div><div><h3>Growth &amp; Research</h3><span class="status">Not connected</span><p>Studies traffic and competitor activity.</p></div></article>
+<article class="agent"><div class="avatar">⚖️</div><div><h3>Compliance &amp; Safer Play</h3><span class="status">Not connected</span><p>Flags risks for qualified human review.</p></div></article>
+<article class="agent"><div class="avatar">🐾</div><div><h3>Paw Fund &amp; Partnerships</h3><span class="status">Not connected</span><p>Tracks impact and partner opportunities.</p></div></article>
+<article class="agent"><div class="avatar">💛</div><div><h3>Customer Retention</h3><span class="status">Not connected</span><p>Plans consent-based updates and loyalty.</p></div></article>
+</section>
+<div class="lower">
+<section class="panel"><h2>◉ &nbsp; Command activity</h2><div class="feed-item"><div class="feed-icon">✦</div><div><strong>AI workforce blueprint added</strong>12 specialist departments defined.<br><small>Development foundation</small></div></div><div class="feed-item"><div class="feed-icon">🔒</div><div><strong>Production safeguards retained</strong>Public launch and payment controls remain unchanged.<br><small>System configuration</small></div></div><div class="feed-item"><div class="feed-icon">⌁</div><div><strong>Next milestone: agent task engine</strong>Persistent tasks, approvals and audit records.<br><small>Planned development</small></div></div></section>
+<section class="panel"><h2>◎ &nbsp; Social channels</h2><div class="socials"><div class="social"><b>Facebook</b><span>Awaiting secure connection</span></div><div class="social"><b>Instagram</b><span>Awaiting secure connection</span></div><div class="social"><b>TikTok</b><span>Awaiting secure connection</span></div><div class="social"><b>YouTube</b><span>Awaiting secure connection</span></div></div><p class="note">No passwords are requested here. Official platform permissions will be connected separately.</p></section>
+<section class="panel"><h2>⚡ &nbsp; Quick access</h2><div class="action-list"><a href="/admin/demo">◈ Run the business simulator</a><a href="/admin/classic#view-competitions">＋ Competition manager</a><a href="/admin/classic#view-social-growth">◉ Social media records</a><a href="/admin/classic#view-business-intelligence">▥ Business intelligence</a><a href="/admin/classic#view-finances">£ Finance records</a><a href="/admin/classic#view-business-plan">☷ Launch HQ</a></div></section>
+</div>
+<section class="fund"><div><h2>🐾 &nbsp; Mission Paw Fund</h2><p>Build a business that helps more animals as the community grows.</p><a class="btn gold" style="display:inline-block;margin-top:10px" href="/admin/classic#view-pawfund">Open Paw Fund</a></div><div class="paw">🐶 🐱</div></section>
+<p class="note">This is the first visual control-centre foundation. Displayed counts are loaded from existing records; department cards describe planned capabilities and do not claim that AI agents are already active. All high-impact actions remain subject to owner approval.</p>
+</main></div>
+<script>
+async function loadMetrics(){try{const r=await fetch("/api/admin/metrics",{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error("Metrics unavailable");const d=await r.json();document.getElementById("pageViews").textContent=Number(d.page_views||0).toLocaleString("en-GB");document.getElementById("testAccounts").textContent=Number(d.private_test_accounts||0).toLocaleString("en-GB");}catch(e){document.getElementById("pageViews").textContent="—";document.getElementById("testAccounts").textContent="—";}}
+async function loadCompetitions(){try{const r=await fetch("/api/admin/competitions",{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error();const d=await r.json();document.getElementById("competitionCount").textContent=Array.isArray(d)?d.length.toLocaleString("en-GB"):"—";}catch(e){document.getElementById("competitionCount").textContent="—";}}
+document.getElementById("refresh").addEventListener("click",()=>Promise.all([loadMetrics(),loadCompetitions()]));
+document.getElementById("logout").addEventListener("click",async()=>{try{await fetch("/api/admin/logout",{method:"POST",credentials:"same-origin"})}finally{location.replace("/admin/login")}});
+(async()=>{const s=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});if(!s.ok){location.replace("/admin/login");return}await Promise.all([loadMetrics(),loadCompetitions()])})();
+</script></body></html>`;
 }
 
 function dashboardPage() {
@@ -2241,7 +2315,49 @@ export default {
       }
 
       if (path === "/admin" || path === "/admin/" ||
-          path === "/admin/index.html") {
+          path === "/admin/index.html" || path === "/admin/workforce") {
+        const ok = !!env.SESSION_SECRET &&
+          await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        return page(workforcePage());
+      }
+
+      if (path === "/admin/demo" || path === "/admin/demo/" || path === "/admin/demo-live") {
+        const ok = !!env.SESSION_SECRET &&
+          await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        return page(demoBusinessPage());
+      }
+
+      if (path === "/admin/demo-classic" || path === "/admin/demo-classic/") {
+        const ok = !!env.SESSION_SECRET &&
+          await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        return page(workforceDemoPage());
+      }
+
+      if (path === "/api/admin/demo/state" && method === "GET") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Admin session required." }, 401);
+        if (!env.DB) return json({ error: "Demo database unavailable." }, 503);
+        return json(await demoSnapshot(env.DB));
+      }
+
+      if (path === "/api/admin/demo/control" && method === "POST") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Admin session required." }, 401);
+        if (!env.DB) return json({ error: "Demo database unavailable." }, 503);
+        const data = await body(request);
+        if (!data || typeof data.action !== "string") return json({ error: "Choose a valid demo control." }, 400);
+        try {
+          await demoControl(env.DB, data.action, data.value, data.requestId);
+          return json(await demoSnapshot(env.DB));
+        } catch (error) {
+          return json({ error: error?.message || "Demo control failed." }, 400);
+        }
+      }
+
+      if (path === "/admin/classic" || path === "/admin/classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
@@ -2810,5 +2926,10 @@ export default {
       console.error("Paws & Prizes Worker error:", error?.name || "Error", error?.message || String(error), error?.stack || "");
       return json({ error: "Something went wrong. Please try again." }, 500);
     }
+  },
+
+  async scheduled(controller, env, ctx) {
+    if (!env.DB) return;
+    ctx.waitUntil(demoScheduledTick(env.DB));
   }
 };

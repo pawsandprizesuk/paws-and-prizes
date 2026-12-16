@@ -11,6 +11,9 @@ permissions:
 
 jobs:
   deploy:
+    # Manual runs can be started against any branch in GitHub's UI.
+    # Never allow a feature branch to publish to the production Worker.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
