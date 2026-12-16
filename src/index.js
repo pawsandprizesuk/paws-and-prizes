@@ -553,7 +553,7 @@ function maintenancePage() {
 }
 
 function workforcePage() {
-  return \`<!doctype html>
+  return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#071426"><title>Paws &amp; Prizes | AI Command Centre</title>
 <style>
@@ -621,7 +621,7 @@ async function loadCompetitions(){try{const r=await fetch("/api/admin/competitio
 document.getElementById("refresh").addEventListener("click",()=>Promise.all([loadMetrics(),loadCompetitions()]));
 document.getElementById("logout").addEventListener("click",async()=>{try{await fetch("/api/admin/logout",{method:"POST",credentials:"same-origin"})}finally{location.replace("/admin/login")}});
 (async()=>{const s=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});if(!s.ok){location.replace("/admin/login");return}await Promise.all([loadMetrics(),loadCompetitions()])})();
-</script></body></html>\`;
+</script></body></html>`;
 }
 
 function dashboardPage() {
