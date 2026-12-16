@@ -40,7 +40,7 @@ assert.ok(demoSource.includes("createSocialPack"), "Approved competitions must t
 assert.ok(demoSource.includes('"Facebook"') && demoSource.includes('"Instagram"') && demoSource.includes('"TikTok"') && demoSource.includes('"YouTube"'), "Social Studio must create drafts for all four agreed platforms.");
 assert.ok(demoSource.includes("competition_proposal") && demoSource.includes("social_content_pack"), "Competition and social publishing must have separate owner approvals.");
 assert.ok(demoSource.includes("Safety & Compliance") && demoSource.includes("DEMO ONLY"), "Social drafts must pass a demo-label and compliance check.");
-assert.match(demoSource, /demo\\[\\s_\\-\\]\*only/i, "Compliance must accept compact demo-only labels such as #DemoOnly.");
+assert.ok(demoSource.includes("!/demo[\\s_-]*only/i.test(caption)"), "Compliance must accept compact demo-only labels such as #DemoOnly.");
 assert.ok(demoSource.includes("published_demo") && demoSource.includes("daily_budget"), "Approved demo posts must publish only in the mock feed with a capped demo ad budget.");
 assert.ok(demoSource.includes("socialClicks") && demoSource.includes("socialSpend"), "Mock campaign clicks and spend must flow back into simulated business metrics.");
 console.log("Workforce validation passed: 12 complete role contracts and 12 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
