@@ -22,6 +22,9 @@ for (const role of ROBOT_ROLES) {
   }
 }
 assert.equal(new Set(ROBOT_ROLES.map(role => role.name)).size, 12, "Robot names must be unique.");
+const socialRole = ROBOT_ROLES.find(role => role.id === "social");
+assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)), "Social Media Studio must create paid-ad creative as well as organic posts.");
+assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
