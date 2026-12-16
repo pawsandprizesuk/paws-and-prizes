@@ -2,7 +2,7 @@ const DEMO_PREFIX = "pp_demo_";
 const SEED = {
   customers: 2450, followers: 8200, visits: 18420, orders: 1260,
   ticketEntries: 6840, sales: 6840, adSpend: 920, prizeReserve: 2736,
-  pawFund: 342, operatingCosts: 1782, operatingResult: 1060,
+  pawFund: 70, operatingCosts: 1782, operatingResult: 1332,
   day: 1, simulatedHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
 };
@@ -80,10 +80,13 @@ export async function demoTick(db, source="scheduled") {
   const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8));
   const prizes= sales*.4;
   const ops=hours*(5+Math.floor(r*6));
-  const paw=sales*.05;
   s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
-  s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;s.pawFund+=paw;
-  s.operatingResult=s.sales-s.adSpend-s.operatingCosts-s.prizeReserve-s.pawFund;
+  s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;
+  // Paw Fund is modelled as 5% of positive simulated operating surplus after costs and prize cover, not 5% of sales.
+  const prePawSurplus=s.sales-s.adSpend-s.operatingCosts-s.prizeReserve;
+  const paw=Math.max(0,prePawSurplus)*.05;
+  s.pawFund+=paw;
+  s.operatingResult=prePawSurplus-paw;
   s.simulatedHours=Number(s.simulatedHours||0)+(hours*Number(s.speed||1));
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
@@ -113,7 +116,7 @@ export async function demoTick(db, source="scheduled") {
     ["security","Run demo boundary checks","completed","high","Confirm this cycle made no calls to live systems."],
     ["growth","Review conversion and retention signals","completed","normal","Summarise fictional traffic and order trends."],
     ["compliance","Review owner-approval boundaries","completed","high","Flag any simulated task that would require human approval."],
-    ["pawfund","Update illustrative Paw Fund allocation","completed","normal","Track the fictional five-percent allocation."],
+    ["pawfund","Update illustrative Paw Fund allocation","completed","normal","Track the fictional five-percent allocation from positive operating surplus, not turnover."],
     ["retention","Prepare consent-aware retention ideas","queued","normal","Prepare ideas only; no real customer messaging is enabled."]
   ];
   for(const [robot,title,status,priority,details] of work){
@@ -207,7 +210,7 @@ const $=id=>document.getElementById(id),money=n=>"£"+Number(n||0).toLocaleStrin
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Demo service unavailable");return d;}
 function render(d){const s=d.state;$("runStatus").textContent=s.status==="running"?"● DEMO RUNNING":"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed";
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund)}))$(id).textContent=v;
-$("robots").innerHTML=d.robots.map(r=>'<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>').join("");
+$("robots").innerHTML=d.robots.map(r=>'<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small><small class="net-task">Now: '+safe(r.currentTask||"Waiting for task")+'</small></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>').join("");
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small><small class="net-task">'+safe(r.currentTask||"")+'</small></div>').join("");
 for(const id of ["customers","followers","sales","result","visits","orders","reserve","pawfund"]){const el=$(id);el.classList.remove("updated");void el.offsetWidth;el.classList.add("updated");}
 $("feed").innerHTML=d.events.map(e=>'<div class="event"><b>'+safe(e.actor)+' → '+safe(e.target||"Business")+'</b>'+safe(e.message)+'<div class="fine">'+new Date(e.created_at).toLocaleString()+'</div></div>').join("")||"No activity yet.";
