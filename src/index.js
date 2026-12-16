@@ -1,4 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoTick } from "./demo-business.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -2321,11 +2322,39 @@ export default {
         return page(workforcePage());
       }
 
-      if (path === "/admin/demo" || path === "/admin/demo/") {
+      if (path === "/admin/demo" || path === "/admin/demo/" || path === "/admin/demo-live") {
+        const ok = !!env.SESSION_SECRET &&
+          await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        return page(demoBusinessPage());
+      }
+
+      if (path === "/admin/demo-classic" || path === "/admin/demo-classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
         return page(workforceDemoPage());
+      }
+
+      if (path === "/api/admin/demo/state" && method === "GET") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Admin session required." }, 401);
+        if (!env.DB) return json({ error: "Demo database unavailable." }, 503);
+        return json(await demoSnapshot(env.DB));
+      }
+
+      if (path === "/api/admin/demo/control" && method === "POST") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Admin session required." }, 401);
+        if (!env.DB) return json({ error: "Demo database unavailable." }, 503);
+        const data = await body(request);
+        if (!data || typeof data.action !== "string") return json({ error: "Choose a valid demo control." }, 400);
+        try {
+          await demoControl(env.DB, data.action, data.value);
+          return json(await demoSnapshot(env.DB));
+        } catch (error) {
+          return json({ error: error?.message || "Demo control failed." }, 400);
+        }
       }
 
       if (path === "/admin/classic" || path === "/admin/classic/") {
@@ -2897,5 +2926,10 @@ export default {
       console.error("Paws & Prizes Worker error:", error?.name || "Error", error?.message || String(error), error?.stack || "");
       return json({ error: "Something went wrong. Please try again." }, 500);
     }
+  },
+
+  async scheduled(controller, env, ctx) {
+    if (!env.DB) return;
+    ctx.waitUntil(demoTick(env.DB, "scheduled"));
   }
 };
