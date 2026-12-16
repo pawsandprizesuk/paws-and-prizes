@@ -464,7 +464,7 @@ function cleanCompetition(input) {
   return out;
 }
 
-function loginPage() {
+function loginPage(returnTo = "/admin") {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -508,7 +508,7 @@ document.getElementById("login").addEventListener("submit",async function(e){
    password:document.getElementById("password").value})});
   const data=await r.json();
   if(!r.ok)throw new Error(data.error||"Sign in failed.");
-  location.replace("/admin");
+  location.replace(${JSON.stringify(returnTo)});
  }catch(err){message.textContent=err.message||"Unable to sign in."}
  finally{button.disabled=false}
 });
@@ -551,6 +551,8 @@ document.getElementById("login").addEventListener("submit",async function(e){
 function maintenancePage() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw">🐾</div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
 }
+
+function adminHubPage() { return "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"theme-color\" content=\"#081426\"><title>Paws &amp; Prizes | Admin Hub</title>\n<style>\n*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#173d63 0,#09182b 48%,#050c16 100%);color:#edf6ff;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;padding:22px}\n.wrap{max-width:1080px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:8px 0 38px}.brand{display:flex;align-items:center;gap:12px}.paw{width:48px;height:48px;border:1px solid #a77b36;border-radius:15px;display:grid;place-items:center;font-size:26px;background:#182d46}.brand strong{display:block;letter-spacing:.6px}.brand small{color:#f4c86a;font-size:10px;letter-spacing:1.4px}.out{border:1px solid #31516e;background:#10243a;color:#d9eaff;border-radius:10px;padding:10px 14px;font-weight:700}.eyebrow{color:#f4c86a;font-size:11px;font-weight:800;letter-spacing:1.8px}h1{font-size:clamp(30px,5vw,46px);line-height:1.08;margin:9px 0 12px}.intro{color:#a8bdd2;max-width:660px;margin:0 0 28px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{display:flex;flex-direction:column;min-height:330px;padding:25px;border:1px solid #234665;border-radius:20px;background:linear-gradient(145deg,#102944,#0a1b2e);box-shadow:0 16px 40px #0004}.card.robot{border-color:#176b76;background:linear-gradient(145deg,#10364a,#0a1e32)}.icon{font-size:35px;margin-bottom:14px}.tag{display:inline-flex;align-self:flex-start;border:1px solid #315979;color:#b7d8f4;border-radius:99px;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:.6px}.robot .tag{border-color:#1b817e;color:#8ef0dc}.card h2{font-size:25px;margin:14px 0 7px}.card p{color:#a8bdd2;margin:0 0 16px}.points{color:#d8e7f4;font-size:13px;line-height:1.9;padding-left:19px;margin:0 0 22px}.open{display:block;text-align:center;margin-top:auto;padding:13px 16px;border-radius:12px;background:#d8a94e;color:#152238;font-weight:900;text-decoration:none}.robot .open{background:#55d8d0;color:#06202b}.note{margin-top:22px;border:1px solid #30445a;border-radius:14px;padding:14px 16px;color:#a8bdd2;background:#0a1728;font-size:13px}.note strong{color:#f4c86a}@media(max-width:650px){body{padding:16px}.top{margin-bottom:30px}.grid{grid-template-columns:1fr}.card{min-height:0;padding:21px}.card .open{margin-top:8px}}\n</style></head><body><div class=\"wrap\"><header class=\"top\"><div class=\"brand\"><div class=\"paw\">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class=\"out\" id=\"logout\">Sign out</button></header>\n<div class=\"eyebrow\">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class=\"intro\">Run Paws &amp; Prizes yourself using your existing manual tools, or open the robot workforce to watch the business simulation and manage its supervised workflows.</p>\n<section class=\"grid\">\n<article class=\"card\"><div class=\"icon\">🧑‍💼</div><span class=\"tag\">MANUAL CONTROL</span><h2>Manual Admin</h2><p>Your original admin dashboard stays in place. You remain in control of day-to-day business decisions and actions.</p><ul class=\"points\"><li>Competitions and entries</li><li>Customers, orders and support</li><li>Finance, reports and Paw Fund</li><li>Website content and settings</li></ul><a class=\"open\" href=\"/admin/classic\">Open Manual Admin →</a></article>\n<article class=\"card robot\"><div class=\"icon\">🤖</div><span class=\"tag\">ROBOT WORKFORCE · DEMO MODE</span><h2>Robot Workforce</h2><p>Your new AI operations area, with the 12 specialist robot roles and a live-looking fictional business simulation.</p><ul class=\"points\"><li>12 robot departments and responsibilities</li><li>Changing demo figures, tasks and activity</li><li>Competition-to-social campaign workflow</li><li>Owner approvals and safety controls</li></ul><a class=\"open\" href=\"/admin/demo\">Open Robot Workforce →</a></article>\n</section><div class=\"note\"><strong>Important:</strong> Demo Mode uses fictional activity and figures only. It does not take payments, publish real social posts, spend advertising money or move real funds. Your manual admin remains separate.</div></div>\n<script>document.getElementById(\"logout\").addEventListener(\"click\",async()=>{try{await fetch(\"/api/admin/logout\",{method:\"POST\"})}finally{location.href=\"/admin/login\"}});</script></body></html>"; }
 
 function workforcePage() {
   return `<!doctype html>
@@ -2278,7 +2280,10 @@ export default {
 
       if ((path === "/admin/login" || path === "/admin/login/") &&
           method === "GET") {
-        return page(loginPage());
+        const requested = url.searchParams.get("return_to") || "/admin";
+        const returnTo = ["/admin", "/admin/demo", "/admin/demo-classic", "/admin/classic"].includes(requested)
+          ? requested : "/admin";
+        return page(loginPage(returnTo));
       }
 
       if (path === "/api/admin/login" && method === "POST") {
@@ -2315,24 +2320,31 @@ export default {
       }
 
       if (path === "/admin" || path === "/admin/" ||
-          path === "/admin/index.html" || path === "/admin/workforce") {
+          path === "/admin/index.html") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        return page(adminHubPage());
+      }
+
+      if (path === "/admin/workforce" || path === "/admin/workforce/") {
+        const ok = !!env.SESSION_SECRET &&
+          await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fworkforce", url.origin), 302);
         return page(workforcePage());
       }
 
       if (path === "/admin/demo" || path === "/admin/demo/" || path === "/admin/demo-live") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
-        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo", url.origin), 302);
         return page(demoBusinessPage());
       }
 
       if (path === "/admin/demo-classic" || path === "/admin/demo-classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
-        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo-classic", url.origin), 302);
         return page(workforceDemoPage());
       }
 
@@ -2360,7 +2372,7 @@ export default {
       if (path === "/admin/classic" || path === "/admin/classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
-        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fclassic", url.origin), 302);
         return page(dashboardPage());
       }
 
