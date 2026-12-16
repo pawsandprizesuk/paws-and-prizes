@@ -67,7 +67,7 @@ export async function demoTick(db, source="scheduled") {
   if(source==="scheduled" && hourKey===lastKey) return s;
   const elapsed=Math.max(0,now-(Date.parse(s.lastTickAt)||now));
   const hours=Math.min(6,Math.max(1,Math.floor(elapsed/3600000)||1));
-  const key="tick:"+hourKey;
+  const key=source==="scheduled"?"tick:"+hourKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll(hourKey+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
