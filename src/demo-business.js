@@ -180,7 +180,8 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 .signal path{fill:none;stroke:#4acbff;stroke-width:2;stroke-dasharray:7 12;animation:signalTravel 2.8s linear infinite}
 .metric strong.updated{animation:dataGlow .9s ease}
 .robot .avatar{animation:robotFloat 3s ease-in-out infinite}
-@media(max-width:600px){.network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.network{padding:11px}.net-node{padding:7px 3px}.net-avatar{font-size:19px}.signal{top:60%}}.list{font-size:11px;color:#bdd1e5;padding:8px 0;border-top:1px solid #1a3550}.list:first-of-type{border:0}@media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.wrap{padding:12px}.top{align-items:flex-start}.top .controls{margin:0}}
+@media(max-width:600px){.network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.network{padding:11px}.net-node{padding:7px 3px}.net-avatar{font-size:19px}.signal{top:60%}}
+@media(prefers-reduced-motion:reduce){.net-node,.net-avatar,.net-core,.signal path,.robot .avatar,.metric strong.updated{animation:none!important;transition:none!important}}.list{font-size:11px;color:#bdd1e5;padding:8px 0;border-top:1px solid #1a3550}.list:first-of-type{border:0}@media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.wrap{padding:12px}.top{align-items:flex-start}.top .controls{margin:0}}
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="pill" id="runStatus">● DEMO STARTING</div></header>
 <div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
