@@ -164,3 +164,18 @@ Demo mode is not a switch that turns fake data into real business. A separate go
 10. Automated tests prove demo routes cannot read or write live money, customer, order, competition or draw records.
 11. All demo pages and figures are visibly labelled fictional.
 12. Existing public website and current live admin functions remain unchanged until separately reviewed and approved.
+
+
+## Mandatory security and live-money gate
+
+The demo/live separation and all eventual live activation must comply with [SECURITY_RELIABILITY_LIVE_MONEY_STANDARD.md](./SECURITY_RELIABILITY_LIVE_MONEY_STANDARD.md). That standard is mandatory and blocks release if any required evidence is missing.
+
+The demo must also include test scenarios for:
+- attempted access to live APIs/data from demo routes and scheduled jobs;
+- forged, duplicate, delayed and replayed payment webhooks (using provider sandbox only);
+- compromised/expired robot credentials and revoked admin sessions;
+- prompt-injection attempts in fictional customer messages and uploaded content;
+- database/queue/provider outages, retries, duplicate jobs and partial failures;
+- emergency stop, safe pause, audit preservation, restore and rollback.
+
+A successful demo rehearsal is not a security certification. Live activation remains a separate staged process with independent security testing, professional/legal/payment checks and explicit owner approval. No robot receives unrestricted access to money or draw outcomes.
