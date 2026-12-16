@@ -1,3 +1,4 @@
+import { workforceDemoPage } from "./workforce-demo.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -608,7 +609,7 @@ main{min-width:0;padding:26px clamp(15px,3vw,38px) 42px;max-width:1700px;width:1
 <div class="lower">
 <section class="panel"><h2>◉ &nbsp; Command activity</h2><div class="feed-item"><div class="feed-icon">✦</div><div><strong>AI workforce blueprint added</strong>12 specialist departments defined.<br><small>Development foundation</small></div></div><div class="feed-item"><div class="feed-icon">🔒</div><div><strong>Production safeguards retained</strong>Public launch and payment controls remain unchanged.<br><small>System configuration</small></div></div><div class="feed-item"><div class="feed-icon">⌁</div><div><strong>Next milestone: agent task engine</strong>Persistent tasks, approvals and audit records.<br><small>Planned development</small></div></div></section>
 <section class="panel"><h2>◎ &nbsp; Social channels</h2><div class="socials"><div class="social"><b>Facebook</b><span>Awaiting secure connection</span></div><div class="social"><b>Instagram</b><span>Awaiting secure connection</span></div><div class="social"><b>TikTok</b><span>Awaiting secure connection</span></div><div class="social"><b>YouTube</b><span>Awaiting secure connection</span></div></div><p class="note">No passwords are requested here. Official platform permissions will be connected separately.</p></section>
-<section class="panel"><h2>⚡ &nbsp; Quick access</h2><div class="action-list"><a href="/admin/classic#view-competitions">＋ Competition manager</a><a href="/admin/classic#view-social-growth">◉ Social media records</a><a href="/admin/classic#view-business-intelligence">▥ Business intelligence</a><a href="/admin/classic#view-finances">£ Finance records</a><a href="/admin/classic#view-business-plan">☷ Launch HQ</a></div></section>
+<section class="panel"><h2>⚡ &nbsp; Quick access</h2><div class="action-list"><a href="/admin/demo">◈ Run the business simulator</a><a href="/admin/classic#view-competitions">＋ Competition manager</a><a href="/admin/classic#view-social-growth">◉ Social media records</a><a href="/admin/classic#view-business-intelligence">▥ Business intelligence</a><a href="/admin/classic#view-finances">£ Finance records</a><a href="/admin/classic#view-business-plan">☷ Launch HQ</a></div></section>
 </div>
 <section class="fund"><div><h2>🐾 &nbsp; Mission Paw Fund</h2><p>Build a business that helps more animals as the community grows.</p><a class="btn gold" style="display:inline-block;margin-top:10px" href="/admin/classic#view-pawfund">Open Paw Fund</a></div><div class="paw">🐶 🐱</div></section>
 <p class="note">This is the first visual control-centre foundation. Displayed counts are loaded from existing records; department cards describe planned capabilities and do not claim that AI agents are already active. All high-impact actions remain subject to owner approval.</p>
@@ -2318,6 +2319,13 @@ export default {
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
         return page(workforcePage());
+      }
+
+      if (path === "/admin/demo" || path === "/admin/demo/") {
+        const ok = !!env.SESSION_SECRET &&
+          await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        return page(workforceDemoPage());
       }
 
       if (path === "/admin/classic" || path === "/admin/classic/") {
