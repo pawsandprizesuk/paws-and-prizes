@@ -157,7 +157,7 @@ export async function demoSnapshot(db) {
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id);return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:s.status==="running"?(task?.status||"waiting"):s.status,currentTask:task?.title||"Awaiting first simulation cycle"};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],serverTime:nowIso()};
 }
-export async function demoControl(db,action,value) {
+export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
   if(action==="pause") s.status="paused";
   else if(action==="resume" && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
@@ -170,22 +170,40 @@ export async function demoControl(db,action,value) {
     const existing=await db.prepare("SELECT id,category,title,status FROM pp_demo_approvals WHERE id=?").bind(id).first();
     if(!existing) throw new Error("That approval could not be found.");
     if(existing.status!=="pending") throw new Error("That approval has already been decided.");
-    const result=await db.prepare("UPDATE pp_demo_approvals SET status=?,decided_at=? WHERE id=? AND status='pending'").bind(decision,nowIso(),id).run();
-    if(result.meta?.changes===0) throw new Error("That approval has already been decided.");
-    await event(db,"approval:"+id+":"+decision,"owner","Owner",existing.category,"Owner "+decision+" the demo-only request: "+existing.title,{approvalId:id,decision,demoOnly:true});
+    const decidedAt=nowIso();
+    const eventKey="approval:"+id+":"+decision;
+    const results=await db.batch([
+      db.prepare("UPDATE pp_demo_approvals SET status=?,decided_at=? WHERE id=? AND status='pending'").bind(decision,decidedAt,id),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) SELECT ?,?,?,?,?,?,? FROM pp_demo_approvals WHERE id=? AND status=? AND decided_at=?")
+        .bind(eventKey,"owner_approval","Owner",existing.category,"Owner "+decision+" the demo-only request: "+existing.title,JSON.stringify({approvalId:id,decision,demoOnly:true}),decidedAt,id,decision,decidedAt)
+    ]);
+    if(results[0]?.meta?.changes!==1) throw new Error("That approval has already been decided.");
     return s;
   }
   else if(action==="paw_contribution") {
     const amount=Number(value);
     if(!Number.isFinite(amount)||amount<=0) throw new Error("Enter a contribution greater than £0.");
     const rounded=Math.round(amount*100)/100;
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) throw new Error("Please retry the Paw Fund contribution.");
+    const eventKey="manual-paw-fund:"+requestId;
+    const alreadyRecorded=await db.prepare("SELECT id FROM pp_demo_events WHERE event_key=?").bind(eventKey).first();
+    if(alreadyRecorded) return s;
+    const current=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+    const expectedState=current?.state_json;
+    if(expectedState!==JSON.stringify(s)) throw new Error("The demo figures changed. Refresh the dashboard and try again.");
     const available=Math.max(0,Math.round(Number(s.operatingResult||0)*100)/100);
     if(rounded>available) throw new Error("That is more than the available simulated profit. You can contribute up to "+available.toFixed(2)+".");
     s.operatingResult=Math.round((available-rounded)*100)/100;
     s.pawFund=Math.round((Number(s.pawFund||0)+rounded)*100)/100;
     s.manualPawFund=Math.round((Number(s.manualPawFund||0)+rounded)*100)/100;
-    await saveState(db,s);
-    await event(db,"manual-paw-fund:"+Date.now(),"owner","Owner","Mission Paw Fund","Owner added £"+rounded.toFixed(2)+" from simulated operating profit to Mission Paw Fund.",{amount:rounded,source:"manual_profit_contribution"});
+    s.lastPawContributionRequestId=requestId;
+    const recordedAt=nowIso();
+    const results=await db.batch([
+      db.prepare("UPDATE pp_demo_state SET state_json=?,updated_at=? WHERE id=1 AND state_json=?").bind(JSON.stringify(s),recordedAt,expectedState),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) SELECT ?,?,?,?,?,?,? FROM pp_demo_state WHERE id=1 AND json_extract(state_json,'$.lastPawContributionRequestId')=?")
+        .bind(eventKey,"paw_fund_contribution","Owner","Mission Paw Fund","Owner added £"+rounded.toFixed(2)+" from simulated operating profit to Mission Paw Fund.",JSON.stringify({amount:rounded,source:"manual_profit_contribution",demoOnly:true}),recordedAt,requestId)
+    ]);
+    if(results[0]?.meta?.changes!==1) throw new Error("The demo figures changed before the contribution was recorded. Refresh and try again.");
     return s;
   }
   else if(action==="visit") s.lastVisitAt=nowIso();
