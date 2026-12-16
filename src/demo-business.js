@@ -99,9 +99,25 @@ export async function demoTick(db, source="scheduled") {
     const [actor,target,msg]=handoffs[i];
     await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true});
   }
-  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status='working'").bind(nowIso()).run();
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-    .bind(key+":daily","director","Review hourly business pulse","working","normal","Review new demo events and coordinate the next department cycle.",nowIso(),nowIso()).run();
+  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued')").bind(nowIso()).run();
+  const work = [
+    ["director","Coordinate department hand-offs","working","normal","Review the latest simulation pulse and assign the next cycle."],
+    ["competition","Review competition proposal economics","completed","normal","Check fictional ticket assumptions and reserve coverage."],
+    ["finance","Reconcile play-money ledger","working","high","Compare simulated sales, ad spend, prize reserve and Paw Fund allocation."],
+    ["marketing","Tune next campaign scenario","completed","normal","Compare simulated visits and conversion under the selected scenario."],
+    ["social","Prepare mock social content drafts","completed","normal","Create private fictional drafts; no real social account is connected."],
+    ["support","Triage fictional member enquiries","completed","normal","Review sample support themes and escalate sensitive cases."],
+    ["website","Check storefront journey","working","normal","Review simulated visits, registrations and checkout journey."],
+    ["security","Run demo boundary checks","completed","high","Confirm this cycle made no calls to live systems."],
+    ["growth","Review conversion and retention signals","completed","normal","Summarise fictional traffic and order trends."],
+    ["compliance","Review owner-approval boundaries","completed","high","Flag any simulated task that would require human approval."],
+    ["pawfund","Update illustrative Paw Fund allocation","completed","normal","Track the fictional five-percent allocation."],
+    ["retention","Prepare consent-aware retention ideas","queued","normal","Prepare ideas only; no real customer messaging is enabled."]
+  ];
+  for(const [robot,title,status,priority,details] of work){
+    await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
+  }
   return s;
 }
 export async function demoScheduledTick(db) {
@@ -118,7 +134,9 @@ export async function demoSnapshot(db) {
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 30").all(),
     db.prepare("SELECT id,category,title,details,status,created_at FROM pp_demo_approvals ORDER BY id DESC LIMIT 20").all()
   ]);
-  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>({id,emoji,name,job,status:s.status==="running"?"working":s.status})),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],serverTime:nowIso()};
+  const latestByRobot=new Map();
+  for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
+  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id);return {id,emoji,name,job,status:s.status==="running"?(task?.status||"waiting"):s.status,currentTask:task?.title||"Awaiting first simulation cycle"};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],serverTime:nowIso()};
 }
 export async function demoControl(db,action,value) {
   let s=await getState(db);
@@ -155,7 +173,7 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 .net-node:nth-child(2n){animation-delay:.7s}.net-node:nth-child(3n){animation-delay:1.3s}
 .net-avatar{font-size:22px;display:block;animation:robotFloat 2.8s ease-in-out infinite;filter:drop-shadow(0 0 7px #64d9ff66)}
 .net-node b{display:block;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
-.net-node small{display:block;font-size:8px;color:#79dfbd}
+.net-node small{display:block;font-size:8px;color:#79dfbd}.net-node.working{border-color:#36baff;box-shadow:0 0 18px #20a9ff30}.net-node.queued{border-style:dashed;opacity:.8}.net-node.completed{border-color:#28634f}.net-task{color:#a8c1d9!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .net-core{position:relative;z-index:2;width:116px;margin:12px auto 0;border:1px solid #3d9ad0;border-radius:15px;background:#102f4c;padding:10px;text-align:center;animation:corePulse 2.4s infinite}
 .net-core strong{display:block;font-size:10px}.net-core span{font-size:8px;color:#8ddcff}
 .signal{position:absolute;left:7%;right:7%;top:54%;width:86%;height:40px;z-index:0;overflow:visible}
@@ -187,7 +205,7 @@ async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET"
 function render(d){const s=d.state;$("runStatus").textContent=s.status==="running"?"● DEMO RUNNING":"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed";
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund)}))$(id).textContent=v;
 $("robots").innerHTML=d.robots.map(r=>'<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>').join("");
-$("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small></div>').join("");
+$("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small><small class="net-task">'+safe(r.currentTask||"")+'</small></div>').join("");
 for(const id of ["customers","followers","sales","result","visits","orders","reserve","pawfund"]){const el=$(id);el.classList.remove("updated");void el.offsetWidth;el.classList.add("updated");}
 $("feed").innerHTML=d.events.map(e=>'<div class="event"><b>'+safe(e.actor)+' → '+safe(e.target||"Business")+'</b>'+safe(e.message)+'<div class="fine">'+new Date(e.created_at).toLocaleString()+'</div></div>').join("")||"No activity yet.";
 $("tasks").innerHTML=d.tasks.map(t=>'<div class="list"><b>'+safe(t.robot)+'</b> · '+safe(t.title)+' · '+safe(t.status)+'</div>').join("")||"No tasks yet.";
