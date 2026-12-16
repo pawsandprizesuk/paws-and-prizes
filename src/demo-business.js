@@ -3,7 +3,7 @@ const SEED = {
   customers: 2450, followers: 8200, visits: 18420, orders: 1260,
   ticketEntries: 6840, sales: 6840, adSpend: 920, prizeReserve: 2736,
   pawFund: 342, operatingCosts: 1782, operatingResult: 1060,
-  day: 1, status: "running", speed: 1, startedAt: null, lastTickAt: null,
+  day: 1, simulatedHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
 };
 const ROBOTS = [
@@ -82,7 +82,7 @@ export async function demoTick(db, source="scheduled") {
   s.visits+=visits;s.customers+=registrations;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
   s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;s.pawFund+=paw;
   s.operatingResult=s.sales-s.adSpend-s.operatingCosts-s.prizeReserve-s.pawFund;
-  s.day=Math.max(1,Math.floor((now-Date.parse(s.startedAt))/86400000)+1);
+  s.simulatedHours=Number(s.simulatedHours||0)+(hours*Number(s.speed||1));\n  s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits, ${registrations} registrations and ${orders} pretend orders. Scenario: ${scenario}.`,{visits,registrations,orders,sales,ads,prizes,ops,paw,source});
