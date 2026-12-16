@@ -6,6 +6,24 @@ Build an isolated, end-to-end simulation of Paws & Prizes so the owner can rehea
 
 The demo must feel like a functioning prize-competition business, but every person, account, balance, order, ticket, competition, transaction, message, metric and outcome is fictional.
 
+
+
+## 30-day owner trial and continuous operation
+
+The owner-facing trial runs for 30 consecutive calendar days from activation. Its clock and state persist when the owner closes the app, logs out or switches off their phone.
+
+- The simulation runs continuously in the background, 24/7, using scheduled/background execution rather than relying on an open browser tab.
+- In normal-speed mode, simulated activity continues throughout each real hour. Reopening the dashboard an hour later must show new events and changed figures, not a frozen snapshot.
+- Default speed is real-time: 24 real hours advances one simulated business day. Optional accelerated modes let the owner experience several simulated days more quickly; always show simulation speed and simulated date/time.
+- Pause/resume stops or restarts simulated business events without deleting history. Reset requires confirmation and starts a fresh fictional dataset.
+- Persist the simulation clock, seed/configuration, state, event queue, robot tasks, approvals, play-money ledger and audit history. Background jobs must be idempotent so retries do not duplicate events.
+- If a scheduled run is missed or service is interrupted, show the last successful update and catch-up status. Never invent activity or claim robots worked while offline.
+- Show a visible 30-day counter, start/end dates, daily milestones and day-by-day timeline. At expiry, stop automatic progression and retain history read-only until the owner explicitly starts another trial or resets it.
+- The visual command centre should show changing metrics, robot status/activity, task hand-offs, fictional storefront activity, mock social feeds, finance movements, alerts, owner approvals and daily reports.
+- Include a timestamped “since your last visit” feed identifying which robot or fictional customer caused each event and how it affected the figures.
+- Simulate realistic variation: quiet/busy periods, overnight activity, successful and unsuccessful campaigns, complaints, abandoned baskets, refunds/voids, costs and operational incidents. Do not make every metric rise automatically.
+- Clearly state that fictional outcomes are not forecasts or guarantees of real-world revenue, profit or demand.
+
 ## Non-negotiable separation
 
 - Demo and live data must be physically/logically separated. Prefer dedicated demo tables or a separate D1 database; never write simulated records into live customer, order, wallet, competition, finance or draw tables.
