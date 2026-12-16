@@ -4,7 +4,7 @@ const SEED = {
   customers: 2450, followers: 8200, visits: 18420, orders: 1260,
   ticketEntries: 6840, sales: 6840, adSpend: 920, prizeReserve: 2736,
   pawFund: 70, manualPawFund: 0, operatingCosts: 1782, operatingResult: 1332,
-  day: 1, simulatedHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
+  day: 1, simulatedHours: 0, pendingCatchupHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
 };
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
@@ -54,10 +54,16 @@ export async function demoTick(db, source="scheduled") {
   const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,13):"";
   if(source==="scheduled" && hourKey===lastKey) return s;
   const elapsed=Math.max(0,now-(Date.parse(s.lastTickAt)||now));
-  const hours=Math.min(6,Math.max(1,Math.floor(elapsed/3600000)||1));
+  const elapsedHours=Math.floor(elapsed/3600000);
+  let hours=1;
+  if(source==="scheduled"){
+    const backlog=Math.max(0,Number(s.pendingCatchupHours||0)+elapsedHours);
+    hours=Math.min(6,Math.max(1,backlog||1));
+    s.pendingCatchupHours=Math.max(0,backlog-hours);
+  }
   const key=source==="scheduled"?"tick:"+hourKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
-  const r=roll(hourKey+scenario);
+  const r=roll((source==="manual"?key:hourKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
   const visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
   const registrations=Math.round(visits*(.035+r*.045));
@@ -241,7 +247,7 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 </main><script>
 const $=id=>document.getElementById(id),money=n=>"£"+Number(n||0).toLocaleString("en-GB",{maximumFractionDigits:0}),num=n=>Number(n||0).toLocaleString("en-GB");
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Demo service unavailable");return d;}
-function render(d){const s=d.state;$("runStatus").textContent=s.status==="running"?"● DEMO RUNNING":"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed";
+function render(d){const s=d.state;const backlog=Math.max(0,Number(s.pendingCatchupHours||0));$("runStatus").textContent=s.status==="running"?(backlog?"● DEMO CATCHING UP":"● DEMO RUNNING"):"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed"+(backlog?" · "+backlog+" simulated hours queued for catch-up":"");
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund),pawtotal:money(s.pawFund),pawmanual:money(s.manualPawFund)}))$(id).textContent=v;
 $("robots").innerHTML=d.robots.map(r=>{const p=r.role||{};const list=(title,items)=>items&&items.length?'<h4>'+title+'</h4><ul>'+items.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul>':"";return '<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small><small class="net-task">Now: '+safe(r.currentTask||"Waiting for task")+'</small><details class="role-details"><summary>View full duties &amp; boundaries</summary><div>'+safe(p.purpose||"")+list("Core duties",p.duties)+list("Information it uses",p.inputs)+list("What it produces",p.outputs)+'<div class="role-tier"><strong>GREEN · Can do independently</strong>'+(p.green||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>AMBER · Owner approval required</strong>'+(p.amber||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>RED · Never permitted</strong>'+(p.red||[]).map(safe).join(" · ")+'</div>'+list("Must escalate",p.escalate)+list("Works with",p.partners)+list("Working rhythm",p.cadence?[p.cadence]:[])+list("Completion checks",p.checks)+'</div></details></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>';}).join("");
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small><small class="net-task">'+safe(r.currentTask||"")+'</small></div>').join("");
@@ -254,7 +260,7 @@ if(s.scenario)$("scenario").value=s.scenario;$("speed").value=String(s.speed||1)
 }
 function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function refresh(){try{render(await api("/api/admin/demo/state"));}catch(e){$("runStatus").textContent="● CONNECTION ISSUE";$("feed").textContent=e.message;}}
-async function control(action,value){try{await api("/api/admin/demo/control",{action,value});await refresh();}catch(e){alert(e.message);}}
+async function control(action,value){const button=action==="paw_contribution"?$("addPaw"):null;if(button)button.disabled=true;try{await api("/api/admin/demo/control",{action,value});await refresh();}catch(e){alert(e.message);}finally{if(button)button.disabled=false;}}
 $("addPaw").onclick=()=>{const amount=Number($("pawAmount").value);if(!Number.isFinite(amount)||amount<=0){alert("Enter an amount greater than £0.");return;}control("paw_contribution",amount).then(()=>{$("pawAmount").value="";});};
 $("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=e=>control("scenario",e.target.value);$("speed").onchange=e=>control("speed",Number(e.target.value));$("reset").onclick=()=>{if(confirm("Reset the entire fictional demo business and its history? This cannot be undone."))control("reset");};
 refresh();setInterval(refresh,5000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
