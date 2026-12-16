@@ -117,15 +117,16 @@ export async function demoTick(db, source="scheduled") {
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
   let visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
   let socialClicks=0,socialSpend=0;
+  const campaignHours=Math.min(24,hours*Number(s.speed||1));
   const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
   for(const campaign of activeCampaigns.results||[]){
     const posts=await db.prepare("SELECT * FROM pp_demo_posts WHERE campaign_key=? AND status IN ('approved_demo','published_demo')").bind(campaign.campaign_key).all();
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
-    const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*hours/24);
+    const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
     for(const post of posts.results||[]){
       const postRoll=roll(key+":"+post.post_key);
-      const reach=Math.max(1,Math.round((22+postRoll*68)*hours));
+      const reach=Math.max(1,Math.round((22+postRoll*68)*campaignHours));
       const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
       socialClicks+=clicks;
       await db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=?").bind(reach,clicks,nowIso(),post.id).run();
@@ -352,7 +353,7 @@ $("approvals").innerHTML=d.approvals.length?d.approvals.map(a=>'<div class="list
 $("approvals").querySelectorAll("[data-approval-id]").forEach(button=>button.addEventListener("click",()=>control("approval",{id:Number(button.dataset.approvalId),decision:button.dataset.decision})));
 const latestCompetition=d.competitions?.[0];
 const latestCampaign=d.campaigns?.[0];
-$("campaignPipeline").innerHTML=latestCompetition?'<div class="event"><b>🏆 Competition Operations</b>'+safe(latestCompetition.title)+' · '+safe(latestCompetition.prize)+' · '+money(latestCompetition.prize_value)+' assumed value · '+safe(latestCompetition.status)+'</div><div class="event"><b>📣 Marketing &amp; Campaigns</b>'+(latestCampaign?safe(latestCampaign.name)+' · '+safe(latestCampaign.status)+' · fictional daily budget '+money(latestCampaign.daily_budget):"Waiting for owner approval before preparing promotion.")+'</div><div class="event"><b>📱 Social Media Studio</b>'+(latestCampaign?((d.posts||[]).filter(p=>p.campaign_key===latestCampaign.campaign_key).length+" platform drafts · "+(d.posts||[]).filter(p=>p.campaign_key===latestCampaign.campaign_key).map(p=>safe(p.platform)+": "+safe(p.status)).join(" · ")):"Will create Facebook, Instagram, TikTok and YouTube drafts after competition approval.")+'</div>':'The Competition robot will prepare its first proposal during the next simulation cycle.';
+$("campaignPipeline").innerHTML=latestCompetition?'<div class="event"><b>🏆 Competition Operations</b>'+safe(latestCompetition.title)+' · '+safe(latestCompetition.prize)+' · '+money(latestCompetition.prize_value)+' assumed value · '+safe(latestCompetition.status)+'</div><div class="event"><b>📣 Marketing &amp; Campaigns</b>'+(latestCampaign?safe(latestCampaign.name)+' · '+safe(latestCampaign.status)+' · fictional daily budget '+money(latestCampaign.daily_budget)+' · simulated spend to date '+money(latestCampaign.spent_total):"Waiting for owner approval before preparing promotion.")+'</div><div class="event"><b>📱 Social Media Studio</b>'+(latestCampaign?((d.posts||[]).filter(p=>p.campaign_key===latestCampaign.campaign_key).length+" platform drafts · "+(d.posts||[]).filter(p=>p.campaign_key===latestCampaign.campaign_key).map(p=>safe(p.platform)+": "+safe(p.status)).join(" · ")):"Will create Facebook, Instagram, TikTok and YouTube drafts after competition approval.")+'</div>':'The Competition robot will prepare its first proposal during the next simulation cycle.';
 $("socialStudio").innerHTML=(d.posts||[]).slice(0,8).map(p=>'<div class="list"><b>'+safe(p.platform)+' · '+safe(p.status)+'</b><div class="fine">'+safe(p.caption)+'</div><div class="fine">'+safe(p.creative_brief)+'</div><div class="fine">Mock reach '+num(p.reach)+' · clicks '+num(p.clicks)+'</div></div>').join("")||'<div class="muted">No social drafts yet. The social robot receives its brief when a competition proposal is approved.</div>';
 if(s.scenario)$("scenario").value=s.scenario;$("speed").value=String(s.speed||1);
 }
