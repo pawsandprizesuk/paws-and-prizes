@@ -106,13 +106,34 @@ export async function demoTick(db, source="scheduled") {
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:hourKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
-  const visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
+  let visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
+  let socialClicks=0,socialSpend=0;
+  const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
+  for(const campaign of activeCampaigns.results||[]){
+    const posts=await db.prepare("SELECT * FROM pp_demo_posts WHERE campaign_key=? AND status IN ('approved_demo','published_demo')").bind(campaign.campaign_key).all();
+    const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
+    const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*hours/24);
+    socialSpend+=spend;
+    for(const post of posts.results||[]){
+      const postRoll=roll(key+":"+post.post_key);
+      const reach=Math.max(1,Math.round((22+postRoll*68)*hours));
+      const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
+      socialClicks+=clicks;
+      await db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=?").bind(reach,clicks,nowIso(),post.id).run();
+    }
+    await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
+    if(campaign.status==="scheduled_demo"){
+      await event(db,"social-published:"+campaign.campaign_key,"Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:(posts.results||[]).map(p=>p.platform),demoOnly:true});
+      await event(db,"ads-started:"+campaign.campaign_key,"Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
+    }
+  }
+  visits+=socialClicks;
   const registrations=Math.round(visits*(.035+r*.045));
   // Fictional audience growth follows simulated reach; it is not connected to real social accounts.
   const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
   const orders=Math.round(visits*(.018+r*.025)*(scenario==="quiet"?.65:1));
   const sales=orders*(1.99*(1+Math.floor(r*5)));
-  const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8));
+  const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8))+socialSpend;
   const prizes= sales*.4;
   const ops=hours*(5+Math.floor(r*6));
   s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
@@ -126,7 +147,7 @@ export async function demoTick(db, source="scheduled") {
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits, ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Scenario: ${scenario}.`,{visits,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits (including ${socialClicks} mock social clicks), ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Demo ad spend: £${ads.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
@@ -154,7 +175,7 @@ export async function demoTick(db, source="scheduled") {
     ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
     ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+". Manual top-ups to date £"+manualPaw+"."],
     ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
-    ["social","Prepare platform-specific mock content drafts","completed","normal","Prepare separate Facebook, Instagram, TikTok and YouTube concepts. Drafts remain private; no platform account is connected."],
+    ["social","Publish approved mock posts and report campaign results","completed","normal",socialClicks+" simulated clicks and £"+socialSpend.toFixed(2)+" fictional ad spend recorded. Approved posts appear only in the private mock feed; no social account or advertising platform is connected."],
     ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
     ["website","Check registration, pet-profile and checkout journeys","working","high","Review synthetic demo journeys and report broken steps. Payment success is never inferred from a browser screen; no live checkout is contacted."],
     ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
