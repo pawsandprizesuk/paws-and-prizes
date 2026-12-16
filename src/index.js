@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoTick } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoScheduledTick } from "./demo-business.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -2930,6 +2930,6 @@ export default {
 
   async scheduled(controller, env, ctx) {
     if (!env.DB) return;
-    ctx.waitUntil(demoTick(env.DB, "scheduled"));
+    ctx.waitUntil(demoScheduledTick(env.DB));
   }
 };
