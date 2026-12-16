@@ -464,7 +464,7 @@ function cleanCompetition(input) {
   return out;
 }
 
-function loginPage() {
+function loginPage(returnTo = "/admin") {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -508,7 +508,7 @@ document.getElementById("login").addEventListener("submit",async function(e){
    password:document.getElementById("password").value})});
   const data=await r.json();
   if(!r.ok)throw new Error(data.error||"Sign in failed.");
-  location.replace("/admin");
+  location.replace(${JSON.stringify(returnTo)});
  }catch(err){message.textContent=err.message||"Unable to sign in."}
  finally{button.disabled=false}
 });
@@ -2278,7 +2278,10 @@ export default {
 
       if ((path === "/admin/login" || path === "/admin/login/") &&
           method === "GET") {
-        return page(loginPage());
+        const requested = url.searchParams.get("return_to") || "/admin";
+        const returnTo = ["/admin", "/admin/demo", "/admin/demo-classic", "/admin/classic"].includes(requested)
+          ? requested : "/admin";
+        return page(loginPage(returnTo));
       }
 
       if (path === "/api/admin/login" && method === "POST") {
@@ -2325,14 +2328,14 @@ export default {
       if (path === "/admin/demo" || path === "/admin/demo/" || path === "/admin/demo-live") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
-        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo", url.origin), 302);
         return page(demoBusinessPage());
       }
 
       if (path === "/admin/demo-classic" || path === "/admin/demo-classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
-        if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo-classic", url.origin), 302);
         return page(workforceDemoPage());
       }
 
