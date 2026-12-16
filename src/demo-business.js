@@ -210,6 +210,8 @@ export async function demoScheduledTick(db) {
 
 export async function demoSnapshot(db) {
   const s=await getState(db);
+  // Seed the first proposal on the owner's first visit so the pipeline is visible immediately.
+  await createCompetitionDraft(db,s,"demo-initial");
   const [events,tasks,approvals,competitions,campaigns,posts]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 30").all(),
