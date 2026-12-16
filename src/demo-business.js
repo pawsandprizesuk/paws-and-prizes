@@ -120,6 +120,17 @@ export async function demoTick(db, source="scheduled") {
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
       .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
   }
+  const approvalTemplates=[
+    ["demo_competition_review","Review fictional competition proposal","Approving records a demo-only review decision. It does not publish a real competition, create a prize obligation or change the public website."],
+    ["demo_social_content_review","Review fictional social content pack","Approving marks the private mock content pack as approved in this simulation only. Nothing is sent or published to Facebook, Instagram, TikTok or YouTube."]
+  ];
+  for(const [category,title,details] of approvalTemplates){
+    const pending=await db.prepare("SELECT id FROM pp_demo_approvals WHERE category=? AND status='pending' LIMIT 1").bind(category).first();
+    if(!pending){
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)")
+        .bind(key+":approval:"+category,category,title,details,"pending",nowIso()).run();
+    }
+  }
   return s;
 }
 export async function demoScheduledTick(db) {
@@ -146,6 +157,18 @@ export async function demoControl(db,action,value) {
   else if(action==="resume" && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
   else if(action==="scenario" && ["balanced","quiet","surge","ad_spike"].includes(value)) s.scenario=value;
   else if(action==="speed" && [1,2,4,8].includes(Number(value))) s.speed=Number(value);
+  else if(action==="approval") {
+    const id=Number(value?.id);
+    const decision=value?.decision;
+    if(!Number.isInteger(id)||id<=0||!["approved","rejected"].includes(decision)) throw new Error("Choose a valid approval decision.");
+    const existing=await db.prepare("SELECT id,category,title,status FROM pp_demo_approvals WHERE id=?").bind(id).first();
+    if(!existing) throw new Error("That approval could not be found.");
+    if(existing.status!=="pending") throw new Error("That approval has already been decided.");
+    const result=await db.prepare("UPDATE pp_demo_approvals SET status=?,decided_at=? WHERE id=? AND status='pending'").bind(decision,nowIso(),id).run();
+    if(result.meta?.changes===0) throw new Error("That approval has already been decided.");
+    await event(db,"approval:"+id+":"+decision,"owner","Owner",existing.category,"Owner "+decision+" the demo-only request: "+existing.title,{approvalId:id,decision,demoOnly:true});
+    return s;
+  }
   else if(action==="paw_contribution") {
     const amount=Number(value);
     if(!Number.isFinite(amount)||amount<=0) throw new Error("Enter a contribution greater than £0.");
@@ -224,8 +247,9 @@ $("robots").innerHTML=d.robots.map(r=>{const p=r.role||{};const list=(title,item
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small><small class="net-task">'+safe(r.currentTask||"")+'</small></div>').join("");
 for(const id of ["customers","followers","sales","result","visits","orders","reserve","pawfund"]){const el=$(id);el.classList.remove("updated");void el.offsetWidth;el.classList.add("updated");}
 $("feed").innerHTML=d.events.map(e=>'<div class="event"><b>'+safe(e.actor)+' → '+safe(e.target||"Business")+'</b>'+safe(e.message)+'<div class="fine">'+new Date(e.created_at).toLocaleString()+'</div></div>').join("")||"No activity yet.";
-$("tasks").innerHTML=d.tasks.map(t=>'<div class="list"><b>'+safe(t.robot)+'</b> · '+safe(t.title)+' · '+safe(t.status)+'</div>').join("")||"No tasks yet.";
-$("approvals").innerHTML=d.approvals.length?d.approvals.map(a=>'<div class="list"><b>'+safe(a.title)+'</b> · '+safe(a.status)+'</div>').join(""):"No pending demo approvals.";
+$("tasks").innerHTML=d.tasks.map(t=>'<div class="list"><b>'+safe(t.robot)+'</b> · '+safe(t.title)+' · '+safe(t.status)+'<div class="fine">'+safe(t.details||"")+'</div></div>').join("")||"No tasks yet.";
+$("approvals").innerHTML=d.approvals.length?d.approvals.map(a=>'<div class="list"><b>'+safe(a.title)+'</b> · '+safe(a.status)+'<div class="fine">'+safe(a.details)+'</div>'+(a.status==="pending"?'<div class="controls"><button class="btn primary" data-approval-id="'+Number(a.id)+'" data-decision="approved">Approve demo only</button><button class="btn" data-approval-id="'+Number(a.id)+'" data-decision="rejected">Reject</button></div>':'<div class="fine">Decision recorded · '+safe(a.status)+'</div>')+'</div>').join(""):"No pending demo approvals.";
+$("approvals").querySelectorAll("[data-approval-id]").forEach(button=>button.addEventListener("click",()=>control("approval",{id:Number(button.dataset.approvalId),decision:button.dataset.decision})));
 if(s.scenario)$("scenario").value=s.scenario;$("speed").value=String(s.speed||1);
 }
 function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
