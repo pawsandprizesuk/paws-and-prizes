@@ -133,8 +133,8 @@ export async function demoTick(db, source="scheduled") {
     }
     await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
     if(campaign.status==="scheduled_demo"){
-      await event(db,"social-published:"+campaign.campaign_key,"Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:(posts.results||[]).map(p=>p.platform),demoOnly:true});
-      await event(db,"ads-started:"+campaign.campaign_key,"Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
+      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:(posts.results||[]).map(p=>p.platform),demoOnly:true});
+      await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
     }
   }
   visits+=socialClicks;
@@ -247,12 +247,21 @@ export async function demoControl(db,action,value,requestId) {
       const competitionKey=existing.approval_key.slice("competition:".length);
       await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo' WHERE competition_key=? AND status='awaiting_owner_review'").bind(competitionKey).run();
       await createSocialPack(db,competitionKey,decidedAt);
-      await event(db,"competition-approved:"+competitionKey,"Owner","Marketing & Campaigns","Owner approved the fictional competition proposal for demo promotion. Social Media Studio has been assigned the next step.",{competitionKey,demoOnly:true});
+      await event(db,"competition-approved:"+competitionKey,"owner_approval","Owner","Marketing & Campaigns","Owner approved the fictional competition proposal for demo promotion. Social Media Studio has been assigned the next step.",{competitionKey,demoOnly:true});
     } else if(decision==="approved"&&existing.category==="social_content_pack"){
       const campaignKey=existing.approval_key.slice("social:".length);
       await db.prepare("UPDATE pp_demo_campaigns SET status='scheduled_demo' WHERE campaign_key=? AND status='awaiting_content_approval'").bind(campaignKey).run();
       await db.prepare("UPDATE pp_demo_posts SET status='approved_demo',updated_at=? WHERE campaign_key=? AND status='awaiting_owner_approval'").bind(decidedAt,campaignKey).run();
-      await event(db,"social-approved:"+campaignKey,"Owner","Social Media Studio","Owner approved the exact demo content pack. Posts are queued for the mock feed; no external platform will be contacted.",{campaignKey,demoOnly:true});
+      await event(db,"social-approved:"+campaignKey,"owner_approval","Owner","Social Media Studio","Owner approved the exact demo content pack. Posts are queued for the mock feed; no external platform will be contacted.",{campaignKey,demoOnly:true});
+    } else if(decision==="rejected"&&existing.category==="competition_proposal"){
+      const competitionKey=existing.approval_key.slice("competition:".length);
+      await db.prepare("UPDATE pp_demo_competitions SET status='rejected' WHERE competition_key=?").bind(competitionKey).run();
+      await event(db,"competition-rejected:"+competitionKey,"owner_approval","Owner","Competition Operations","Owner rejected the fictional competition proposal. No marketing campaign was created.",{competitionKey,demoOnly:true});
+    } else if(decision==="rejected"&&existing.category==="social_content_pack"){
+      const campaignKey=existing.approval_key.slice("social:".length);
+      await db.prepare("UPDATE pp_demo_campaigns SET status='rejected' WHERE campaign_key=?").bind(campaignKey).run();
+      await db.prepare("UPDATE pp_demo_posts SET status='rejected',updated_at=? WHERE campaign_key=?").bind(decidedAt,campaignKey).run();
+      await event(db,"social-rejected:"+campaignKey,"owner_approval","Owner","Social Media Studio","Owner rejected the demo content pack. Nothing was published in the mock feed.",{campaignKey,demoOnly:true});
     }
     return s;
   }
