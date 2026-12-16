@@ -1,0 +1,165 @@
+const DEMO_PREFIX = "pp_demo_";
+const SEED = {
+  customers: 2450, followers: 8200, visits: 18420, orders: 1260,
+  ticketEntries: 6840, sales: 6840, adSpend: 920, prizeReserve: 2736,
+  pawFund: 342, operatingCosts: 1782, operatingResult: 1060,
+  day: 1, status: "running", speed: 1, startedAt: null, lastTickAt: null,
+  trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
+};
+const ROBOTS = [
+  ["director","🧠","Business Director","Coordinates departments and produces the daily plan."],
+  ["competition","🏆","Competition Operations","Researches and prepares fictional competition proposals."],
+  ["finance","💷","Finance & Reconciliation","Checks the play-money ledger, prize reserve and costs."],
+  ["marketing","📣","Marketing & Campaigns","Plans campaigns and reviews simulated performance."],
+  ["social","📱","Social Media Studio","Creates drafts and mock-platform activity only."],
+  ["support","💬","Customer Support","Handles fictional enquiries and escalates complaints."],
+  ["website","🖥️","Website Operations","Monitors the fictional storefront and customer journey."],
+  ["security","🛡️","Security & Reliability","Checks boundaries, anomalies and operational safeguards."],
+  ["growth","📈","Growth & Research","Studies simulated traffic, conversion and retention."],
+  ["compliance","⚖️","Safety & Compliance","Flags risks and routes sensitive decisions to the owner."],
+  ["pawfund","🐾","Paw Fund & Partnerships","Tracks illustrative allocations and future support ideas."],
+  ["retention","💌","Customer Retention","Plans consent-aware fictional member retention activity."]
+];
+const nowIso = () => new Date().toISOString();
+const money = n => Math.round(Number(n)||0);
+async function schema(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_state (id INTEGER PRIMARY KEY CHECK(id=1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_events (id INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, task_key TEXT NOT NULL UNIQUE, robot TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal', details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_key TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)`).run();
+}
+async function event(db,key,type,actor,target,message,payload={}) {
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
+    .bind(key,type,actor,target,message,JSON.stringify(payload),nowIso()).run();
+}
+async function getState(db) {
+  await schema(db);
+  let row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  if(!row) {
+    const s={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
+    await db.prepare("INSERT OR IGNORE INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify(s),nowIso()).run();
+    row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+    await event(db,"seed:welcome","system","Business Director","All departments","Demo business initialised. All data is fictional and isolated.",{demo:true});
+    for(const [id,emoji,name,desc] of ROBOTS) {
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+        .bind("welcome:"+id,id,"Complete initial department check","working",desc,nowIso(),nowIso()).run();
+    }
+  }
+  try { return JSON.parse(row.state_json); } catch { return {...SEED,status:"paused"}; }
+}
+async function saveState(db,s) {
+  await db.prepare("INSERT INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at")
+    .bind(JSON.stringify(s),nowIso()).run();
+}
+function roll(key) {
+  let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
+  return (h>>>0)/4294967295;
+}
+export async function demoTick(db, source="scheduled") {
+  let s=await getState(db);
+  const now=Date.now();
+  if(s.status!=="running" || now>=Date.parse(s.trialEndsAt||0)) {
+    if(now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
+    return s;
+  }
+  const hourKey=new Date(now).toISOString().slice(0,13);
+  const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,13):"";
+  if(source==="scheduled" && hourKey===lastKey) return s;
+  const elapsed=Math.max(0,now-(Date.parse(s.lastTickAt)||now));
+  const hours=Math.min(6,Math.max(1,Math.floor(elapsed/3600000)||1));
+  const key="tick:"+hourKey;
+  const scenario=s.scenario||"balanced";
+  const r=roll(hourKey+scenario);
+  const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
+  const visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
+  const registrations=Math.round(visits*(.035+r*.045));
+  const orders=Math.round(visits*(.018+r*.025)*(scenario==="quiet"?.65:1));
+  const sales=orders*(1.99*(1+Math.floor(r*5)));
+  const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8));
+  const prizes= sales*.4;
+  const ops=hours*(5+Math.floor(r*6));
+  const paw=sales*.05;
+  s.visits+=visits;s.customers+=registrations;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
+  s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;s.pawFund+=paw;
+  s.operatingResult=s.sales-s.adSpend-s.operatingCosts-s.prizeReserve-s.pawFund;
+  s.day=Math.max(1,Math.floor((now-Date.parse(s.startedAt))/86400000)+1);
+  s.lastTickAt=new Date(now).toISOString();
+  await saveState(db,s);
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits, ${registrations} registrations and ${orders} pretend orders. Scenario: ${scenario}.`,{visits,registrations,orders,sales,ads,prizes,ops,paw,source});
+  const handoffs=[
+    ["director","Finance Robot","Reconcile the latest fictional sales, prize reserve and operating costs."],
+    ["finance","Competition Robot","Reserve check complete. Review the next proposal against the simulated downside case."],
+    ["competition","Business Director","Competition pipeline reviewed; proposals remain subject to owner approval in Demo Mode."],
+    ["marketing","Social Media Robot","Campaign brief refreshed from simulated traffic and conversion."],
+    ["social","Safety Robot","New mock-platform drafts are ready for a fictional content review."],
+    ["security","Business Director","Demo/live separation check passed; no live integrations were called."]
+  ];
+  for(let i=0;i<handoffs.length;i++){
+    const [actor,target,msg]=handoffs[i];
+    await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true});
+  }
+  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status='working'").bind(nowIso()).run();
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+    .bind(key+":daily","director","Review hourly business pulse","working","normal","Review new demo events and coordinate the next department cycle.",nowIso(),nowIso()).run();
+  return s;
+}
+export async function demoSnapshot(db) {
+  const s=await getState(db);
+  const [events,tasks,approvals]=await Promise.all([
+    db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
+    db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 30").all(),
+    db.prepare("SELECT id,category,title,details,status,created_at FROM pp_demo_approvals ORDER BY id DESC LIMIT 20").all()
+  ]);
+  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>({id,emoji,name,job,status:s.status==="running"?"working":s.status})),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],serverTime:nowIso()};
+}
+export async function demoControl(db,action,value) {
+  let s=await getState(db);
+  if(action==="pause") s.status="paused";
+  else if(action==="resume" && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
+  else if(action==="scenario" && ["balanced","quiet","surge","ad_spike"].includes(value)) s.scenario=value;
+  else if(action==="speed" && [1,2,4,8].includes(Number(value))) s.speed=Number(value);
+  else if(action==="visit") s.lastVisitAt=nowIso();
+  else if(action==="advance") return await demoTick(db,"manual");
+  else if(action==="reset") {
+    await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_state").run();
+    return await getState(db);
+  } else throw new Error("Unsupported demo control.");
+  await saveState(db,s);
+  await event(db,"control:"+action+":"+Date.now(),"owner_control","Owner","Demo Business","Owner changed demo setting: "+action,{value});
+  return s;
+}
+export function demoBusinessPage() {
+return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071426"><title>Paws &amp; Prizes | Demo Business HQ</title>
+<style>
+:root{color-scheme:dark;--bg:#06101f;--panel:#0b1b31;--line:#1c4267;--blue:#20a9ff;--cyan:#64d9ff;--gold:#f4c86a;--text:#edf6ff;--muted:#91a9c3;--green:#42dfa0;--amber:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#123c67 0,#071426 48%,#040b15 100%);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Arial}.wrap{max-width:1450px;margin:auto;padding:16px}.top,.between,.controls,.robot{display:flex;align-items:center;justify-content:space-between;gap:10px}.top{margin-bottom:15px}.brand{font-weight:900;letter-spacing:1px}.brand small{display:block;color:var(--gold);font-size:10px}.pill{border:1px solid #267b5d;background:#09271f;color:#8df0c5;border-radius:99px;padding:7px 11px;font-size:10px;font-weight:900}.warning{border:1px solid #8c692d;background:#2b2418;color:#ffe2a4;padding:12px;border-radius:12px;margin-bottom:13px;font-size:12px}.hero,.panel,.metric{border:1px solid var(--line);background:linear-gradient(145deg,#0d2038,#091729);border-radius:15px;padding:15px}.hero{background:linear-gradient(115deg,#102d4b,#0a1a30 62%,#102943);margin-bottom:13px}.eyebrow{color:var(--cyan);font-size:10px;font-weight:800;letter-spacing:2px}h1{font-size:clamp(24px,4vw,36px);margin:4px 0}.muted,small{color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}.metric span{font-size:10px;color:var(--muted);text-transform:uppercase}.metric strong{display:block;font-size:clamp(20px,3vw,28px);margin:5px 0}.cols{display:grid;grid-template-columns:1.05fr .95fr;gap:12px}.panel h2{font-size:16px;margin:0 0 10px}.robot{justify-content:flex-start;padding:10px 0;border-top:1px solid #1a3550}.robot:first-of-type{border:0}.avatar{width:38px;height:38px;border-radius:12px;background:#153654;display:grid;place-items:center;font-size:20px;flex-shrink:0}.robot .info{flex:1;min-width:0}.robot b{font-size:12px}.robot small{display:block;font-size:10px}.status{font-size:9px;color:#8df0c5;background:#103b31;padding:4px 7px;border-radius:99px}.feed{display:grid;gap:8px}.event{padding:9px 10px;border:1px solid #1a3b5b;background:#0a1b30;border-radius:10px;font-size:11px;color:#b6cce0}.event b{display:block;color:#eff7ff}.btn,select{background:#0d2a47;border:1px solid #28618c;color:#edf6ff;padding:9px 11px;border-radius:9px;font-weight:700}.btn.primary{background:linear-gradient(135deg,#f7d98e,#b98534);color:#17202b;border-color:var(--gold)}.btn:disabled{opacity:.5}.controls{justify-content:flex-start;flex-wrap:wrap;margin-top:12px}.fine{font-size:10px;color:#829bb4;margin-top:12px}.list{font-size:11px;color:#bdd1e5;padding:8px 0;border-top:1px solid #1a3550}.list:first-of-type{border:0}@media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.wrap{padding:12px}.top{align-items:flex-start}.top .controls{margin:0}}
+</style></head><body><main class="wrap">
+<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="pill" id="runStatus">● DEMO STARTING</div></header>
+<div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
+<section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · 30-DAY OWNER TRIAL</div><h1>The business is running.</h1><div class="muted" id="clock">Loading the simulation clock…</div><div class="fine" id="trial">Loading trial details…</div><div class="controls"><button class="btn" id="pause">Pause robots</button><button class="btn" id="resume">Resume robots</button><button class="btn primary" id="advance">Run a pretend hour</button><button class="btn" id="reset">Reset demo</button></div></section>
+<section class="metrics">
+<div class="metric"><span>Fictional members</span><strong id="customers">—</strong></div><div class="metric"><span>Mock social followers</span><strong id="followers">—</strong></div><div class="metric"><span>Simulated sales volume</span><strong id="sales">—</strong></div><div class="metric"><span>Simulated operating result</span><strong id="result">—</strong></div>
+<div class="metric"><span>Fictional website visits</span><strong id="visits">—</strong></div><div class="metric"><span>Simulated orders</span><strong id="orders">—</strong></div><div class="metric"><span>Prize reserve (demo)</span><strong id="reserve">—</strong></div><div class="metric"><span>Paw Fund allocation (demo)</span><strong id="pawfund">—</strong></div>
+</section>
+<div class="cols"><section class="panel"><h2>🤖 Your 12-robot workforce</h2><div id="robots"></div></section><section class="panel"><h2>Business controls &amp; scenarios</h2><div class="controls"><label for="scenario">Business conditions</label><select id="scenario"><option value="balanced">Balanced trading</option><option value="quiet">Quiet sales period</option><option value="surge">Sudden demand surge</option><option value="ad_spike">Advertising cost spike</option></select></div><div class="controls"><label for="speed">Simulation speed</label><select id="speed"><option value="1">Normal</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div><h2 style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></section></div>
+<section class="panel" style="margin-top:12px"><h2>Live robot activity &amp; hand-offs</h2><div id="feed" class="feed"><div class="event">Connecting to the isolated demo engine…</div></div></section>
+<section class="panel" style="margin-top:12px"><h2>Robot task board</h2><div id="tasks"></div></section>
+<p class="fine">Figures are generated by deterministic simulation rules and fictional personas. A background scheduler updates the business; if it misses a run, the dashboard shows the last successful update. This is a learning rehearsal, not a revenue forecast or proof of real-world demand.</p>
+</main><script>
+const $=id=>document.getElementById(id),money=n=>"£"+Number(n||0).toLocaleString("en-GB",{maximumFractionDigits:0}),num=n=>Number(n||0).toLocaleString("en-GB");
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Demo service unavailable");return d;}
+function render(d){const s=d.state;$("runStatus").textContent=s.status==="running"?"● DEMO RUNNING":"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed";
+for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund)}))$(id).textContent=v;
+$("robots").innerHTML=d.robots.map(r=>'<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+r.name+'</b><small>'+r.job+'</small></div><span class="status">'+r.status.toUpperCase()+'</span></div>').join("");
+$("feed").innerHTML=d.events.map(e=>'<div class="event"><b>'+safe(e.actor)+' → '+safe(e.target||"Business")+'</b>'+safe(e.message)+'<div class="fine">'+new Date(e.created_at).toLocaleString()+'</div></div>').join("")||"No activity yet.";
+$("tasks").innerHTML=d.tasks.map(t=>'<div class="list"><b>'+safe(t.robot)+'</b> · '+safe(t.title)+' · '+safe(t.status)+'</div>').join("")||"No tasks yet.";
+$("approvals").innerHTML=d.approvals.length?d.approvals.map(a=>'<div class="list"><b>'+safe(a.title)+'</b> · '+safe(a.status)+'</div>').join(""):"No pending demo approvals.";
+if(s.scenario)$("scenario").value=s.scenario;$("speed").value=String(s.speed||1);
+}
+function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function refresh(){try{render(await api("/api/admin/demo/state"));}catch(e){$("runStatus").textContent="● CONNECTION ISSUE";$("feed").textContent=e.message;}}
+async function control(action,value){try{await api("/api/admin/demo/control",{action,value});await refresh();}catch(e){alert(e.message);}}
+$("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=e=>control("scenario",e.target.value);$("speed").onchange=e=>control("speed",Number(e.target.value));$("reset").onclick=()=>{if(confirm("Reset the entire fictional demo business and its history? This cannot be undone."))control("reset");};
+refresh();setInterval(refresh,30000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
+</script></body></html>`;
+}
