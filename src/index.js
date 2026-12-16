@@ -2350,7 +2350,7 @@ export default {
         const data = await body(request);
         if (!data || typeof data.action !== "string") return json({ error: "Choose a valid demo control." }, 400);
         try {
-          await demoControl(env.DB, data.action, data.value);
+          await demoControl(env.DB, data.action, data.value, data.requestId);
           return json(await demoSnapshot(env.DB));
         } catch (error) {
           return json({ error: error?.message || "Demo control failed." }, 400);
