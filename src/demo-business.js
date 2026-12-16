@@ -73,20 +73,22 @@ export async function demoTick(db, source="scheduled") {
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
   const visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
   const registrations=Math.round(visits*(.035+r*.045));
+  // Fictional audience growth follows simulated reach; it is not connected to real social accounts.
+  const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
   const orders=Math.round(visits*(.018+r*.025)*(scenario==="quiet"?.65:1));
   const sales=orders*(1.99*(1+Math.floor(r*5)));
   const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8));
   const prizes= sales*.4;
   const ops=hours*(5+Math.floor(r*6));
   const paw=sales*.05;
-  s.visits+=visits;s.customers+=registrations;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
+  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
   s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;s.pawFund+=paw;
   s.operatingResult=s.sales-s.adSpend-s.operatingCosts-s.prizeReserve-s.pawFund;
   s.simulatedHours=Number(s.simulatedHours||0)+(hours*Number(s.speed||1));
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits, ${registrations} registrations and ${orders} pretend orders. Scenario: ${scenario}.`,{visits,registrations,orders,sales,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits, ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Scenario: ${scenario}.`,{visits,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
   const handoffs=[
     ["director","Finance Robot","Reconcile the latest fictional sales, prize reserve and operating costs."],
     ["finance","Competition Robot","Reserve check complete. Review the next proposal against the simulated downside case."],
