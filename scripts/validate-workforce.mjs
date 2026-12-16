@@ -24,7 +24,7 @@ for (const role of ROBOT_ROLES) {
 assert.equal(new Set(ROBOT_ROLES.map(role => role.name)).size, 12, "Robot names must be unique.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
-const taskBlock = demoSource.match(/const work = \[([\\s\\S]*?)\\n  \];/);
+const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every robot must receive exactly one task in each demo cycle.");
