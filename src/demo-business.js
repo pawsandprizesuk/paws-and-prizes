@@ -46,8 +46,12 @@ async function createSocialPack(db,competitionKey,createdAt){
   const competition=await db.prepare("SELECT * FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
   if(!competition)throw new Error("The demo competition could not be found.");
   const campaignKey="demo-campaign-"+competitionKey;
-  const existing=await db.prepare("SELECT id FROM pp_demo_campaigns WHERE campaign_key=?").bind(campaignKey).first();
-  if(existing)return;
+  const existing=await db.prepare("SELECT id,status FROM pp_demo_campaigns WHERE campaign_key=?").bind(campaignKey).first();
+  if(existing && existing.status!=="compliance_blocked")return;
+  if(existing){
+    await db.prepare("UPDATE pp_demo_campaigns SET status=? WHERE campaign_key=?").bind("awaiting_content_approval",campaignKey).run();
+    await db.prepare("UPDATE pp_demo_tasks SET status=?,details=?,updated_at=? WHERE task_key=?").bind("completed","Previous false-positive compliance block cleared after correcting demo-label matching. Content is being rechecked; owner approval is still required.",createdAt, "compliance-block:"+campaignKey).run();
+  }
   await db.prepare("INSERT OR IGNORE INTO pp_demo_campaigns(campaign_key,competition_key,name,daily_budget,status,created_at) VALUES(?,?,?,?,?,?)").bind(campaignKey,competitionKey,"Launch awareness · "+competition.title,12,"awaiting_content_approval",createdAt).run();
   const posts=[
     ["Facebook","🐾 Meet our latest fictional prize idea: "+competition.title+"! The demo prize is "+competition.prize+". Explore the mock competition in our private practice shop. DEMO ONLY — no real entries or prizes.","Friendly community update with the prize details and a clear demo-only label."],
