@@ -82,11 +82,11 @@ export async function demoTick(db, source="scheduled") {
   const ops=hours*(5+Math.floor(r*6));
   s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
   s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;
-  // Paw Fund is modelled as 5% of positive simulated operating surplus after costs and prize cover, not 5% of sales.
-  const prePawSurplus=s.sales-s.adSpend-s.operatingCosts-s.prizeReserve;
-  const paw=Math.max(0,prePawSurplus)*.05;
-  s.pawFund+=paw;
-  s.operatingResult=prePawSurplus-paw;
+  // Apply the automatic 5% to this simulated period's positive surplus only; never recalculate it on all-time turnover.
+  const periodSurplus=sales-ads-ops-prizes;
+  const paw=Math.max(0,periodSurplus)*.05;
+  s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
+  s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   s.simulatedHours=Number(s.simulatedHours||0)+(hours*Number(s.speed||1));
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
