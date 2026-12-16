@@ -104,7 +104,14 @@ export async function demoTick(db, source="scheduled") {
     .bind(key+":daily","director","Review hourly business pulse","working","normal","Review new demo events and coordinate the next department cycle.",nowIso(),nowIso()).run();
   return s;
 }
-export async function demoScheduledTick(db) {\n  await schema(db);\n  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();\n  if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.\n  return await demoTick(db, "scheduled");\n}\n\nexport async function demoSnapshot(db) {
+export async function demoScheduledTick(db) {
+  await schema(db);
+  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
+  if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
+  return await demoTick(db, "scheduled");
+}
+
+export async function demoSnapshot(db) {
   const s=await getState(db);
   const [events,tasks,approvals]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
