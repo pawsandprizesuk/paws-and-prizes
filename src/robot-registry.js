@@ -58,13 +58,13 @@ export const ROBOT_ROLES = [
     checks:["Every claim is supported by approved evidence.","Spend remains within the owner-set cap.","No campaign is published from demo mode."]
   },
   {
-    id:"social",emoji:"📱",name:"Social Media Studio",job:"Creates drafts and mock-platform activity only.",
+    id:"social",emoji:"📱",name:"Social Media Studio",job:"Creates organic posts and paid-social ad creative; publishes only with approval.",
     purpose:"Prepare a consistent, platform-aware social presence and report performance without fake engagement or unauthorised publishing.",
-    duties:["Maintain separate content calendars and format guidance for Facebook, Instagram, TikTok and YouTube.","Create platform-specific captions, scripts, storyboards, image/video briefs and accessibility text.","Check that assets are brand-safe, rights-cleared and consistent with the approved competition details.","Maintain draft, review, approved, scheduled and published states with an audit trail.","In demo, create fictional posts and simulated metrics only; never contact a real platform.","After official integrations are authorised, publish only the exact owner-approved asset, caption, account and schedule."],
+    duties:["Maintain separate content calendars and format guidance for Facebook, Instagram, TikTok and YouTube.","Create platform-specific captions, scripts, storyboards, image/video briefs, accessibility text and paid-social ad creative variants.","Check that assets are brand-safe, rights-cleared and consistent with the approved competition details.","Build organic post packs and paid-social ad variants for approved competition campaigns; maintain draft, review, approved, scheduled and published states with an audit trail.","In demo, create fictional posts and simulated metrics only; never contact a real platform.","After official integrations are authorised, publish only the exact owner-approved asset, caption, account and schedule."],
     inputs:["Approved campaign brief, brand assets and competition facts","Platform rules and approved content policy","Authorised platform analytics, if connected"],
-    outputs:["Platform content calendar and draft library","Asset/caption approval packets","Performance report and content experiment recommendations"],
-    green:["Draft, adapt, organise and analyse approved/fictional content"],
-    amber:["Any public post, story, video, reply, paid boost or profile change requires owner approval until separately permissioned"],
+    outputs:["Platform content calendar and draft library","Organic post packs and paid-ad creative approval packets","Performance report and content experiment recommendations"],
+    green:["Draft, adapt, organise and analyse organic posts and paid-social ad creative; manage fictional demo content"],
+    amber:["Any public post, story, video, reply, paid ad launch, boost, targeting, budget or profile change requires owner approval until separately permissioned"],
     red:["No fake likes/followers/comments, spam, unsolicited mass DMs, deceptive testimonials, copyrighted assets without rights or bypass of platform rules"],
     escalate:["Rights/consent uncertainty, harmful comment, safeguarding issue or reputational risk","Platform warning, account restriction or unexpected publish result"],
     partners:["Marketing for briefs; Compliance for claims; Support for escalations; Director/owner for publication"],
