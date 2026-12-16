@@ -80,32 +80,41 @@ export async function demoTick(db, source="scheduled") {
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits, ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Scenario: ${scenario}.`,{visits,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
+  const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
+  const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
+  const autoPaw=paw.toFixed(2);
+  const manualPaw=Number(s.manualPawFund||0).toFixed(2);
   const handoffs=[
-    ["director","Finance Robot","Reconcile the latest fictional sales, prize reserve and operating costs."],
-    ["finance","Competition Robot","Reserve check complete. Review the next proposal against the simulated downside case."],
-    ["competition","Business Director","Competition pipeline reviewed; proposals remain subject to owner approval in Demo Mode."],
-    ["marketing","Social Media Robot","Campaign brief refreshed from simulated traffic and conversion."],
-    ["social","Safety Robot","New mock-platform drafts are ready for a fictional content review."],
-    ["security","Business Director","Demo/live separation check passed; no live integrations were called."]
+    ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
+    ["Finance & Reconciliation","Competition Operations","Reserve summary is ready; check proposal downside against covered costs."],
+    ["Competition Operations","Safety & Compliance","The fictional competition checklist needs a policy review; no public launch is authorised."],
+    ["Marketing & Campaigns","Social Media Studio","Prepare channel-specific draft concepts from the fictional campaign brief."],
+    ["Social Media Studio","Safety & Compliance","Mock-platform drafts are ready for a claims and safeguarding check."],
+    ["Customer Support","Website Operations","A recurring fictional checkout question has been sent for journey review."],
+    ["Website Operations","Security & Reliability","Synthetic journey status and any exceptions have been sent for monitoring."],
+    ["Growth & Competitor Research","Marketing & Campaigns","Funnel findings and channel hypotheses are ready for campaign planning."],
+    ["Paw Fund & Partnerships","Finance & Reconciliation","Automatic and manual Paw Fund movements are ready for reconciliation."],
+    ["Customer Retention","Customer Support","Common support themes have been supplied for service-improvement ideas."],
+    ["Safety & Compliance","Business Director","Policy checklist flags and owner-approval requirements are summarised."]
   ];
   for(let i=0;i<handoffs.length;i++){
     const [actor,target,msg]=handoffs[i];
-    await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true});
+    await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
   }
   await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued')").bind(nowIso()).run();
   const work = [
-    ["director","Coordinate department hand-offs","working","normal","Review the latest simulation pulse and assign the next cycle."],
-    ["competition","Review competition proposal economics","completed","normal","Check fictional ticket assumptions and reserve coverage."],
-    ["finance","Reconcile play-money ledger","working","high","Compare simulated sales, ad spend, prize reserve and Paw Fund allocation."],
-    ["marketing","Tune next campaign scenario","completed","normal","Compare simulated visits and conversion under the selected scenario."],
-    ["social","Prepare mock social content drafts","completed","normal","Create private fictional drafts; no real social account is connected."],
-    ["support","Triage fictional member enquiries","completed","normal","Review sample support themes and escalate sensitive cases."],
-    ["website","Check storefront journey","working","normal","Review simulated visits, registrations and checkout journey."],
-    ["security","Run demo boundary checks","completed","high","Confirm this cycle made no calls to live systems."],
-    ["growth","Review conversion and retention signals","completed","normal","Summarise fictional traffic and order trends."],
-    ["compliance","Review owner-approval boundaries","completed","high","Flag any simulated task that would require human approval."],
-    ["pawfund","Update illustrative Paw Fund allocation","completed","normal","Track the fictional five-percent allocation from positive operating surplus, not turnover."],
-    ["retention","Prepare consent-aware retention ideas","queued","normal","Prepare ideas only; no real customer messaging is enabled."]
+    ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
+    ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
+    ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+". Manual top-ups to date £"+manualPaw+"."],
+    ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
+    ["social","Prepare platform-specific mock content drafts","completed","normal","Prepare separate Facebook, Instagram, TikTok and YouTube concepts. Drafts remain private; no platform account is connected."],
+    ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
+    ["website","Check registration, pet-profile and checkout journeys","working","high","Review synthetic demo journeys and report broken steps. Payment success is never inferred from a browser screen; no live checkout is contacted."],
+    ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
+    ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
+    ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
+    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
+    ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."]
   ];
   for(const [robot,title,status,priority,details] of work){
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
