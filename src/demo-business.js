@@ -2,7 +2,7 @@ const DEMO_PREFIX = "pp_demo_";
 const SEED = {
   customers: 2450, followers: 8200, visits: 18420, orders: 1260,
   ticketEntries: 6840, sales: 6840, adSpend: 920, prizeReserve: 2736,
-  pawFund: 70, operatingCosts: 1782, operatingResult: 1332,
+  pawFund: 70, manualPawFund: 0, operatingCosts: 1782, operatingResult: 1332,
   day: 1, simulatedHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
 };
@@ -149,6 +149,19 @@ export async function demoControl(db,action,value) {
   else if(action==="resume" && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
   else if(action==="scenario" && ["balanced","quiet","surge","ad_spike"].includes(value)) s.scenario=value;
   else if(action==="speed" && [1,2,4,8].includes(Number(value))) s.speed=Number(value);
+  else if(action==="paw_contribution") {
+    const amount=Number(value);
+    if(!Number.isFinite(amount)||amount<=0) throw new Error("Enter a contribution greater than £0.");
+    const rounded=Math.round(amount*100)/100;
+    const available=Math.max(0,Math.round(Number(s.operatingResult||0)*100)/100);
+    if(rounded>available) throw new Error("That is more than the available simulated profit. You can contribute up to "+available.toFixed(2)+".");
+    s.operatingResult=Math.round((available-rounded)*100)/100;
+    s.pawFund=Math.round((Number(s.pawFund||0)+rounded)*100)/100;
+    s.manualPawFund=Math.round((Number(s.manualPawFund||0)+rounded)*100)/100;
+    await saveState(db,s);
+    await event(db,"manual-paw-fund:"+Date.now(),"owner","Owner","Mission Paw Fund","Owner added £"+rounded.toFixed(2)+" from simulated operating profit to Mission Paw Fund.",{amount:rounded,source:"manual_profit_contribution"});
+    return s;
+  }
   else if(action==="visit") s.lastVisitAt=nowIso();
   else if(action==="advance") return await demoTick(db,"manual");
   else if(action==="reset") {
@@ -201,7 +214,7 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 <div class="network-stage" id="networkNodes"></div>
 <div class="net-core"><strong>🐾 BUSINESS DIRECTOR</strong><span>Coordinating departments</span></div>
 </section>
-<div class="cols"><section class="panel"><h2>🤖 Your 12-robot workforce</h2><div id="robots"></div></section><section class="panel"><h2>Business controls &amp; scenarios</h2><div class="controls"><label for="scenario">Business conditions</label><select id="scenario"><option value="balanced">Balanced trading</option><option value="quiet">Quiet sales period</option><option value="surge">Sudden demand surge</option><option value="ad_spike">Advertising cost spike</option></select></div><div class="controls"><label for="speed">Simulation speed</label><select id="speed"><option value="1">Normal</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div><h2 style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></section></div>
+<div class="cols"><section class="panel"><h2>🤖 Your 12-robot workforce</h2><div id="robots"></div></section><section class="panel"><h2>Business controls &amp; scenarios</h2><div class="controls"><label for="scenario">Business conditions</label><select id="scenario"><option value="balanced">Balanced trading</option><option value="quiet">Quiet sales period</option><option value="surge">Sudden demand surge</option><option value="ad_spike">Advertising cost spike</option></select></div><div class="controls"><label for="speed">Simulation speed</label><select id="speed"><option value="1">Normal</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div><h2 style="margin-top:20px">Mission Paw Fund · Owner contribution</h2><div class="muted" style="font-size:11px;margin-bottom:8px">Automatic demo allocation: 5% of positive operating surplus. You can add more from available simulated profit whenever you choose.</div><div class="list">Automatic + manual Paw Fund total: <b id="pawtotal">—</b></div><div class="list">Manual contributions from profit: <b id="pawmanual">—</b></div><div class="controls"><label for="pawAmount">Add from available profit (£)</label><input id="pawAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 25.00" style="width:125px;background:#0d2a47;border:1px solid #28618c;color:#edf6ff;padding:9px;border-radius:9px"><button class="btn primary" id="addPaw">Add to Paw Fund</button></div><p class="fine">This moves fictional profit into the fictional Paw Fund pot. It does not move real money.</p><h2 style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></section></div>
 <section class="panel" style="margin-top:12px"><h2>Live robot activity &amp; hand-offs</h2><div id="feed" class="feed"><div class="event">Connecting to the isolated demo engine…</div></div></section>
 <section class="panel" style="margin-top:12px"><h2>Robot task board</h2><div id="tasks"></div></section>
 <p class="fine">Figures are generated by deterministic simulation rules and fictional personas. A background scheduler updates the business; if it misses a run, the dashboard shows the last successful update. This is a learning rehearsal, not a revenue forecast or proof of real-world demand.</p>
@@ -209,7 +222,7 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 const $=id=>document.getElementById(id),money=n=>"£"+Number(n||0).toLocaleString("en-GB",{maximumFractionDigits:0}),num=n=>Number(n||0).toLocaleString("en-GB");
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Demo service unavailable");return d;}
 function render(d){const s=d.state;$("runStatus").textContent=s.status==="running"?"● DEMO RUNNING":"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed";
-for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund)}))$(id).textContent=v;
+for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund),pawtotal:money(s.pawFund),pawmanual:money(s.manualPawFund)}))$(id).textContent=v;
 $("robots").innerHTML=d.robots.map(r=>'<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small><small class="net-task">Now: '+safe(r.currentTask||"Waiting for task")+'</small></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>').join("");
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small><small class="net-task">'+safe(r.currentTask||"")+'</small></div>').join("");
 for(const id of ["customers","followers","sales","result","visits","orders","reserve","pawfund"]){const el=$(id);el.classList.remove("updated");void el.offsetWidth;el.classList.add("updated");}
@@ -221,6 +234,7 @@ if(s.scenario)$("scenario").value=s.scenario;$("speed").value=String(s.speed||1)
 function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function refresh(){try{render(await api("/api/admin/demo/state"));}catch(e){$("runStatus").textContent="● CONNECTION ISSUE";$("feed").textContent=e.message;}}
 async function control(action,value){try{await api("/api/admin/demo/control",{action,value});await refresh();}catch(e){alert(e.message);}}
+$("addPaw").onclick=()=>{const amount=Number($("pawAmount").value);if(!Number.isFinite(amount)||amount<=0){alert("Enter an amount greater than £0.");return;}control("paw_contribution",amount).then(()=>{$("pawAmount").value="";});};
 $("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=e=>control("scenario",e.target.value);$("speed").onchange=e=>control("speed",Number(e.target.value));$("reset").onclick=()=>{if(confirm("Reset the entire fictional demo business and its history? This cannot be undone."))control("reset");};
 refresh();setInterval(refresh,5000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 </script></body></html>`;
