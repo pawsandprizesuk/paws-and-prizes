@@ -129,3 +129,8 @@ Never display a green "secure" or "100% safe" badge. Use evidence-based statuses
 ## 12. Release rule
 
 This standard is a build and test requirement, not proof that the current application already meets it. The existing demo foundation is not security-certified, penetration-tested or approved for live money. No live launch, merge or production deployment is authorised by this document. Each release requires its own review and explicit owner approval.
+
+
+## Transaction integrity companion specification
+
+The detailed checkout, payment confirmation, ticket reservation/allocation, reconciliation, outage and recovery requirements are defined in [TRANSACTION_INTEGRITY_OUTAGE_RECOVERY_SPEC.md](./TRANSACTION_INTEGRITY_OUTAGE_RECOVERY_SPEC.md). Both documents are mandatory. Passing security checks does not compensate for failed transaction-integrity checks, and vice versa.
