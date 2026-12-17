@@ -30,20 +30,21 @@ const COMPETITION_IDEAS=[
   {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250},
   {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400},
   {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300},
-  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350}
+  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350},
+  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500}
 ];
-async function createCompetitionDraft(db,state,cycleKey){
+async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
-  const competitionKey="demo-competition-cycle-"+cycle;
+  const competitionKey=options.competitionKey||"demo-competition-cycle-"+cycle;
   const existing=await db.prepare("SELECT id FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
   if(existing)return null;
-  const idea=COMPETITION_IDEAS[(state.day-1)%COMPETITION_IDEAS.length];
+  const idea=COMPETITION_IDEAS[Number.isInteger(options.ideaIndex)?options.ideaIndex%COMPETITION_IDEAS.length:(state.day-1)%COMPETITION_IDEAS.length];
   const createdAt=nowIso();
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,1.99,1000,"awaiting_owner_review",createdAt).run();
   await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition:"+competitionKey,"competition_proposal","Approve demo competition: "+idea.title,"Competition Operations prepared "+idea.title+" with a fictional "+idea.prize+" valued at £"+idea.value+". Ticket assumptions: £1.99, maximum 1,000. Finance and Compliance checks are simulated; this is not legal approval and cannot create a live competition.","pending",createdAt).run();
   await event(db,cycleKey+":competition-created","approval_requested","Competition Operations","Owner","A new fictional competition proposal is ready for your review. It will not progress until you approve or reject it.",{competitionKey,demoOnly:true,approvalRequired:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare new fictional competition proposal","working","high",idea.title+" · "+idea.prize+" · £"+idea.value+" assumed value. Routed to owner approval; no live competition is created.",createdAt,createdAt).run();
-  await createSocialPack(db,competitionKey,createdAt);
+  // Social drafts are created only after the owner approves this competition.
   return competitionKey;
 }
 async function createSocialPack(db,competitionKey,createdAt){
@@ -259,8 +260,12 @@ export async function demoScheduledTick(db) {
 
 export async function demoSnapshot(db) {
   const s=await getState(db);
-  // Seed the first proposal on the owner's first visit so the pipeline is visible immediately.
-  await createCompetitionDraft(db,s,"demo-initial");
+  // Seed five distinct launch proposals on first visit, all awaiting owner review.
+  await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
+  const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
+  for(let i=1;i<5 && Number(launchRows?.n||0)+i<5;i++){
+    await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
+  }
   // Recover approved demo competitions whose campaign was left blocked by an earlier
   // false-positive compliance result. The original approval is already final, so
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
