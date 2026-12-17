@@ -17,7 +17,8 @@ async function schema(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_key TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)`).run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_competitions (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, prize TEXT NOT NULL, prize_value REAL NOT NULL, ticket_price REAL NOT NULL, ticket_limit INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, created_at TEXT NOT NULL)").run();
-  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_winners (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize TEXT NOT NULL, status TEXT NOT NULL, drawn_at TEXT NOT NULL, notified_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected')").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_winners (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize TEXT NOT NULL, status TEXT NOT NULL, drawn_at TEXT NOT NULL, notified_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected', drawn_sim_hours REAL NOT NULL DEFAULT 0)").run();
+  try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
 }
@@ -160,7 +161,9 @@ export async function demoTick(db, source="scheduled") {
   }
   visits+=socialClicks;
   // Fictional audience growth follows simulated reach; it is not connected to real social accounts.
-  const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
+  const followerExpected=visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)+Number(s.followerRemainder||0);
+  const newFollowers=Math.floor(followerExpected);
+  s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
@@ -193,7 +196,7 @@ export async function demoTick(db, source="scheduled") {
       const winner=await db.prepare("SELECT ticket_number,customer_name,customer_email FROM pp_demo_entries WHERE competition_key=? ORDER BY ticket_number").bind(comp.competition_key).all();
       const picked=(winner.results||[])[Math.floor(roll(key+comp.competition_key+":winner")*(winner.results||[]).length)];
       if(picked){
-        await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status) VALUES(?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected").run();
+        await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
         await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
         await event(db,"winner-drawn:"+comp.competition_key,"demo_winner_drawn","Competition Operations","Customer Support & Prize Fulfilment","A winner was randomly selected from the fictional eligible entries for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"). Mock winner notification and prize fulfilment are next. No real winner or prize exists.",{competitionKey:comp.competition_key,ticketNumber:picked.ticket_number,customerName:picked.customer_name,demoOnly:true});
       }
@@ -214,14 +217,23 @@ export async function demoTick(db, source="scheduled") {
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
   const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
+  let prizePaymentsChanged=false;
   for(const winner of pendingWinners.results||[]){
-    const ageHours=(Date.now()-Date.parse(winner.drawn_at))/3600000;
+    const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
+      if(next==="mock_delivered"){
+        const comp=await db.prepare("SELECT prize_value FROM pp_demo_competitions WHERE competition_key=?").bind(winner.competition_key).first();
+        const paid=Number(comp?.prize_value||0);
+        s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paid).toFixed(2)));
+        s.prizesPaid=Number((Number(s.prizesPaid||0)+paid).toFixed(2));
+        prizePaymentsChanged=true;
+      }
       await event(db,"winner-fulfilment:"+winner.competition_key+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock winner workflow update for "+winner.customer_name+": "+next.replace("mock_","")+" for "+winner.prize+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:winner.competition_key,customerName:winner.customer_name,fulfilmentStatus:next,demoOnly:true});
     }
   }
+  if(prizePaymentsChanged) await saveState(db,s);
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
