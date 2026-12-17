@@ -437,7 +437,7 @@ export async function demoSnapshot(db) {
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
   const [events,tasks,approvals,competitions,campaigns,winners,posts,orders,instantWins,financeRows]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
-    db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 30").all(),
+    db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 90").all(),
     db.prepare("SELECT id,approval_key,category,title,details,status,created_at FROM pp_demo_approvals ORDER BY id DESC LIMIT 20").all(),
     db.prepare("SELECT c.*, (SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold FROM pp_demo_competitions c ORDER BY c.id DESC LIMIT 20").all(),
     db.prepare("SELECT * FROM pp_demo_campaigns ORDER BY id DESC LIMIT 20").all(),
@@ -457,7 +457,7 @@ export async function demoSnapshot(db) {
     return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
   });
   const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
-  const liveFinanceTotals=liveFinance.reduce((a,row)=>({competitions:a.competitions+1,ticketsSold:a.ticketsSold+row.tickets_sold,revenue:Number((a.revenue+row.revenue).toFixed(2)),fees:Number((a.fees+row.fees).toFixed(2)),prizeReserve:Number((a.prizeReserve+row.prize_reserve).toFixed(2)),marketing:Number((a.marketing+row.marketing_spend).toFixed(2)),operating:Number((a.operating+row.operating_cost_estimate).toFixed(2)),pawFund:Number((a.pawFund+row.paw_fund_estimate).toFixed(2)),profit:Number((a.profit+row.profit_estimate).toFixed(2))}),{competitions:0,ticketsSold:0,revenue:0,fees:0,prizeReserve:0,marketing:0,operating:0,pawFund:0,profit:0});
+  const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2))};
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id);return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:s.status==="running"?(task?.status||"waiting"):s.status,currentTask:task?.title||"Awaiting first simulation cycle"};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],competitions:competitions.results||[],competitionFinance,campaigns:campaigns.results||[],winners:winners.results||[],posts:posts.results||[],orders:orders.results||[],liveFinanceTotals,serverTime:nowIso()};
