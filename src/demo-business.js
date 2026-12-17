@@ -337,6 +337,30 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 .signal{position:absolute;left:7%;right:7%;top:54%;width:86%;height:40px;z-index:0;overflow:visible}
 .signal path{fill:none;stroke:#4acbff;stroke-width:2;stroke-dasharray:7 12;animation:signalTravel 2.8s linear infinite}
 .metric strong.updated{animation:dataGlow .9s ease}
+
+/* Mission-control room treatment */
+.network{min-height:500px;padding:16px;background:radial-gradient(ellipse at 50% 0%,#1d5276 0,#102d49 38%,#071727 100%);box-shadow:inset 0 0 65px #020b16aa,0 14px 32px #0004}
+.network:before{background-image:linear-gradient(#5eb8e622 1px,transparent 1px),linear-gradient(90deg,#5eb8e622 1px,transparent 1px);background-size:34px 34px;opacity:.55}
+.network:after{content:"";position:absolute;left:0;right:0;bottom:0;height:23%;background:linear-gradient(180deg,#0a2030aa,#06111eee);border-top:1px solid #2c6684;transform:perspective(220px) rotateX(8deg);transform-origin:bottom;pointer-events:none}
+.network-head{padding:11px 13px;border:1px solid #39789a;border-radius:12px;background:linear-gradient(110deg,#0b263eeF,#174765eF);box-shadow:0 0 24px #29b9ff20}
+.network-head b{font-size:14px;letter-spacing:.3px;color:#e7f8ff}
+.network-stage{gap:14px;perspective:900px}
+.net-node{z-index:1;min-height:142px;padding:12px 10px 10px;background:linear-gradient(155deg,#17415fee 0%,#0b2239f5 68%,#071a2cf5 100%);border:1px solid #39789a;border-radius:14px;box-shadow:inset 0 1px #ffffff18,0 12px 20px #0005;overflow:hidden}
+.net-node:after{height:34px;margin-top:12px;border:1px solid #3b8db3;border-radius:6px;background:repeating-linear-gradient(90deg,transparent 0 13px,#2aa9dc22 14px 15px),linear-gradient(90deg,#061522,#174765 48%,#061522);box-shadow:inset 0 0 16px #23baff44,0 0 12px #1fa9e522}
+.net-node:before{bottom:5px;width:35px;height:4px;background:#5eb6d8;box-shadow:0 0 8px #3bc6ff88}
+.net-node.working{border-color:#69d8ff;box-shadow:0 0 25px #20bfff55,inset 0 1px #ffffff22}
+.net-avatar{font-size:31px;margin-right:7px;filter:drop-shadow(0 0 9px #72dcff88)}
+.net-node b{font-size:11px;color:#f0faff}
+.net-node small{font-size:9px}
+.net-task{display:block;margin-top:4px;max-width:100%}
+.net-core{width:min(250px,80%);padding:13px 18px;margin:18px auto 2px;border-color:#62cfff;background:linear-gradient(120deg,#123b59,#0b233a);box-shadow:0 0 30px #21baff35}
+.hq-wall{position:relative;z-index:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0 14px;padding:10px;border:1px solid #39789a;border-radius:12px;background:linear-gradient(120deg,#061522ee,#123653ee);box-shadow:inset 0 0 20px #1e9bd522,0 8px 18px #0004}
+.hq-wall-item{min-width:0;padding:7px 8px;border:1px solid #245474;border-radius:8px;background:#0b2136;color:#91b9d1}
+.hq-wall-item span{display:block;font-size:8px;text-transform:uppercase;letter-spacing:.7px}
+.hq-wall-item strong{display:block;margin-top:4px;font-size:13px;color:#dff7ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){.network{min-height:0;padding:10px}.network-head{align-items:flex-start}.network-head b{font-size:12px}.network-stage{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.net-node{min-height:132px;padding:9px 8px}.net-avatar{font-size:27px}.hq-wall{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px}.hq-wall-item strong{font-size:12px}.net-core{margin-top:14px}}
+@media(min-width:1100px){.network{padding:22px}.network-stage{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.net-node{min-height:156px;padding:14px}.net-avatar{font-size:36px}.net-node b{font-size:12px}.hq-wall{gap:12px;padding:14px}.hq-wall-item{padding:10px 12px}.hq-wall-item span{font-size:9px}.hq-wall-item strong{font-size:16px}}
+
 .robot .avatar{animation:robotFloat 3s ease-in-out infinite}
 @media(max-width:760px){.network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.network{padding:11px}.net-node{min-height:105px;padding:8px 7px}.net-avatar{font-size:21px}.net-node b{font-size:9px;max-width:calc(100% - 32px)}.signal{top:60%}}@media(max-width:390px){.network-stage{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.net-node,.net-avatar,.net-core,.signal path,.robot .avatar,.metric strong.updated{animation:none!important;transition:none!important}}.list{font-size:11px;color:#bdd1e5;padding:8px 0;border-top:1px solid #1a3550}.list:first-of-type{border:0}@media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.wrap{padding:12px}.top{align-items:flex-start}.top .controls{margin:0}}
@@ -358,7 +382,8 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 <p class="fine">This screen reads the same fictional competition records as Mission Control and refreshes with the robot workflow. It is private and isolated: it does not add anything to the public competitions page, live customer records or real sales.</p>
 </section>
 <section class="network" aria-label="Animated robot communications network">
-<div class="network-head"><div><div class="eyebrow">LIVE SIMULATION NETWORK</div><b>Robot communications grid</b></div><span class="pill" id="networkPulse">● SIGNALS ACTIVE</span></div>
+<div class="network-head"><div><div class="eyebrow">MISSION CONTROL · HQ FLOOR</div><b>12 robot stations · live operations room</b></div><span class="pill" id="networkPulse">● SIGNALS ACTIVE</span></div>
+<div class="hq-wall" aria-label="Central mission control display"><div class="hq-wall-item"><span>Website visitors</span><strong id="hqVisits">—</strong></div><div class="hq-wall-item"><span>Simulated sales</span><strong id="hqSales">—</strong></div><div class="hq-wall-item"><span>Competitions</span><strong id="hqComps">—</strong></div><div class="hq-wall-item"><span>Business result</span><strong id="hqResult">—</strong></div></div>
 <svg class="signal" viewBox="0 0 1000 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 25 H1000"/><path d="M0 8 C250 8 250 42 500 25 S750 8 1000 42"/></svg>
 <div class="network-stage" id="networkNodes"></div>
 <div class="net-core"><strong>🐾 BUSINESS DIRECTOR</strong><span>Coordinating departments</span></div>
@@ -374,6 +399,7 @@ async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET"
 function render(d){const s=d.state;const backlog=Math.max(0,Number(s.pendingCatchupHours||0));$("runStatus").textContent=s.status==="running"?(backlog?"● DEMO CATCHING UP":"● DEMO RUNNING"):"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed"+(backlog?" · "+backlog+" simulated hours queued for catch-up":"");
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund),pawtotal:money(s.pawFund),pawmanual:money(s.manualPawFund)}))$(id).textContent=v;
 $("robots").innerHTML=d.robots.map(r=>{const p=r.role||{};const list=(title,items)=>items&&items.length?'<h4>'+title+'</h4><ul>'+items.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul>':"";return '<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small><small class="net-task">Now: '+safe(r.currentTask||"Waiting for task")+'</small><details class="role-details"><summary>View full duties &amp; boundaries</summary><div>'+safe(p.purpose||"")+list("Core duties",p.duties)+list("Information it uses",p.inputs)+list("What it produces",p.outputs)+'<div class="role-tier"><strong>GREEN · Can do independently</strong>'+(p.green||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>AMBER · Owner approval required</strong>'+(p.amber||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>RED · Never permitted</strong>'+(p.red||[]).map(safe).join(" · ")+'</div>'+list("Must escalate",p.escalate)+list("Works with",p.partners)+list("Working rhythm",p.cadence?[p.cadence]:[])+list("Completion checks",p.checks)+'</div></details></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>';}).join("");
+$("hqVisits").textContent=num(s.visits);$("hqSales").textContent=money(s.sales);$("hqComps").textContent=String((d.competitions||[]).length);$("hqResult").textContent=money(s.operatingResult);
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status)+'</small><small class="net-task">'+safe(r.currentTask||"")+'</small></div>').join("");
 for(const id of ["customers","followers","sales","result","visits","orders","reserve","pawfund"]){const el=$(id);el.classList.remove("updated");void el.offsetWidth;el.classList.add("updated");}
 $("feed").innerHTML=d.events.map(e=>'<div class="event"><b>'+safe(e.actor)+' → '+safe(e.target||"Business")+'</b>'+safe(e.message)+'<div class="fine">'+new Date(e.created_at).toLocaleString()+'</div></div>').join("")||"No activity yet.";
