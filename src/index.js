@@ -974,6 +974,7 @@ th{background:#10243d;color:#91a9c3}
  <div id="compPreview" class="panel hidden"><h2>Customer-facing preview</h2><div id="compPreviewContent"></div></div>
  <p id="compMessage" role="status"></p>
  </form></div>
+ <div class="panel" id="demoApprovalPanel"><div class="panel-head"><div><h2>Robot-created competitions · approval queue</h2><span class="small">DEMO ONLY · Fictional proposals, separate from real competitions and finance.</span></div><button class="btn" type="button" id="refreshDemoApprovals">Refresh</button></div><div id="demoApprovalQueue"><div class="empty">Loading demo approval queue…</div></div></div>
  <div class="panel"><div class="panel-head"><h2>All competitions</h2><span class="small" id="compCount">0 competitions</span></div><div id="allComps" class="table-wrap"></div></div>
 </section>
 
@@ -1909,6 +1910,29 @@ function render(){
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
  $("loadMessage").className="notice";
 }
+function renderDemoApprovalQueue(snapshot){
+ const host=$("demoApprovalQueue");if(!host)return;
+ if(!snapshot){host.innerHTML='<div class="empty">Robot HQ demo queue is unavailable. Your real competition records are unchanged.</div>';return;}
+ const approvals=(snapshot.approvals||[]).filter(a=>a.status==="pending"&&["competition_proposal","competition_artwork"].includes(a.category));
+ const comps=snapshot.competitions||[];
+ if(!approvals.length){host.innerHTML='<div class="empty">No robot-created competitions are waiting for your approval.</div>';return;}
+ host.innerHTML=approvals.map(a=>{
+  const key=String(a.approval_key||"").replace(/^competition-artwork:/,"").replace(/^competition:/,"");
+  const comp=comps.find(c=>String(c.competition_key)===key)||{};
+  const artwork=a.category==="competition_artwork",hasImage=!!comp.image_url;
+  return '<div class="notice" style="margin:10px 0"><div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">'+(comp.image_url?'<img src="'+esc(comp.image_url)+'" alt="" style="width:76px;height:76px;object-fit:cover;border-radius:12px">':'')+'<div style="flex:1;min-width:180px"><strong>'+esc(comp.title||a.title)+'</strong><div class="small">'+(artwork?'Artwork preparation · final owner approval':'New robot proposal · initial owner review')+' · DEMO ONLY</div><p class="small">'+esc(a.details||"")+'</p>'+(artwork?'<a class="btn" href="/admin/creative-studio">Open Creative Studio</a>':'')+'</div></div><div class="actions" style="margin-top:10px"><button class="btn primary" type="button" data-demo-approval="'+a.id+'" data-decision="approved" '+(artwork&&!hasImage?'disabled title="Save artwork in Creative Studio first"':'')+'>'+(artwork?'Final approve &amp; publish demo':'Approve proposal')+'</button><button class="btn" type="button" data-demo-approval="'+a.id+'" data-decision="rejected">Reject</button></div></div>';
+ }).join("");
+}
+async function decideDemoApproval(id,decision){
+ const buttons=document.querySelectorAll('[data-demo-approval="'+id+'"]');buttons.forEach(b=>b.disabled=true);
+ try{const snapshot=await api("/api/admin/demo/control",{method:"POST",body:JSON.stringify({action:"approval",value:{id:Number(id),decision},requestId:"manual-admin-approval-"+id+"-"+decision})});renderDemoApprovalQueue(snapshot);}
+ catch(e){setMessage("loadMessage",e.message);buttons.forEach(b=>b.disabled=false);}
+}
+document.addEventListener("click",function(event){
+ const approval=event.target.closest("[data-demo-approval]");
+ if(approval){event.preventDefault();decideDemoApproval(approval.getAttribute("data-demo-approval"),approval.getAttribute("data-decision"));return;}
+ if(event.target.closest("#refreshDemoApprovals")){event.preventDefault();refreshDemoApprovalQueue();}
+});
 async function loadAll(){
  loadLaunchControl();
  $("loadMessage").textContent="Loading your business records…";
@@ -1916,7 +1940,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
