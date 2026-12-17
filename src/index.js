@@ -36,6 +36,25 @@ function page(content, status = 200) {
   });
 }
 
+// Admin has its own installable home-screen shortcut. The public service worker
+// never caches /admin or its APIs, and this manifest launches at the login-protected HQ.
+function adminPage(content, status = 200) {
+  const head = `
+<link rel="manifest" href="/admin-manifest.webmanifest">
+<meta name="theme-color" content="#f4c84b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="P&P Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="data:image/png;base64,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" sizes="180x180">
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
+</script>`;
+  return page(content.replace("</head>", head + "</head>"), status);
+}
+
 function b64(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -2387,7 +2406,7 @@ export default {
         const requested = url.searchParams.get("return_to") || "/admin";
         const returnTo = ["/admin", "/admin/demo", "/admin/demo-classic", "/admin/classic"].includes(requested)
           ? requested : "/admin";
-        return page(loginPage(returnTo));
+        return adminPage(loginPage(returnTo));
       }
 
       if (path === "/api/admin/login" && method === "POST") {
@@ -2428,28 +2447,28 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
-        return page(adminHubPage());
+        return adminPage(adminHubPage());
       }
 
       if (path === "/admin/workforce" || path === "/admin/workforce/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fworkforce", url.origin), 302);
-        return page(workforcePage());
+        return adminPage(workforcePage());
       }
 
       if (path === "/admin/demo" || path === "/admin/demo/" || path === "/admin/demo-live") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo", url.origin), 302);
-        return page(demoBusinessPage());
+        return adminPage(demoBusinessPage());
       }
 
       if (path === "/admin/demo-classic" || path === "/admin/demo-classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo-classic", url.origin), 302);
-        return page(workforceDemoPage());
+        return adminPage(workforceDemoPage());
       }
 
       if (path === "/api/admin/demo/state" && method === "GET") {
@@ -2477,7 +2496,7 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fclassic", url.origin), 302);
-        return page(dashboardPage());
+        return adminPage(dashboardPage());
       }
 
       // Public pages stay hidden until the owner deliberately launches the website.
