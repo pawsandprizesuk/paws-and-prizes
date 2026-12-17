@@ -1,6 +1,6 @@
 export function creativeStudioPage(generatorReady = false) {
   const connected = generatorReady ? "true" : "false";
-  return \`<!doctype html>
+  return `<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#071426"><title>Paws &amp; Prizes | Creative Studio</title>
 <style>
 :root{color-scheme:dark;--bg:#071426;--panel:#0d2038;--panel2:#122b45;--line:#244563;--gold:#f4c86a;--cyan:#64d9ff;--text:#edf6ff;--muted:#9bb0c5;--green:#8ce5b4}
@@ -9,7 +9,7 @@ export function creativeStudioPage(generatorReady = false) {
 @media(max-width:390px){.styles{grid-template-columns:1fr}.actions .btn{flex:1}}
 </style></head><body><div class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>BOT HQ · CREATIVE STUDIO</small></div><a class="btn" href="/admin/workforce">← Back to Bot HQ</a></header>
-<section class="hero"><div class="eyebrow">YOUR IN-HOUSE CREATIVE DEPARTMENT</div><h1>Make every competition look different.</h1><p>Build competition artwork, hidden-object scenes, game concepts, prize graphics and social creative without leaving Bot HQ. Preview first; nothing is published automatically.</p><div class="status"><span class="dot \${connected ? "ok" : ""}"></span><span id="connectionText">\${connected ? "AI image generation connected" : "AI image generation not connected yet"}</span></div></section>
+<section class="hero"><div class="eyebrow">YOUR IN-HOUSE CREATIVE DEPARTMENT</div><h1>Make every competition look different.</h1><p>Build competition artwork, hidden-object scenes, game concepts, prize graphics and social creative without leaving Bot HQ. Preview first; nothing is published automatically.</p><div class="status"><span class="dot ${connected ? "ok" : ""}"></span><span id="connectionText">${connected ? "AI image generation connected" : "AI image generation not connected yet"}</span></div></section>
 <div class="layout">
 <section class="panel"><h2>1 · Describe your design</h2>
 <div class="tabs" role="tablist"><button class="tab active" data-kind="competition">Competition image</button><button class="tab" data-kind="hidden">Hidden-object game</button><button class="tab" data-kind="social">Social artwork</button><button class="tab" data-kind="banner">Website banner</button></div>
@@ -24,8 +24,8 @@ export function creativeStudioPage(generatorReady = false) {
 <button class="style" data-style="bold"><b>🎉 Bold promotional graphic</b>Bright, energetic composition</button>
 </div></div>
 <div class="field"><label for="shape">Image shape</label><select id="shape"><option value="1024x1024">Square · competition card</option><option value="1536x1024">Landscape · website banner</option><option value="1024x1536">Portrait · social story</option></select></div>
-<div class="actions"><button class="btn primary" id="generate" \${generatorReady ? "" : "disabled"}>✦ Generate preview</button><button class="btn" id="clear">Clear brief</button></div>
-<div class="notice" id="generatorNotice">\${generatorReady ? "Each image generation uses paid API credits. One image is generated per click; nothing runs in the background." : "The studio screen is ready, but the image-generation service is not connected. No paid image requests will be made. Add the server-side OPENAI_API_KEY secret before enabling generation."}</div>
+<div class="actions"><button class="btn primary" id="generate" ${generatorReady ? "" : "disabled"}>✦ Generate preview</button><button class="btn" id="clear">Clear brief</button></div>
+<div class="notice" id="generatorNotice">${generatorReady ? "Each image generation uses paid API credits. One image is generated per click; nothing runs in the background." : "The studio screen is ready, but the image-generation service is not connected. No paid image requests will be made. Add the server-side OPENAI_API_KEY secret before enabling generation."}</div>
 </section>
 <section class="panel"><h2>2 · Preview and choose</h2><div class="preview" id="preview"><div class="placeholder"><span class="symbol">🖼️</span><b>Your artwork will appear here</b><p class="hint">Generate an image or upload an existing design to preview it.</p></div></div><div class="history" id="history"></div>
 <div class="field"><label class="upload" for="upload">＋ Upload a photo from your phone<input id="upload" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
@@ -36,7 +36,7 @@ export function creativeStudioPage(generatorReady = false) {
 </div>
 <script>
 (function(){
-const generatorReady=\${connected};
+const generatorReady=${connected};
 const $=id=>document.getElementById(id);
 let kind="competition",style="photorealistic",items=[],selected=-1;
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -52,5 +52,5 @@ $("save").addEventListener("click",async()=>{const item=items[selected],competit
 $("clear").addEventListener("click",()=>{$("prompt").value="";$("message").textContent="Brief cleared.";});
 loadCompetitions();
 })();
-</script></body></html>\`;
+</script></body></html>`;
 }
