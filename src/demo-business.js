@@ -109,7 +109,7 @@ export async function demoTick(db, source="scheduled") {
   if(source==="scheduled" && hourKey===lastKey) return s;
   const elapsed=Math.max(0,now-(Date.parse(s.lastTickAt)||now));
   const elapsedHours=Math.floor(elapsed/3600000);
-  let hours=1;
+  let hours=source==="manual"?Number(s.speed||1):1;
   if(source==="scheduled"){
     const backlog=Math.max(0,Number(s.pendingCatchupHours||0)+elapsedHours);
     hours=Math.min(6,Math.max(1,backlog||1));
@@ -121,7 +121,7 @@ export async function demoTick(db, source="scheduled") {
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
   let visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
   let socialClicks=0,socialSpend=0;
-  const campaignHours=Math.min(24,hours*Number(s.speed||1));
+  const campaignHours=Math.min(24,hours);
   const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
   for(const campaign of activeCampaigns.results||[]){
     const posts=await db.prepare("SELECT * FROM pp_demo_posts WHERE campaign_key=? AND status IN ('approved_demo','published_demo')").bind(campaign.campaign_key).all();
@@ -157,7 +157,7 @@ export async function demoTick(db, source="scheduled") {
   const paw=Math.max(0,periodSurplus)*.05;
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
-  s.simulatedHours=Number(s.simulatedHours||0)+(hours*Number(s.speed||1));
+  s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
@@ -864,7 +864,7 @@ function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&
 async function refresh(){try{render(await api("/api/admin/demo/state"));}catch(e){$("runStatus").textContent="● CONNECTION ISSUE";$("feed").textContent=e.message;}}
 async function control(action,value){const button=action==="paw_contribution"?$("addPaw"):null;if(button)button.disabled=true;const requestId=action==="paw_contribution"?"paw-"+Date.now()+"-"+Math.random().toString(36).slice(2):undefined;try{await api("/api/admin/demo/control",{action,value,requestId});await refresh();}catch(e){alert(e.message);}finally{if(button)button.disabled=false;}}
 $("addPaw").onclick=()=>{const amount=Number($("pawAmount").value);if(!Number.isFinite(amount)||amount<=0){alert("Enter an amount greater than £0.");return;}control("paw_contribution",amount).then(()=>{$("pawAmount").value="";});};
-$("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=e=>control("scenario",e.target.value);$("speed").onchange=e=>control("speed",Number(e.target.value));$("reset").onclick=()=>{if(confirm("Reset the entire fictional demo business and its history? This cannot be undone."))control("reset");};
+$("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=async e=>{await control("scenario",e.target.value);await control("advance");};$("speed").onchange=async e=>{await control("speed",Number(e.target.value));await control("advance");};$("reset").onclick=()=>{if(confirm("Reset the entire fictional demo business and its history? This cannot be undone."))control("reset");};
 document.querySelectorAll("[data-app-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.appView;document.body.dataset.appView=view;document.querySelectorAll("[data-app-view]").forEach(item=>item.classList.toggle("active",item===button));window.scrollTo(0,0);}));refresh();setInterval(refresh,5000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 </script></body></html>`;
 }
