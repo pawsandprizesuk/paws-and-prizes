@@ -368,15 +368,135 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 .robot .avatar{animation:robotFloat 3s ease-in-out infinite}
 @media(max-width:760px){.network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.network{padding:11px}.net-node{min-height:105px;padding:8px 7px}.net-avatar{font-size:21px}.net-node b{font-size:9px;max-width:calc(100% - 32px)}.signal{top:60%}}@media(max-width:390px){.network-stage{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.net-node,.net-avatar,.net-core,.signal path,.robot .avatar,.metric strong.updated{animation:none!important;transition:none!important}}.list{font-size:11px;color:#bdd1e5;padding:8px 0;border-top:1px solid #1a3550}.list:first-of-type{border:0}@media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.wrap{padding:12px}.top{align-items:flex-start}.top .controls{margin:0}}
+
+/* Paws & Prizes responsive mission-control shell: portrait phone / panoramic desktop */
+body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#030914 100%)}
+.wrap{max-width:1600px;padding:18px 22px 34px}
+.top{position:sticky;top:0;z-index:20;padding:12px 18px;margin:0 -22px 16px;background:linear-gradient(100deg,#07172beF,#102e4eef);border-bottom:1px solid #347eae;box-shadow:0 8px 28px #0007;backdrop-filter:blur(16px)}
+.brand{font-size:20px;letter-spacing:.2px}.brand small{font-size:10px;color:#8edfff;letter-spacing:1.5px}
+.top:after{content:"HQ   ◈   COMPETITIONS   ◈   ANALYTICS   ◈   TEAM   ◈   PAW FUND   ◈   SETTINGS";color:#c4eaff;font-size:10px;font-weight:900;letter-spacing:1px;margin:auto}
+.top .controls{margin-left:auto}
+.hero{position:relative;overflow:hidden;border-color:#3389c5;background:linear-gradient(115deg,#0d3156,#10284a 56%,#251e50);box-shadow:0 0 28px #168dff35,inset 0 1px #ffffff22;padding:20px 22px}
+.hero:after{content:"🐾";position:absolute;right:24px;top:4px;font-size:68px;color:#55d8ff;opacity:.15;text-shadow:0 0 25px #28aaff}
+.hero h1{font-size:clamp(24px,3vw,34px)}
+.metrics{gap:10px}.metric{border-color:#2d6e9a;background:linear-gradient(145deg,#102e4d,#081b31);box-shadow:inset 0 1px #ffffff15,0 8px 20px #0003}.metric strong{color:#e9faff}
+.network{border:1px solid #3988b5;box-shadow:inset 0 0 80px #061020aa,0 14px 32px #0005}
+.network-stage{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.net-node{min-height:170px;border-radius:17px 17px 9px 9px;background:linear-gradient(155deg,#19466a,#0a1d34 75%);box-shadow:0 12px 25px #0008,inset 0 1px #ffffff25}
+.net-avatar{width:66px;height:66px;font-size:42px;border-radius:22px 22px 15px 15px;background:radial-gradient(circle at 50% 20%,#4f91bd,#102e4b 76%)}
+.net-node b{font-size:12px;padding:6px 4px;border-radius:7px;box-shadow:0 0 12px color-mix(in srgb,var(--bot-accent) 30%,transparent)}
+.net-node:after{height:42px;background:repeating-linear-gradient(90deg,transparent 0 18px,#35c8ff22 19px 20px),linear-gradient(90deg,#061522,#1a5276 48%,#061522);box-shadow:inset 0 0 20px #23baff55,0 0 15px #1fa9e544}
+.hq-wall{padding:15px;gap:12px;background:linear-gradient(110deg,#06182bea,#123d5eee);box-shadow:0 0 25px #26baff25}
+.hq-wall-item{padding:12px;border-color:#347ca6;background:#061a2c}.hq-wall-item strong{font-size:18px;color:#5de2ff}
+.panel{border-color:#285f86;box-shadow:0 10px 25px #0003,inset 0 1px #ffffff12}
+.site-preview-shell{box-shadow:0 8px 25px #0004}
+.mobile-bottom-nav{display:none}
+.desktop-alert-strip{display:none}
+@media(min-width:1100px){
+ .wrap{padding-left:28px;padding-right:28px}
+ .top:after{display:block;text-align:center}
+ .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .network{min-height:680px;padding:22px}
+ .network-stage{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;padding:22px 18px 30px}
+ .net-node{min-height:185px}
+ .net-avatar{width:76px;height:76px;font-size:48px}
+ .cols{grid-template-columns:1.1fr .9fr}
+}
+@media(max-width:760px){
+ body{padding-bottom:76px}
+ .wrap{padding:0 12px 24px}
+ .top{margin:0 -12px 12px;padding:13px 14px}
+ .top:after{display:none}
+ .brand{font-size:16px}.brand small{font-size:8px}
+ .top .controls .btn{display:none}
+ .warning{font-size:10px;padding:9px;margin-bottom:9px}
+ .hero{padding:15px;border-radius:16px;margin-bottom:10px}
+ .hero h1{font-size:22px}
+ .hero:after{font-size:48px;right:12px}
+ .hero .controls{display:none}
+ .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+ .metric{padding:10px;border-radius:12px}
+ .metric span{font-size:8px;letter-spacing:.3px}
+ .metric strong{font-size:19px;margin:3px 0}
+ .network{padding:11px;margin:10px 0;border-radius:17px;min-height:0}
+ .network-head{margin-bottom:9px;padding:9px}
+ .network-head b{font-size:11px}
+ .network-stage{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px 7px 14px}
+ .net-node{min-height:142px;padding:9px 7px}
+ .net-avatar{width:54px;height:54px;font-size:34px}
+ .net-node b{font-size:10px}
+ .net-node small{font-size:8px}
+ .hq-wall{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;margin:8px 0}
+ .hq-wall-item{padding:8px}.hq-wall-item span{font-size:7px}.hq-wall-item strong{font-size:14px}
+ .net-core{margin-top:10px}
+ .cols{grid-template-columns:1fr;gap:9px}
+ .panel{padding:12px;border-radius:14px}
+ .website-screen{margin:9px 0}
+ .site-preview-nav{padding:9px}.site-preview-hero{padding:13px}
+ .site-preview-content{padding:10px}
+ .site-preview-grid{grid-template-columns:1fr}
+ .mobile-bottom-nav{position:fixed;z-index:50;display:grid;grid-template-columns:repeat(4,1fr);left:0;right:0;bottom:0;padding:8px 5px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0b2341f5,#061329f8);border-top:1px solid #3286b5;box-shadow:0 -8px 28px #0008;backdrop-filter:blur(16px)}
+ .mobile-bottom-nav a{color:#b8d8f1;text-decoration:none;text-align:center;font-size:9px;font-weight:800;padding:5px 2px}
+ .mobile-bottom-nav a span{display:block;font-size:19px;line-height:1.3;color:#63d9ff}
+ .mobile-bottom-nav a:active{color:#fff}
+}
+@media(max-width:390px){
+ .metric strong{font-size:17px}
+ .net-node{min-height:132px}
+ .net-avatar{width:48px;height:48px;font-size:30px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Phone HQ: fit the essential command view into one compact screen */
+.phone-alert{display:none}
+.phone-overview{display:none}
+@media(max-width:760px){
+ .phone-alert{display:flex;align-items:center;gap:9px;margin:8px 0;padding:9px 11px;border:1px solid #ed9ec8;border-radius:13px;background:linear-gradient(100deg,#ffe4f0,#ffd0e5);color:#26162b;box-shadow:0 4px 16px #0004}
+ .phone-alert .bell{font-size:23px;flex:0 0 auto}
+ .phone-alert .alert-copy{min-width:0;flex:1}
+ .phone-alert strong{display:block;font-size:12px;line-height:1.2}
+ .phone-alert small{display:block;color:#68445c;font-size:9px;line-height:1.2;margin-top:2px}
+ .phone-alert a{background:#4c22bd;color:white;text-decoration:none;font-size:10px;font-weight:900;padding:8px 11px;border-radius:9px;white-space:nowrap}
+ .phone-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
+ .phone-overview article{min-width:0;text-align:center;padding:8px 3px;border:1px solid #2874a3;border-radius:10px;background:linear-gradient(145deg,#102d4b,#07182c);box-shadow:inset 0 1px #ffffff18}
+ .phone-overview span{display:block;font-size:7px;color:#9bc9e5;text-transform:uppercase;letter-spacing:.2px;white-space:nowrap}
+ .phone-overview strong{display:block;font-size:13px;line-height:1.25;color:#f4fbff;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .metrics{display:none}
+ .hero{margin-bottom:8px;padding:11px 13px}
+ .hero .eyebrow{font-size:8px;letter-spacing:1px}
+ .hero h1{font-size:17px;margin:1px 0}
+ .hero .muted{font-size:9px}
+ .hero:after{font-size:34px;top:0;right:9px}
+ .network{margin:8px 0;padding:8px 8px 10px;min-height:0}
+ .network-head{margin-bottom:6px;padding:6px 8px}
+ .network-head .eyebrow{font-size:7px;letter-spacing:1px}
+ .network-head b{font-size:10px}
+ .network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px 5px 10px}
+ .net-node{min-height:93px;padding:5px 4px 7px;border-radius:10px}
+ .net-avatar{width:36px;height:36px;font-size:24px;margin-bottom:2px;border-radius:12px}
+ .net-node b{font-size:8px;line-height:1.1;padding:3px 2px;margin:1px auto 2px}
+ .net-node small{font-size:7px;line-height:1.15}
+ .net-duty{font-size:6px!important;margin-top:1px}
+ .net-task{font-size:7px!important;line-height:1.1;margin-top:2px!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .net-node:after{height:9px;margin-top:3px}
+ .hq-wall{display:none}
+ .net-core{display:none}
+ .network .signal{display:none}
+ .network-head #networkPulse{font-size:7px;padding:4px 6px}
+ .mobile-bottom-nav a span{font-size:17px}
+ .website-screen{margin-top:10px}
+}
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="controls"><a class="btn" href="/admin/classic">← Manual Admin</a><div class="pill" id="runStatus">● DEMO STARTING</div></div></header>
 <div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
 <section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · 30-DAY OWNER TRIAL</div><h1>The business is running.</h1><div class="muted" id="clock">Loading the simulation clock…</div><div class="fine" id="trial">Loading trial details…</div><div class="controls"><button class="btn" id="pause">Pause robots</button><button class="btn" id="resume">Resume robots</button><button class="btn primary" id="advance">Run a pretend hour</button><button class="btn" id="reset">Reset demo</button></div></section>
+<section class="phone-alert" id="phoneAlert" aria-live="polite"><span class="bell">🔔</span><div class="alert-copy"><strong id="phoneAlertTitle">No new approval requests</strong><small id="phoneAlertDetail">Your team will flag anything needing your attention.</small></div><a href="#owner-approvals">VIEW</a></section>
+<section class="phone-overview" aria-label="Business live overview"><article><span>Visitors</span><strong id="phoneVisitors">—</strong></article><article><span>Sales</span><strong id="phoneSales">—</strong></article><article><span>Competitions</span><strong id="phoneCompetitions">—</strong></article><article><span>Profit est.</span><strong id="phoneProfit">—</strong></article></section>
 <section class="metrics">
 <div class="metric"><span>Fictional members</span><strong id="customers">—</strong></div><div class="metric"><span>Mock social followers</span><strong id="followers">—</strong></div><div class="metric"><span>Simulated sales volume</span><strong id="sales">—</strong></div><div class="metric"><span>Simulated operating result</span><strong id="result">—</strong></div>
 <div class="metric"><span>Fictional website visits</span><strong id="visits">—</strong></div><div class="metric"><span>Simulated orders</span><strong id="orders">—</strong></div><div class="metric"><span>Prize reserve (demo)</span><strong id="reserve">—</strong></div><div class="metric"><span>Paw Fund allocation (demo)</span><strong id="pawfund">—</strong></div>
 </section>
-<section class="panel website-screen" aria-label="Private Paws and Prizes website preview">
+<section class="panel website-screen" id="website-preview" aria-label="Private Paws and Prizes website preview">
 <div class="network-head"><div><div class="eyebrow">CENTRAL HQ DISPLAY · ROBOT-TO-WEBSITE SYNC</div><h2 style="margin:4px 0">Paws &amp; Prizes Website Preview</h2><div class="fine" style="margin:0">A private visual mirror of competition work created by the Demo Workforce.</div></div><span class="pill">● DEMO MIRROR</span></div>
 <div class="site-preview-shell">
 <div class="site-preview-nav"><strong>🐾 PAWS &amp; PRIZES</strong><span>HOME　 COMPETITIONS　 COMMUNITY　 ACCOUNT</span></div>
@@ -385,23 +505,29 @@ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="v
 </div>
 <p class="fine">This screen reads the same fictional competition records as Mission Control and refreshes with the robot workflow. It is private and isolated: it does not add anything to the public competitions page, live customer records or real sales.</p>
 </section>
-<section class="network" aria-label="Animated robot communications network">
+<section class="network" id="hq-floor" aria-label="Animated robot communications network">
 <div class="network-head"><div><div class="eyebrow">MISSION CONTROL · HQ FLOOR</div><b>12 robot stations · live operations room</b></div><span class="pill" id="networkPulse">● SIGNALS ACTIVE</span></div>
 <div class="hq-wall" aria-label="Central mission control display"><div class="hq-wall-item"><span>Website visitors</span><strong id="hqVisits">—</strong></div><div class="hq-wall-item"><span>Simulated sales</span><strong id="hqSales">—</strong></div><div class="hq-wall-item"><span>Competitions</span><strong id="hqComps">—</strong></div><div class="hq-wall-item"><span>Business result</span><strong id="hqResult">—</strong></div></div>
 <svg class="signal" viewBox="0 0 1000 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 25 H1000"/><path d="M0 8 C250 8 250 42 500 25 S750 8 1000 42"/></svg>
 <div class="network-stage" id="networkNodes"></div>
 <div class="net-core"><strong>🐾 BUSINESS DIRECTOR</strong><span>Coordinating departments</span></div>
 </section>
-<div class="cols"><section class="panel"><h2>🤖 Your 12-robot workforce</h2><div id="robots"></div></section><section class="panel"><h2>Business controls &amp; scenarios</h2><div class="controls"><label for="scenario">Business conditions</label><select id="scenario"><option value="balanced">Balanced trading</option><option value="quiet">Quiet sales period</option><option value="surge">Sudden demand surge</option><option value="ad_spike">Advertising cost spike</option></select></div><div class="controls"><label for="speed">Simulation speed</label><select id="speed"><option value="1">Normal</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div><h2 style="margin-top:20px">Mission Paw Fund · Owner contribution</h2><div class="muted" style="font-size:11px;margin-bottom:8px">Automatic demo allocation: 5% of positive operating surplus. You can add more from available simulated profit whenever you choose.</div><div class="list">Automatic + manual Paw Fund total: <b id="pawtotal">—</b></div><div class="list">Manual contributions from profit: <b id="pawmanual">—</b></div><div class="controls"><label for="pawAmount">Add from available profit (£)</label><input id="pawAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 25.00" style="width:125px;background:#0d2a47;border:1px solid #28618c;color:#edf6ff;padding:9px;border-radius:9px"><button class="btn primary" id="addPaw">Add to Paw Fund</button></div><p class="fine">This moves fictional profit into the fictional Paw Fund pot. It does not move real money.</p><h2 style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></section></div>
+<div class="cols"><section class="panel"><h2>🤖 Your 12-robot workforce</h2><div id="robots"></div></section><section class="panel"><h2>Business controls &amp; scenarios</h2><div class="controls"><label for="scenario">Business conditions</label><select id="scenario"><option value="balanced">Balanced trading</option><option value="quiet">Quiet sales period</option><option value="surge">Sudden demand surge</option><option value="ad_spike">Advertising cost spike</option></select></div><div class="controls"><label for="speed">Simulation speed</label><select id="speed"><option value="1">Normal</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div><h2 id="paw-fund" style="margin-top:20px">Mission Paw Fund · Owner contribution</h2><div class="muted" style="font-size:11px;margin-bottom:8px">Automatic demo allocation: 5% of positive operating surplus. You can add more from available simulated profit whenever you choose.</div><div class="list">Automatic + manual Paw Fund total: <b id="pawtotal">—</b></div><div class="list">Manual contributions from profit: <b id="pawmanual">—</b></div><div class="controls"><label for="pawAmount">Add from available profit (£)</label><input id="pawAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 25.00" style="width:125px;background:#0d2a47;border:1px solid #28618c;color:#edf6ff;padding:9px;border-radius:9px"><button class="btn primary" id="addPaw">Add to Paw Fund</button></div><p class="fine">This moves fictional profit into the fictional Paw Fund pot. It does not move real money.</p><h2 id="owner-approvals" style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></section></div>
 <section class="panel" style="margin-top:12px"><h2>📣 Social Media Studio · Competition-to-campaign pipeline</h2><p class="fine">DEMO ONLY · The Competition robot creates a proposal, Marketing passes the facts to Social Media, Compliance checks the content, and you approve the mock campaign. No real account, post or advert is connected.</p><div id="campaignPipeline" class="feed">Waiting for the first competition proposal…</div><div id="socialStudio" class="cols" style="margin-top:10px"></div></section>
 <section class="panel" style="margin-top:12px"><h2>Live robot activity &amp; hand-offs</h2><div id="feed" class="feed"><div class="event">Connecting to the isolated demo engine…</div></div></section>
 <section class="panel" style="margin-top:12px"><h2>Robot task board</h2><div id="tasks"></div></section>
 <p class="fine">Figures are generated by deterministic simulation rules and fictional personas. A background scheduler updates the business; if it misses a run, the dashboard shows the last successful update. This is a learning rehearsal, not a revenue forecast or proof of real-world demand.</p>
-</main><script>
+</main><nav class="mobile-bottom-nav" aria-label="Mission Control navigation"><a href="#hq-floor"><span>⌂</span>HQ</a><a href="#website-preview"><span>🏆</span>Competitions</a><a href="#owner-approvals"><span>🔔</span>Alerts</a><a href="#paw-fund"><span>🐾</span>Paw Fund</a></nav>
+<script>
 const $=id=>document.getElementById(id),money=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2}),num=n=>Number(n||0).toLocaleString("en-GB");
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Demo service unavailable");return d;}
 function render(d){const s=d.state;const backlog=Math.max(0,Number(s.pendingCatchupHours||0));$("runStatus").textContent=s.status==="running"?(backlog?"● DEMO CATCHING UP":"● DEMO RUNNING"):"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed"+(backlog?" · "+backlog+" simulated hours queued for catch-up":"");
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund),pawtotal:money(s.pawFund),pawmanual:money(s.manualPawFund)}))$(id).textContent=v;
+$("phoneVisitors").textContent=num(s.visits);$("phoneSales").textContent=money(s.sales);$("phoneCompetitions").textContent=num((d.competitions||[]).length);$("phoneProfit").textContent=money(s.operatingResult);
+const phonePending=(d.approvals||[]).filter(a=>a.status==="pending");
+$("phoneAlertTitle").textContent=phonePending.length?(phonePending.length+" approval request"+(phonePending.length===1?"":"s")+" waiting"):"No new approval requests";
+$("phoneAlertDetail").textContent=phonePending.length?(phonePending[0].title+" · "+phonePending.length+" need your attention"):"Your team will flag anything needing your attention.";
+
 $("robots").innerHTML=d.robots.map(r=>{const p=r.role||{};const list=(title,items)=>items&&items.length?'<h4>'+title+'</h4><ul>'+items.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul>':"";return '<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small><small class="net-task">Now: '+safe(r.currentTask||"Waiting for task")+'</small><details class="role-details"><summary>View full duties &amp; boundaries</summary><div>'+safe(p.purpose||"")+list("Core duties",p.duties)+list("Information it uses",p.inputs)+list("What it produces",p.outputs)+'<div class="role-tier"><strong>GREEN · Can do independently</strong>'+(p.green||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>AMBER · Owner approval required</strong>'+(p.amber||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>RED · Never permitted</strong>'+(p.red||[]).map(safe).join(" · ")+'</div>'+list("Must escalate",p.escalate)+list("Works with",p.partners)+list("Working rhythm",p.cadence?[p.cadence]:[])+list("Completion checks",p.checks)+'</div></details></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>';}).join("");
 $("hqVisits").textContent=num(s.visits);$("hqSales").textContent=money(s.sales);$("hqComps").textContent=String((d.competitions||[]).length);$("hqResult").textContent=money(s.operatingResult);
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node robot-'+safe(r.id||i)+' '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s" aria-label="'+safe(r.name)+' workstation"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status.toUpperCase())+'</small><small class="net-duty">CURRENT ASSIGNMENT</small><small class="net-task">'+safe(r.currentTask||"Waiting for next task")+'</small></div>').join("");
