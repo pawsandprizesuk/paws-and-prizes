@@ -737,13 +737,46 @@ h1{font-size:23px}h2{font-size:18px}.panel{padding:14px;margin:13px 0}
 input,select,textarea{min-height:44px;font-size:16px}textarea{min-height:110px}
 .table-wrap{max-width:100%;-webkit-overflow-scrolling:touch}
 table{min-width:640px}footer{padding-bottom:32px}}
+/* Device-aware manual workspace: desktop sidebar, tablet rail, phone bottom dock. */
+@media(min-width:901px){
+ .layout{grid-template-columns:238px minmax(0,1fr)}
+ aside{position:sticky;top:72px;height:calc(100vh - 72px);overflow-y:auto;align-self:start}
+ main{max-width:1680px;padding:30px clamp(24px,3vw,48px)}
+}
+@media(max-width:700px){
+ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ header{position:sticky;top:0;z-index:12}
+ .header-right{gap:5px}
+ .header-right .workspace-home,.header-right .workspace-robot{font-size:0;min-width:42px;padding:8px 10px;display:inline-flex;align-items:center;justify-content:center}
+ .header-right .workspace-home:after{content:"⌂";font-size:19px}
+ .header-right .workspace-robot:after{content:"🤖";font-size:17px}
+ aside{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;border:0;border-top:1px solid #e7dfcb;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);backdrop-filter:blur(14px);box-shadow:0 -5px 20px rgba(45,35,12,.10);overflow:hidden}
+ aside>div{display:flex;align-items:center;gap:6px;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+ aside>div::-webkit-scrollbar{display:none}
+ .nav{flex:0 0 auto;min-height:48px;padding:9px 12px;border:1px solid #eee8d9;border-radius:12px;font-size:12px}
+ .nav.active{background:#fff5d1;border-color:#e4bd39}
+ main{padding:14px 12px 22px}
+ .admin-welcome{grid-template-columns:minmax(0,1fr) 88px}
+ .welcome-photo{height:88px}
+ .pet-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .metric{font-size:21px}
+ .panel{padding:13px}
+}
+@media(max-width:390px){
+ .brand{font-size:13px}
+ .header-right .btn{min-height:38px;padding:7px 8px}
+ .nav{padding:8px 10px;font-size:11px}
+ .admin-welcome{grid-template-columns:minmax(0,1fr) 76px}
+ .welcome-photo{height:76px}
+}
 </style>
 </head>
 <body>
 <header>
  <div class="brand"><span>🐾</span> PAWS &amp; PRIZES</div>
  <div class="header-right"><span class="small">Owner dashboard</span>
- <a class="btn" href="/admin/demo">🤖 Robot Workforce</a><button class="btn" id="refresh">Refresh</button><button class="btn" id="logout">Sign out</button></div>
+ <a class="btn workspace-home" href="/admin">⌂ Admin HQ</a><a class="btn workspace-robot" href="/admin/demo">🤖 Robot HQ</a><button class="btn" id="refresh">Refresh</button><button class="btn" id="logout">Sign out</button></div>
 </header>
 <div class="layout">
 <aside>
