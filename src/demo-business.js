@@ -5,7 +5,7 @@ const SEED = {
   ticketEntries: 0, sales: 0, paymentFees: 0, adSpend: 0, prizeReserve: 0, prizesPaid: 0,
   pawFund: 0, manualPawFund: 0, operatingCosts: 0, operatingResult: 0,
   day: 1, simulatedHours: 0, pendingCatchupHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
-  trialEndsAt: null, lastVisitAt: null, scenario: "balanced", competitionCreationPaused: false
+  trialEndsAt: null, lastVisitAt: null, scenario: "balanced", competitionCreationPaused: true
 };
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const nowIso = () => new Date().toISOString();
@@ -16,6 +16,9 @@ async function schema(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, task_key TEXT NOT NULL UNIQUE, robot TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal', details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_key TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)`).run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_competitions (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, prize TEXT NOT NULL, prize_value REAL NOT NULL, ticket_price REAL NOT NULL, ticket_limit INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', closing_date TEXT NOT NULL DEFAULT '', rules TEXT NOT NULL DEFAULT '')").run();
+  for(const [col,def] of [["published_at","TEXT"],["financial_json","TEXT NOT NULL DEFAULT '{}'"]]){try{await db.prepare("ALTER TABLE pp_demo_competitions ADD COLUMN "+col+" "+def).run();}catch{}}
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_instant_wins (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, prize_label TEXT NOT NULL, prize_value REAL NOT NULL DEFAULT 0, emoji TEXT NOT NULL DEFAULT '🐾', status TEXT NOT NULL DEFAULT 'available', winner_name TEXT, winner_email TEXT, won_at TEXT, UNIQUE(competition_key,ticket_number))").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_wins_comp_idx ON pp_demo_instant_wins(competition_key,status,prize_value DESC)").run();
   for(const [col,def] of [["description","TEXT NOT NULL DEFAULT ''"],["image_url","TEXT NOT NULL DEFAULT ''"],["closing_date","TEXT NOT NULL DEFAULT ''"],["rules","TEXT NOT NULL DEFAULT ''"]]){try{await db.prepare("ALTER TABLE pp_demo_competitions ADD COLUMN "+col+" "+def).run();}catch{}}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_customers (customer_key TEXT PRIMARY KEY, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, order_count INTEGER NOT NULL DEFAULT 0, ticket_count INTEGER NOT NULL DEFAULT 0, total_spend REAL NOT NULL DEFAULT 0)").run();
@@ -47,14 +50,39 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   if(existing)return null;
   const idea=COMPETITION_IDEAS[Number.isInteger(options.ideaIndex)?options.ideaIndex%COMPETITION_IDEAS.length:(state.day-1)%COMPETITION_IDEAS.length];
   const createdAt=nowIso();
-  const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2)),prizeCoverPct=Number((idea.value/grossPotential*100).toFixed(1)),grossAfterPrize=Number((grossPotential-idea.value).toFixed(2));
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,"awaiting_owner_review",createdAt).run();
-  const estimatedFees=Number((grossPotential*.015+ticketLimit/2*.20).toFixed(2)),estimatedMarketing=84,estimatedOperating=84,estimatedSurplus=Number((grossPotential-idea.value-estimatedFees-estimatedMarketing-estimatedOperating).toFixed(2)),estimatedPawFund=Number((Math.max(0,estimatedSurplus)*.05).toFixed(2)),estimatedProfit=Number((estimatedSurplus-estimatedPawFund).toFixed(2));
-  const financialPlan="COMPETITION PROPOSAL · Prize: "+idea.prize+" (valued at £"+idea.value.toFixed(2)+"). Ticket price: £"+ticketPrice.toFixed(2)+". Ticket cap: "+ticketLimit+". Maximum gross turnover: £"+grossPotential.toFixed(2)+". Prize cost: £"+idea.value.toFixed(2)+". Estimated card fees: £"+estimatedFees.toFixed(2)+" (1.5% + assumed average 2 tickets per 20p order fee). Planning assumptions: 7-day campaign at £12/day (£84) and £84 operating costs. Estimated surplus before Paw Fund at full sell-out: £"+estimatedSurplus.toFixed(2)+". Estimated Paw Fund allocation at 5% of positive surplus: £"+estimatedPawFund.toFixed(2)+". Estimated profit after Paw Fund: £"+estimatedProfit.toFixed(2)+". These are scenario estimates, not guaranteed results; actual order mix, campaign duration, costs, refunds and tax change the outcome. Prize cover: "+prizeCoverPct+"%. Draft only: owner must review every detail, add a photo and approve before it appears as an open demo competition.";
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition:"+competitionKey,"competition_proposal","Approve demo competition: "+idea.title,financialPlan+" Finance and Compliance checks are simulated; this is not legal approval and cannot create a live competition.","pending",createdAt).run();
-  await event(db,cycleKey+":competition-created","approval_requested","Competition Operations","Owner","A new fictional competition proposal is ready for your review. It will not progress until you approve or reject it.",{competitionKey,demoOnly:true,approvalRequired:true});
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare new fictional competition proposal","working","high",idea.title+" · Prize: "+idea.prize+" (£"+idea.value+") · Ticket: £"+ticketPrice.toFixed(2)+" · Cap: "+ticketLimit+" · Max gross: £"+grossPotential.toFixed(2)+". Routed to owner approval; no live competition is created.",createdAt,createdAt).run();
-  // Social drafts are created only after the owner approves this competition.
+  const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2));
+  const instantPrizes=Array.from({length:10},(_,i)=>({label:"Instant win · £5",value:5,emoji:["🐶","🐱","🐰","🐾","🦴"][i%5]})).concat(Array.from({length:5},(_,i)=>({label:"Instant win · £10",value:10,emoji:["🐕","🐈","🐹","🦊","🐾"][i%5]})));
+  const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
+  const totalPrizeCost=Number((Number(idea.value)+instantPrizeCost).toFixed(2));
+  const expected=[];
+  for(const sellThrough of [0.5,0.7,1]){
+    const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
+    const estimatedOrders=Math.max(1,Math.ceil(tickets/2));
+    const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
+    const marketing=84,operating=84;
+    const beforePaw=Number((revenue-totalPrizeCost-fees-marketing-operating).toFixed(2));
+    const paw=Number((Math.max(0,beforePaw)*.05).toFixed(2));
+    const profit=Number((beforePaw-paw).toFixed(2));
+    expected.push({sellThrough,tickets,revenue,fees,marketing,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
+  }
+  const target=expected[1];
+  const viability=target.profit<=0?"RED":target.margin>=20?"GREEN":"AMBER";
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
+  const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
+  for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
+  const statements=instantPrizes.map((prize,i)=>db.prepare("INSERT OR IGNORE INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(competitionKey,pool[i],prize.label,prize.value,prize.emoji));
+  if(statements.length)await db.batch(statements);
+  const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
+  if(viability==="RED"){
+    await event(db,cycleKey+":competition-rejected-finance","competition_rejected_finance","Finance & Reconciliation","Competition Operations","A fictional competition failed the 70% sell-through viability check and was automatically rejected before owner approval.",{competitionKey,financial,demoOnly:true});
+    await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-red","finance","Reject financially unviable competition","completed","urgent",financialPlan,createdAt,createdAt).run();
+    return competitionKey;
+  }
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition:"+competitionKey,"competition_proposal","Approve demo competition: "+idea.title,financialPlan+" Instant-win numbers are generated and stored before approval. Proposal remains unpublished until you approve it. DEMO ONLY.","pending",createdAt).run();
+  await event(db,cycleKey+":competition-created","approval_requested","Competition Operations","Owner","A financially checked fictional competition proposal is ready for your review. It will not publish until you approve it.",{competitionKey,viability,financial,demoOnly:true,approvalRequired:true});
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare and financially check competition proposal","working",viability==="AMBER"?"high":"normal",idea.title+" · Main prize £"+idea.value+" · Instant wins £"+instantPrizeCost+" · Ticket £"+ticketPrice.toFixed(2)+" · Cap "+ticketLimit+" · Viability "+viability+". Routed to owner approval; no public competition is created.",createdAt,createdAt).run();
   return competitionKey;
 }
 async function createSocialPack(db,competitionKey,createdAt){
@@ -216,6 +244,11 @@ export async function demoTick(db, source="scheduled") {
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        const instantWin=await db.prepare("SELECT id,prize_label,prize_value FROM pp_demo_instant_wins WHERE competition_key=? AND ticket_number=? AND status='available'").bind(comp.competition_key,ticket).first();
+        if(instantWin){
+          await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),instantWin.id).run();
+          await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
+        }
       }
       await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
@@ -332,28 +365,23 @@ export async function demoScheduledTick(db) {
 export async function demoPublicCompetitions(db) {
   await schema(db);
   const result=await db.prepare(`
-    SELECT c.*,
-      (SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold
+    SELECT c.*,(SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold
     FROM pp_demo_competitions c
     WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo')
     ORDER BY c.id DESC
   `).all();
   const winnerRows=await db.prepare("SELECT competition_key,ticket_number,customer_name,prize,drawn_at FROM pp_demo_winners ORDER BY id DESC").all();
   const winners=new Map((winnerRows.results||[]).map(w=>[w.competition_key,w]));
+  const instantRows=await db.prepare("SELECT competition_key,ticket_number,prize_label,prize_value,emoji,status,winner_name,won_at FROM pp_demo_instant_wins ORDER BY prize_value DESC,ticket_number").all();
+  const instantWins=new Map();
+  for(const row of instantRows.results||[]){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
   return (result.results||[]).map(c=>({
-    competition_key:c.competition_key,
-    title:c.title,
-    prize:c.prize,
-    prize_value:Number(c.prize_value||0),
-    description:c.description||"", image_url:c.image_url||"", closing_date:c.closing_date||"", rules:c.rules||"",
-    ticket_price:Number(c.ticket_price||0),
-    ticket_limit:Number(c.ticket_limit||0),
-    tickets_sold:Number(c.tickets_sold||0),
-    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),
-    status:c.status,
-    winner:winners.get(c.competition_key)||null,
-    created_at:c.created_at,
-    demo_only:true
+    competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
+    description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
+    ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:Number(c.tickets_sold||0),
+    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),status:c.status,
+    published_at:c.published_at||c.created_at,winner:winners.get(c.competition_key)||null,
+    instant_wins:instantWins.get(c.competition_key)||[],financial:JSON.parse(c.financial_json||"{}"),demo_only:true
   }));
 }
 
@@ -431,7 +459,7 @@ export async function demoControl(db,action,value,requestId) {
     if(results[0]?.meta?.changes!==1) throw new Error("That approval has already been decided.");
     if(decision==="approved"&&existing.category==="competition_proposal"){
       const competitionKey=existing.approval_key.slice("competition:".length);
-      await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo' WHERE competition_key=? AND status='awaiting_owner_review'").bind(competitionKey).run();
+      await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo',published_at=? WHERE competition_key=? AND status='awaiting_owner_review'").bind(decidedAt,competitionKey).run();
       await createSocialPack(db,competitionKey,decidedAt);
       await event(db,"competition-approved:"+competitionKey,"owner_approval","Owner","Marketing & Campaigns","Owner approved the fictional competition proposal for demo promotion. Social Media Studio has been assigned the next step.",{competitionKey,demoOnly:true});
     } else if(decision==="approved"&&existing.category==="social_content_pack"){
@@ -480,8 +508,12 @@ export async function demoControl(db,action,value,requestId) {
   else if(action==="visit") s.lastVisitAt=nowIso();
   else if(action==="advance") return await demoTick(db,"manual");
   else if(action==="reset") {
-    await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
-    return await getState(db);
+    await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
+    const fresh=await getState(db);
+    fresh.competitionCreationPaused=true;fresh.status="running";fresh.startedAt=nowIso();fresh.lastTickAt=nowIso();fresh.trialEndsAt=new Date(Date.now()+30*86400000).toISOString();
+    await saveState(db,fresh);
+    await event(db,"seed:zero-start:"+Date.now(),"system","Business Director","All departments","The demo has been reset to a clean zero start. Competition creation remains paused until the owner enables it.",{demo:true,zeroStart:true,competitionCreationPaused:true});
+    return fresh;
   } else throw new Error("Unsupported demo control.");
   await saveState(db,s);
   await event(db,"control:"+action+":"+Date.now(),"owner_control","Owner","Demo Business","Owner changed demo setting: "+action,{value});
