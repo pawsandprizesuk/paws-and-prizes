@@ -171,7 +171,7 @@ export async function demoTick(db, source="scheduled") {
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
-  let remainingTickets=ticketCount;
+  let remainingTickets=ticketCount,actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0;
   for(const comp of openComps.results||[]){
     if(remainingTickets<=0)break;
     const soldRow=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
@@ -182,6 +182,9 @@ export async function demoTick(db, source="scheduled") {
       await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at) VALUES(?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,person,email,nowIso()).run();
     }
     remainingTickets-=add;
+    actualTickets+=add;
+    cycleTicketRevenue+=add*Number(comp.ticket_price||0);
+    cyclePrizeAccrual+=add*(Number(comp.prize_value||0)/Math.max(1,Number(comp.ticket_limit||1)));
     sold+=add;
     if(sold>=Number(comp.ticket_limit)){
       const winner=await db.prepare("SELECT ticket_number,customer_name,customer_email FROM pp_demo_entries WHERE competition_key=? ORDER BY ticket_number").bind(comp.competition_key).all();
@@ -193,17 +196,11 @@ export async function demoTick(db, source="scheduled") {
       }
     }
   }
-  // Reconcile income and prize liability from tickets actually allocated to each competition.
-  const actualTickets=(openComps.results||[]).reduce((sum,c)=>sum+Math.min(ticketCount,Math.max(0,Number(c.ticket_limit||0)-Number(c._sold_before||0))),0);
-  const salesRows=await db.prepare("SELECT c.ticket_price,c.prize_value,c.ticket_limit,COUNT(e.id) AS sold FROM pp_demo_competitions c LEFT JOIN pp_demo_entries e ON e.competition_key=c.competition_key WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo') GROUP BY c.competition_key").all();
-  const allSales=(salesRows.results||[]).reduce((sum,c)=>sum+Number(c.sold||0)*Number(c.ticket_price||0),0);
-  const totalPrizeAccrual=(salesRows.results||[]).reduce((sum,c)=>sum+Number(c.sold||0)*(Number(c.prize_value||0)/Math.max(1,Number(c.ticket_limit||1))),0);
-  const salesBefore=s.sales||0,prizeBefore=s.prizeReserve||0;
-  const sales=Number((allSales-salesBefore).toFixed(2));
-  const prizes=Number((totalPrizeAccrual-prizeBefore).toFixed(2));
+  // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
+  const sales=Number(cycleTicketRevenue.toFixed(2));
+  const prizes=Number(cyclePrizeAccrual.toFixed(2));
   s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
-  s.sales=Number(allSales.toFixed(2));s.adSpend+=ads;s.prizeReserve=Number(totalPrizeAccrual.toFixed(2));s.operatingCosts+=ops;
-  // Operating result uses actual allocated ticket revenue less accrued prize liability, ads and operating costs.
+  s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.adSpend+=ads;s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts+=ops;
   const periodSurplus=sales-ads-ops-prizes;
   const paw=Math.max(0,periodSurplus)*.05;
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
