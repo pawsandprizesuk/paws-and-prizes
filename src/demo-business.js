@@ -46,8 +46,12 @@ async function createSocialPack(db,competitionKey,createdAt){
   const competition=await db.prepare("SELECT * FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
   if(!competition)throw new Error("The demo competition could not be found.");
   const campaignKey="demo-campaign-"+competitionKey;
-  const existing=await db.prepare("SELECT id FROM pp_demo_campaigns WHERE campaign_key=?").bind(campaignKey).first();
-  if(existing)return;
+  const existing=await db.prepare("SELECT id,status FROM pp_demo_campaigns WHERE campaign_key=?").bind(campaignKey).first();
+  if(existing && existing.status!=="compliance_blocked")return;
+  if(existing){
+    await db.prepare("UPDATE pp_demo_campaigns SET status=? WHERE campaign_key=?").bind("awaiting_content_approval",campaignKey).run();
+    await db.prepare("UPDATE pp_demo_tasks SET status=?,details=?,updated_at=? WHERE task_key=?").bind("completed","Previous false-positive compliance block cleared after correcting demo-label matching. Content is being rechecked; owner approval is still required.",createdAt, "compliance-block:"+campaignKey).run();
+  }
   await db.prepare("INSERT OR IGNORE INTO pp_demo_campaigns(campaign_key,competition_key,name,daily_budget,status,created_at) VALUES(?,?,?,?,?,?)").bind(campaignKey,competitionKey,"Launch awareness · "+competition.title,12,"awaiting_content_approval",createdAt).run();
   const posts=[
     ["Facebook","🐾 Meet our latest fictional prize idea: "+competition.title+"! The demo prize is "+competition.prize+". Explore the mock competition in our private practice shop. DEMO ONLY — no real entries or prizes.","Friendly community update with the prize details and a clear demo-only label."],
@@ -55,7 +59,7 @@ async function createSocialPack(db,competitionKey,createdAt){
     ["TikTok","POV: your pet spots the "+competition.title+" 🐶🐱 A fictional "+competition.prize+" is being tested in our private demo shop. No real competition is live. #PawsAndPrizes #PetCommunity #DemoOnly","Short vertical video storyboard showing prize reveal, pet reactions and an on-screen DEMO ONLY notice."],
     ["YouTube","DEMO ONLY · Paws & Prizes Preview: "+competition.title+" | A look at the fictional "+competition.prize+". This is a private simulation only; no real entries or prizes are available.","Short-form video title, description and thumbnail brief. Keep the fictional status explicit."]
   ];
-  const flagged=posts.filter(([,caption])=>!/demo only/i.test(caption)||/guaranteed win|guaranteed prize|risk[- ]free|100% chance|buy now or lose/i.test(caption));
+  const flagged=posts.filter(([,caption])=>!/demo[\s_-]*only/i.test(caption)||/guaranteed win|guaranteed prize|risk[- ]free|100% chance|buy now or lose/i.test(caption));
   await event(db,"social-compliance:"+campaignKey,"robot_review","Safety & Compliance","Social Media Studio","First-pass demo content check: "+(flagged.length?flagged.map(p=>p[0]).join(", ")+" need revision.":"all four posts contain a clear demo label and no configured high-risk promotional claims."),{campaignKey,flagged:flagged.map(p=>p[0]),demoOnly:true});
   if(flagged.length){
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("compliance-block:"+campaignKey,"compliance","Revise flagged social content","blocked","high","Posts requiring revision: "+flagged.map(p=>p[0]).join(", ")+". No owner approval or mock publishing is available until revised.",createdAt,createdAt).run();
