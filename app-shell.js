@@ -85,17 +85,22 @@ window.addEventListener("pp-companion-win",event=>{
 
 })();
 
-// PWA setup: shared across the public customer pages; admin remains outside the app shell.
+// PWA setup: shared across public customer pages; keep private admin outside the app shell.
 (()=>{
   const head=document.head;
-  if(!head.querySelector('link[rel="manifest"]')){
-    const manifest=document.createElement("link");manifest.rel="manifest";manifest.href="/manifest.webmanifest";head.appendChild(manifest);
-  }
-  const theme=head.querySelector('meta[name="theme-color"]')||document.createElement("meta");
-  theme.name="theme-color";theme.content="#f4c84b";if(!theme.parentNode)head.appendChild(theme);
-  const appleCap=document.createElement("meta");appleCap.name="apple-mobile-web-app-capable";appleCap.content="yes";head.appendChild(appleCap);
-  const appleTitle=document.createElement("meta");appleTitle.name="apple-mobile-web-app-title";appleTitle.content="Paws & Prizes";head.appendChild(appleTitle);
-  const appleStatus=document.createElement("meta");appleStatus.name="apple-mobile-web-app-status-bar-style";appleStatus.content="default";head.appendChild(appleStatus);
+  const ensure=(selector,tag,attrs)=>{
+    let node=head.querySelector(selector);
+    if(!node){node=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));head.appendChild(node);}
+    return node;
+  };
+  ensure('link[rel="manifest"]',"link",{rel:"manifest",href:"/manifest.webmanifest"});
+  ensure('link[rel="apple-touch-icon"]',"link",{rel:"apple-touch-icon",href:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAEiUlEQVR42u3dy3HdMAyFYZtzO3EJLiNL1+k+snEJ7iIFZJEZjye5sfUiCYDfWdpXL+DXAShR0uOvnz8eiO6pCQGBg8BB4CBwEDgIHAQOAgeBg8BBBA4CB4GDwEHgIHAQOAgcVFU3IXh4eHh6ebv79/fX55XD8rj4BOP/YQGRpeHYgsXiiDRk9FsEHEuQsSYfy5WV8wnuVF/u7tjcWrYWHFed+tfm7Nu9moXIQnBcWxQuSdiuXRqPSEPGrBXuXcP4jscV0kywDuajyUSuUc9IPjhHPlKH8dEkI2PfMIYPzpEV0wF8gINWhWPA6bVxEz32pPfRcQ4CR1ED62oeTUoSbWiwbsHTWWCKTW90nl7eOkXpFjx8H/9afDrnoj3HxG6fQsOxK+X4WAiOFSZyjtnhTltp6aLGP4o7x8kE46MsHJekFh9LjFYIHNef8cyDc9AacAyeAj7somrVq7ecgwLAEW0KOK3uHAMMv/AdQWWFwFHXuvptZRAcEx8e6Zqe2rNMvDCupi6ZU7dEWel0fse0jaeXt7tW+r+/6zkqtx0f69+S/l2INBmqYRs95tQ1Z/CAVfUj6c+aO82pW6usXJKk1J6xa8Hleo6TqT28eA+k3l+fu86pW7EhDZXgyFp0tHIgzefJuJat87bxrXmsO5R9f33emK3tvxzGxxgPG/ce0n5X0M9HavAnNU6G4vAIZW8MXT6f0EycqQgjd9UV0kw4fr4YOsDMwJGGj8qvt17q7te1TfGFHfEu6TmiWIhPakT8dEE6DRv36TkozGhl4q1R0nN0tOXVcJwAxyU3BTbmacDrxgsTM8c5TvLxdT4GPwP3eXPFQJlWVg7zcTcBQR6KLAbKzJ7jAB9/RTzyg7IF3qA6uSHdxUe/OwsoCTGUPdzQfVxGzPtYfbqdDzGU/cISkrrFt0aSwkWif3S4/Os3jlHSIyz/7klDhmMMXVbWxCJ+obnBAiJxRyvIOBCBMY/+3mDBQkI7BzIOxGTA5IeGDAOZoM6BjDPx6f3SgBsstCCxnAMZV0Ws6xslGjKW5ePbBRsy1uRjyyIeTSiiXXxs/PHQu7JsYwAHFw5wKryfAx9bon2g9AyCAxlz60jcoSwykkZVQ0rz4GAbeWPbkIEPZYUiwcE2spsH5yBwUBw41JQClYVz0Fg42EYN8+AcBA4CB4WGQ8NRpu3gHAQOAgeBg8BB4CBwEDgIHAQOAgfRADh8em2WLo885yBwEDgoOhzajgINB+egGXAwj+y2wTkIHBQNDpUldU3hHDQPDuaR1zZGOAc+8sZWWaGpcDCPpFFtZY4EGYnLCj7SRbKVPCpkaEipFhzMI1H0WvkjREaysoKPFBEb+hmvf+U1QJFPpLbskSMjwWgFH2Ej00QBGUF7Di1I5FOliYsI5HCOlS0k4IkRFI6lEAnrl03UHGNK5yjsIim4TwNHGUQS2WEyOFIjkq5KpoQjFyV5O6fccESmpEA3XQSOIKAUG14VhGMwKIXH28XhuJaY1a7urwgHbZTZ5wQOAgeBg8BB4CBwEDgIHAQOAgcROAgcdIF+A9oxMZpqg93fAAAAAElFTkSuQmCC",sizes:"180x180"});
+  const theme=ensure('meta[name="theme-color"]',"meta",{name:"theme-color"});
+  theme.content="#f4c84b";
+  ensure('meta[name="mobile-web-app-capable"]',"meta",{name:"mobile-web-app-capable",content:"yes"});
+  ensure('meta[name="apple-mobile-web-app-capable"]',"meta",{name:"apple-mobile-web-app-capable",content:"yes"});
+  ensure('meta[name="apple-mobile-web-app-title"]',"meta",{name:"apple-mobile-web-app-title",content:"Paws & Prizes"});
+  ensure('meta[name="apple-mobile-web-app-status-bar-style"]',"meta",{name:"apple-mobile-web-app-status-bar-style",content:"default"});
   if("serviceWorker" in navigator && location.protocol==="https:"){
     window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(error=>console.warn("Paws & Prizes app setup unavailable:",error)));
   }
