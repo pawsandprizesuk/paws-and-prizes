@@ -355,7 +355,25 @@ export async function demoTick(db, source="scheduled") {
     ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
     ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
     ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
-    ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."]
+    ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
+    ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
+    ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
+    ["ticket_engine","Reconcile unique ticket allocation and remaining inventory","working","high","Check each fictional order against unique in-range ticket numbers; report duplicates, gaps and sold/remaining mismatches."],
+    ["instant_wins","Reconcile preallocated instant-win ticket register","working","high","Verify unique pre-publication winning numbers, animal prize markers, won status and prize commitment totals."],
+    ["draw_integrity","Check demo draw readiness and audit trail","completed","high","Verify the fictional eligible pool, excluded instant-win tickets, entry count and immutable draw evidence."],
+    ["member_onboarding","Review synthetic registration and welcome journey","completed","normal","Check fictional registration steps, age-gate messaging, privacy notice and welcome drafts; no external messages are sent."],
+    ["pet_profiles","Check companion profile persistence and controls","completed","normal","Review synthetic add/edit/hide/delete companion journeys and independent ON/OFF preferences."],
+    ["community","Prepare safe pet-community activity ideas","queued","normal","Draft fictional community prompts and moderation scenarios; sensitive reports are routed to Support and Compliance."],
+    ["seo_content","Audit pet-content metadata and internal links","completed","normal","Prepare original search-friendly content briefs and check headings, metadata and internal links."],
+    ["email_content","Prepare consent-aware message drafts","queued","normal","Draft fictional transactional and marketing messages separately; no message is sent and suppression checks remain mandatory."],
+    ["analytics","Reconcile visits, registrations, orders and conversion","completed","high","Check the cycle's synthetic funnel metrics and confirm demo labels, date range and metric definitions."],
+    ["partnerships","Research future pet-friendly partnership prospects","completed","normal","Prepare a non-binding prospect brief for pet shops, cafes, vets and welfare services; no contact or commitment is made."],
+    ["prize_fulfilment","Update fictional winner fulfilment checklist","queued","normal","Review mock winner verification, contact and delivery stages; no real winner is contacted and no item is ordered."],
+    ["payment_reconciliation","Match simulated orders, tickets and fee assumptions","completed","high","Reconcile order values against ticket quantities and assumed payment fees; flag mismatches without editing source records."],
+    ["refunds_disputes","Triage fictional refund and dispute scenarios","queued","normal","Prepare evidence checklists for synthetic cases; no payment reversal, refund or customer decision is made."],
+    ["privacy","Review data minimisation and retention controls","completed","high","Check documented demo/live boundaries, profile data minimisation and privacy escalation requirements."],
+    ["accessibility","Check mobile layout and accessible controls","completed","normal","Review mobile-first layouts, readable content, labels, keyboard access and tap-target issues."],
+    ["reporting","Prepare owner business summary and action list","working","normal","Summarise reconciled demo results, published-only competition performance, pending approvals and open exceptions."]
   ];
   for(const [robot,title,status,priority,details] of work){
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
