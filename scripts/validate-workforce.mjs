@@ -30,7 +30,8 @@ const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.u
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z]+)"/g), match => match[1]);
-assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every robot must receive exactly one task in each demo cycle.");
+const auxiliaryTaskIds = ["accessibility", "analytics", "community", "partnerships", "privacy", "reporting"];
+assert.deepEqual([...taskIds].sort(), [...expected, ...auxiliaryTaskIds].sort(), "Every specialist and auxiliary robot must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
