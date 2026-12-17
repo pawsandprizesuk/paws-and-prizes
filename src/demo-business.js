@@ -2,7 +2,7 @@ import { ROBOT_ROLES } from "./robot-registry.js";
 const DEMO_PREFIX = "pp_demo_";
 const SEED = {
   customers: 0, followers: 0, visits: 0, orders: 0,
-  ticketEntries: 0, sales: 0, adSpend: 0, prizeReserve: 0,
+  ticketEntries: 0, sales: 0, paymentFees: 0, adSpend: 0, prizeReserve: 0, prizesPaid: 0,
   pawFund: 0, manualPawFund: 0, operatingCosts: 0, operatingResult: 0,
   day: 1, simulatedHours: 0, pendingCatchupHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced", competitionCreationPaused: false
@@ -133,8 +133,10 @@ export async function demoTick(db, source="scheduled") {
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  const baseVisits=1+Math.floor(r*4);
-  let visits=Math.max(0,Math.round(baseVisits*visitorRate));
+  // Traffic is measured per simulated hour, so scheduled and manual ticks share one scale.
+  const visitsPerHour=scenario==="quiet"?.35:scenario==="surge"?8:1.2;
+  const expectedVisits=visitsPerHour*hours;
+  let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
@@ -157,16 +159,17 @@ export async function demoTick(db, source="scheduled") {
     }
   }
   visits+=socialClicks;
-  const registrations=visits>0&&r>.72?1:0;
   // Fictional audience growth follows simulated reach; it is not connected to real social accounts.
   const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const orderChance=scenario==="quiet"?.15:scenario==="surge"?.45:.32;
-  const orders=(openComps.results||[]).length>0&&visits>0&&r>(1-orderChance)?1:0;
-  const ticketCount=orders*(2+Math.floor(r*4));
-  const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8))+socialSpend;
-  const ops=hours*(5+Math.floor(r*6));
+  const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
+  let orders=0,ticketCount=0;
+  if((openComps.results||[]).length){
+    for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){orders++;ticketCount+=1+Math.floor(roll(key+":basket:"+v)*4);}
+  }
+  const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
+  const ops=Number((hours*(.45+Math.floor(r*6)/100)).toFixed(2));
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
@@ -199,14 +202,17 @@ export async function demoTick(db, source="scheduled") {
   // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
   const sales=Number(cycleTicketRevenue.toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
+  if(actualTickets===0) orders=0;
+  const registrations=orders;
+  const fees=Number((sales*.029+orders*.20).toFixed(2));
   s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
-  s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.adSpend+=ads;s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts+=ops;
-  const periodSurplus=sales-ads-ops-prizes;
+  s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.paymentFees=Number((Number(s.paymentFees||0)+fees).toFixed(2));s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
+  const periodSurplus=sales-fees-ads-ops-prizes;
   const paw=Math.max(0,periodSurplus)*.05;
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Minute update: ${visits} fictional visits, ${registrations} registrations, ${newFollowers} mock followers, ${orders} pretend orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; prize liability £${prizes.toFixed(2)}; demo ad spend £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
   const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
   for(const winner of pendingWinners.results||[]){
     const ageHours=(Date.now()-Date.parse(winner.drawn_at))/3600000;
