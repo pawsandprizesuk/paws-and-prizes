@@ -1,5 +1,6 @@
 import { workforceDemoPage } from "./workforce-demo.js";
 import { demoBusinessPage, demoSnapshot, demoControl, demoScheduledTick, demoPublicCompetitions } from "./demo-business.js";
+import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -581,7 +582,7 @@ a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}.wrap{ma
 <header class="top"><div class="brand"><div class="paw">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout">Sign out</button></header>
 <section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Choose how you want to run your business today. Your familiar manual tools are still here, alongside your Robot Workforce demo — with you in charge of every real-world decision.</p></section>
 <div class="switch-label">QUICK SWITCH · CHOOSE YOUR WORKSPACE</div>
-<nav class="switcher" aria-label="Choose workspace"><a class="choice" href="/admin/classic"><span class="glyph">🧑‍💼</span><span><b>Manual Admin</b><small>Your hands-on business dashboard</small></span><span class="arrow">↗</span></a><a class="choice robot" href="/admin/workforce"><span class="glyph">🤖</span><span><b>Bot Workforce HQ</b><small>All 30 bot profiles and activity</small></span><span class="arrow">↗</span></a><a class="choice robot" href="/admin/demo"><span class="glyph">◈</span><span><b>Business Simulator</b><small>Demo operations and approvals</small></span><span class="arrow">↗</span></a></nav>
+<nav class="switcher" aria-label="Choose workspace"><a class="choice" href="/admin/classic"><span class="glyph">🧑‍💼</span><span><b>Manual Admin</b><small>Your hands-on business dashboard</small></span><span class="arrow">↗</span></a><a class="choice robot" href="/admin/workforce"><span class="glyph">🤖</span><span><b>Bot Workforce HQ</b><small>All 30 bot profiles and activity</small></span><span class="arrow">↗</span></a><a class="choice robot" href="/admin/demo"><span class="glyph">◈</span><span><b>Business Simulator</b><small>Demo operations and approvals</small></span><span class="arrow">↗</span></a><a class="choice robot" href="/admin/creative-studio"><span class="glyph">🎨</span><span><b>Creative Studio</b><small>Competition artwork and game visuals</small></span><span class="arrow">↗</span></a></nav>
 <section class="grid">
 <article class="card"><div class="card-head"><div class="icon">🧑‍💼</div><span class="tag">MANUAL CONTROL</span></div><h2>Manual Admin</h2><p>Your original admin dashboard stays in place. Use this when you want to make changes yourself and work directly with the business records.</p><ul class="points"><li>Create and manage competitions</li><li>Review customers, orders and support</li><li>Record finances, reports and Paw Fund</li><li>Manage website content and settings</li></ul><a class="open" href="/admin/classic">Enter Manual Admin →</a></article>
 <article class="card robot"><div class="card-head"><div class="icon">🤖</div><span class="tag">ROBOT WORKFORCE · DEMO</span></div><h2>Robot HQ</h2><p>Watch the specialist team work through simulated business tasks, see changing figures and review requests that need your approval.</p><ul class="points"><li>See all 12 robot roles and assignments</li><li>Follow demo visitors, sales and business figures</li><li>Watch competition-to-campaign workflows</li><li>Review demo alerts and owner approvals</li></ul><a class="open" href="/admin/demo">Enter Robot HQ →</a></article>
@@ -600,7 +601,7 @@ function workforcePage() {
 @media(max-width:900px){.agents{grid-template-columns:repeat(2,minmax(0,1fr))}.lower{grid-template-columns:1fr}}
 @media(max-width:560px){.wrap{padding:11px}.top{align-items:flex-start}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:11px}.stat strong{font-size:23px}.agents{grid-template-columns:1fr}.section{align-items:flex-start;flex-direction:column}.tools{width:100%}.tools input{flex:1}.detail-grid{grid-template-columns:1fr}.hero{padding:15px}}
 </style></head><body><div class="wrap">
-<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>BOT WORKFORCE HQ</small></div><div class="tools"><a class="btn" href="/admin">← Command Centre</a><button class="btn" id="refresh">↻ Refresh</button></div></header>
+<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>BOT WORKFORCE HQ</small></div><div class="tools"><a class="btn" href="/admin">← Command Centre</a><a class="btn gold" href="/admin/creative-studio">🎨 Creative Studio</a><button class="btn" id="refresh">↻ Refresh</button></div></header>
 <div class="banner"><b>DEMO MODE — FICTIONAL ACTIVITY ONLY</b><small>This dashboard reports recorded simulator tasks and events. A bot is not shown as working unless a task record supports that status. It does not operate real-money systems or contact customers.</small></div>
 <section class="hero"><div class="eyebrow">OWNER WORKFORCE CONTROL ROOM</div><h1>See what all 30 bots are doing.</h1><p>Tap any bot to inspect its responsibilities, current recorded task, recent work, hand-offs and safety boundaries. The dashboard refreshes automatically.</p></section>
 <section class="stats">
@@ -2541,6 +2542,111 @@ export default {
         } catch (error) {
           return json({ error: error?.message || "Demo control failed." }, 400);
         }
+      }
+
+
+      if (path === "/admin/creative-studio" || path === "/admin/creative-studio/") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fcreative-studio", url.origin), 302);
+        return adminPage(creativeStudioPage(!!env.OPENAI_API_KEY));
+      }
+
+      if (path === "/api/admin/creative/generate" && method === "POST") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Please sign in as admin." }, 401);
+        if (!env.OPENAI_API_KEY) return json({ error: "AI image generation is not connected yet. No image request was sent. The owner must add the OPENAI_API_KEY secret before using this feature." }, 503);
+        const data = await body(request);
+        const prompt = typeof data?.prompt === "string" ? data.prompt.trim() : "";
+        const kinds = ["competition","hidden","social","banner"];
+        const styles = ["photorealistic","cinematic","illustrated","puzzle","luxury","bold"];
+        const sizes = ["1024x1024","1536x1024","1024x1536"];
+        if (!prompt || prompt.length > 1800 || !kinds.includes(data.kind) || !styles.includes(data.style) || !sizes.includes(data.size)) {
+          return json({ error: "Check your description and design settings." }, 400);
+        }
+        const styleText = {
+          photorealistic: "photorealistic premium commercial pet photography, natural anatomy and realistic fur",
+          cinematic: "cinematic premium prize campaign, dramatic but tasteful lighting, rich depth and detail",
+          illustrated: "original high-quality illustrated artwork, polished editorial illustration",
+          puzzle: "detailed fair hidden-object puzzle scene, richly layered and visually clear",
+          luxury: "luxury editorial art direction, elegant composition, refined warm highlights",
+          bold: "bold joyful promotional art direction, bright polished colors and strong composition"
+        }[data.style];
+        const kindText = {
+          competition: "Create a captivating hero image for a UK pet prize competition.",
+          hidden: "Create a fair hidden-object puzzle scene with one small clearly hideable target and no answer markings.",
+          social: "Create a polished social media campaign visual for a pet-loving audience.",
+          banner: "Create a wide website promotional banner visual with a clear central subject and breathing room."
+        }[data.kind];
+        const requestPrompt = kindText + " Art direction: " + styleText + ". User brief: " + prompt +
+          ". The image must be visually captivating, high quality and suitable for a reputable pet competition brand. Do not include written words, prices, logos, watermarks, fake endorsements or misleading claims. Show animals naturally and safely.";
+        try {
+          const response = await fetch("https://api.openai.com/v1/images/generations", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ model: "gpt-image-2.5-flare", prompt: requestPrompt, n: 1, size: data.size, quality: "low", output_format: "webp", output_compression: 72 })
+          });
+          const result = await response.json();
+          if (!response.ok) return json({ error: response.status === 429 ? "The image service is busy or its usage limit has been reached. Please try later or check API billing." : "The image service could not complete that request. Please check the API connection and try a revised prompt." }, response.status === 429 ? 429 : 502);
+          const encoded = result?.data?.[0]?.b64_json;
+          if (typeof encoded !== "string" || encoded.length < 100) return json({ error: "The image service returned no usable preview." }, 502);
+          return json({ image: "data:image/webp;base64," + encoded, mime: "image/webp" });
+        } catch {
+          return json({ error: "Could not reach the image service. Please try again." }, 502);
+        }
+      }
+
+      if (path === "/api/admin/creative/save" && method === "POST") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Please sign in as admin." }, 401);
+        if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
+        await ensureTables(env);
+        const data = await body(request);
+        const competitionId = Number(data?.competition_id);
+        const image = typeof data?.image === "string" ? data.image : "";
+        if (!Number.isInteger(competitionId) || competitionId < 1 ||
+            !image.startsWith("data:image/webp;base64,") || image.length > 1600000) {
+          return json({ error: "Choose a draft competition and a valid optimized WebP image." }, 400);
+        }
+        const competition = await env.DB.prepare("SELECT id,title,status FROM competitions WHERE id=?").bind(competitionId).first();
+        if (!competition) return json({ error: "Competition not found." }, 404);
+        if (competition.status === "live") return json({ error: "Published competitions are protected. Create a new draft or use the normal approval process to change live artwork." }, 409);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS creative_assets (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          competition_id INTEGER NOT NULL,
+          title TEXT NOT NULL DEFAULT 'Competition artwork',
+          prompt TEXT NOT NULL DEFAULT '',
+          mime_type TEXT NOT NULL DEFAULT 'image/webp',
+          image_base64 TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`).run();
+        const encoded = image.slice(image.indexOf(",") + 1);
+        const saved = await env.DB.prepare("INSERT INTO creative_assets(competition_id,title,prompt,image_base64) VALUES(?,?,?,?)")
+          .bind(competitionId, String(data.title || "Competition artwork").slice(0,120), String(data.prompt || "").slice(0,1800), encoded).run();
+        const assetId = Number(saved.meta?.last_row_id);
+        if (!assetId) return json({ error: "The artwork could not be saved." }, 500);
+        const assetUrl = "/api/creative-assets/" + assetId;
+        await env.DB.prepare("UPDATE competitions SET image_url=? WHERE id=?").bind(assetUrl, competitionId).run();
+        await logActivity(env, "Competition artwork saved", "Creative Studio · " + competition.title + " · Asset #" + assetId);
+        return json({ ok: true, asset_url: assetUrl, competition_id: competitionId }, 201);
+      }
+
+      const creativeAssetMatch = path.match(/^\\/api\\/creative-assets\\/(\\d+)$/);
+      if (creativeAssetMatch && method === "GET") {
+        if (!env.DB) return new Response("Not found", { status: 404 });
+        const assetId = Number(creativeAssetMatch[1]);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS creative_assets (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          competition_id INTEGER NOT NULL,
+          title TEXT NOT NULL DEFAULT 'Competition artwork',
+          prompt TEXT NOT NULL DEFAULT '',
+          mime_type TEXT NOT NULL DEFAULT 'image/webp',
+          image_base64 TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`).run();
+        const asset = await env.DB.prepare("SELECT mime_type,image_base64 FROM creative_assets WHERE id=?").bind(assetId).first();
+        if (!asset) return new Response("Not found", { status: 404 });
+        const binary = Uint8Array.from(atob(asset.image_base64), c => c.charCodeAt(0));
+        return new Response(binary, { headers: { "Content-Type": asset.mime_type || "image/webp", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
       }
 
       if (path === "/admin/classic" || path === "/admin/classic/") {
