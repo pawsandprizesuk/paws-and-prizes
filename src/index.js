@@ -891,7 +891,7 @@ th{background:#10243d;color:#91a9c3}
 <header>
  <div class="brand"><span>🐾</span> PAWS &amp; PRIZES</div>
  <div class="header-right"><span class="small">Owner dashboard</span>
- <a class="btn workspace-home" href="/admin">⌂ Admin HQ</a><a class="btn workspace-robot" href="/admin/demo">🤖 Robot HQ</a><button class="btn" id="refresh">Refresh</button><button class="btn" id="logout">Sign out</button></div>
+ <a class="btn workspace-home" href="/admin">⌂ Admin HQ</a><a class="btn workspace-home" href="/admin/creative-studio">🎨 Creative Studio</a><a class="btn workspace-robot" href="/admin/workforce">🤖 Robot HQ</a><button class="btn" id="refresh">Refresh</button><button class="btn" id="logout">Sign out</button></div>
 </header>
 <div class="layout">
 <aside>
