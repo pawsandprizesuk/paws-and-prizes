@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - feature/ai-workforce-foundation
+      - feature/iphone-hq-creative-studio
 
 permissions:
   contents: read
