@@ -18,6 +18,11 @@ async function schema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_competitions (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, prize TEXT NOT NULL, prize_value REAL NOT NULL, ticket_price REAL NOT NULL, ticket_limit INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', closing_date TEXT NOT NULL DEFAULT '', rules TEXT NOT NULL DEFAULT '')").run();
   for(const [col,def] of [["description","TEXT NOT NULL DEFAULT ''"],["image_url","TEXT NOT NULL DEFAULT ''"],["closing_date","TEXT NOT NULL DEFAULT ''"],["rules","TEXT NOT NULL DEFAULT ''"]]){try{await db.prepare("ALTER TABLE pp_demo_competitions ADD COLUMN "+col+" "+def).run();}catch{}}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, created_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_customers (customer_key TEXT PRIMARY KEY, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, order_count INTEGER NOT NULL DEFAULT 0, ticket_count INTEGER NOT NULL DEFAULT 0, total_spend REAL NOT NULL DEFAULT 0)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_orders (order_key TEXT PRIMARY KEY, customer_key TEXT NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, competition_key TEXT NOT NULL, ticket_quantity INTEGER NOT NULL, amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'paid_demo', created_at TEXT NOT NULL)").run();
+  try { await db.prepare("ALTER TABLE pp_demo_entries ADD COLUMN order_key TEXT NOT NULL DEFAULT ''").run(); } catch {}
+  await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS pp_demo_ticket_unique ON pp_demo_entries(competition_key,ticket_number)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_entries_order_idx ON pp_demo_entries(order_key)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_winners (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize TEXT NOT NULL, status TEXT NOT NULL, drawn_at TEXT NOT NULL, notified_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected', drawn_sim_hours REAL NOT NULL DEFAULT 0)").run();
   try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
@@ -170,8 +175,14 @@ export async function demoTick(db, source="scheduled") {
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
+  const buyerBaskets=[];
   if((openComps.results||[]).length){
-    for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){orders++;ticketCount+=1+Math.floor(roll(key+":basket:"+v)*4);}
+    for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
+      const quantity=1+Math.floor(roll(key+":basket:"+v)*4);
+      const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
+      buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
+      orders++;ticketCount+=quantity;
+    }
   }
   const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
   const ops=Number((hours*(.45+Math.floor(r*6)/100)).toFixed(2));
@@ -179,31 +190,51 @@ export async function demoTick(db, source="scheduled") {
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
-  let remainingTickets=ticketCount,actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0;
+  let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
-    if(remainingTickets<=0)break;
+    if(!remainingBuyers.length)break;
     const soldRow=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
-    let sold=Number(soldRow?.n||0);
-    const add=Math.min(remainingTickets,Math.max(0,Number(comp.ticket_limit)-sold));
-    for(let j=0;j<add;j++){
-      const ticket=sold+j+1,person=fakeNames[Math.floor(roll(key+comp.competition_key+":"+ticket)*fakeNames.length)],email="customer"+String(Math.floor(roll(comp.competition_key+":"+ticket)*90000)+10000)+"@example.test";
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at) VALUES(?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,person,email,nowIso()).run();
+    const sold=Number(soldRow?.n||0),cap=Math.max(0,Number(comp.ticket_limit)-sold);
+    if(!cap)continue;
+    const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
+    const used=new Set((usedRows.results||[]).map(x=>Number(x.ticket_number)));
+    const available=[];
+    for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
+    // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
+    for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
+    let cursor=0;
+    for(const basket of remainingBuyers){
+      if(cursor>=available.length)break;
+      const quantity=Math.min(basket.quantity,available.length-cursor);
+      if(quantity<1)continue;
+      const orderKey="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor+"-"+comp.competition_key;
+      const customerKey="demo-customer-"+basket.email.split("@")[0];
+      const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      for(let j=0;j<quantity;j++){
+        const ticket=available[cursor++];
+        await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+      }
+      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
+      actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
+      cyclePrizeAccrual+=quantity*(Number(comp.prize_value||0)/Math.max(1,Number(comp.ticket_limit||1)));
     }
-    remainingTickets-=add;
-    actualTickets+=add;
-    cycleTicketRevenue+=add*Number(comp.ticket_price||0);
-    cyclePrizeAccrual+=add*(Number(comp.prize_value||0)/Math.max(1,Number(comp.ticket_limit||1)));
-    sold+=add;
-    if(sold>=Number(comp.ticket_limit)){
-      const winner=await db.prepare("SELECT ticket_number,customer_name,customer_email FROM pp_demo_entries WHERE competition_key=? ORDER BY ticket_number").bind(comp.competition_key).all();
-      const picked=(winner.results||[])[Math.floor(roll(key+comp.competition_key+":winner")*(winner.results||[]).length)];
+    remainingBuyers=remainingBuyers.slice(actualOrders);
+    const soldNow=sold+actualTickets;
+    if(soldNow>=Number(comp.ticket_limit)){
+      const eligible=await db.prepare("SELECT ticket_number,customer_name,customer_email FROM pp_demo_entries WHERE competition_key=? ORDER BY id").bind(comp.competition_key).all();
+      const pool=eligible.results||[];
+      const picked=pool[Math.floor(roll(key+comp.competition_key+":winner")*pool.length)];
       if(picked){
         await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
         await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
-        await event(db,"winner-drawn:"+comp.competition_key,"demo_winner_drawn","Competition Operations","Customer Support & Prize Fulfilment","A winner was randomly selected from the fictional eligible entries for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"). Mock winner notification and prize fulfilment are next. No real winner or prize exists.",{competitionKey:comp.competition_key,ticketNumber:picked.ticket_number,customerName:picked.customer_name,demoOnly:true});
+        await event(db,"winner-drawn:"+comp.competition_key,"demo_winner_drawn","Competition Operations","Customer Support & Prize Fulfilment","A fictional winner was selected for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"), prize "+comp.prize+" (£"+Number(comp.prize_value||0).toFixed(2)+").",{competitionKey:comp.competition_key,ticketNumber:picked.ticket_number,customerName:picked.customer_name,prize:comp.prize,prizeValue:Number(comp.prize_value||0),demoOnly:true});
       }
     }
   }
+  orders=actualOrders;
+  const ticketCount=actualTickets;
   // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
   const sales=Number(cycleTicketRevenue.toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
@@ -306,6 +337,8 @@ export async function demoPublicCompetitions(db) {
     WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo')
     ORDER BY c.id DESC
   `).all();
+  const winnerRows=await db.prepare("SELECT competition_key,ticket_number,customer_name,prize,drawn_at FROM pp_demo_winners ORDER BY id DESC").all();
+  const winners=new Map((winnerRows.results||[]).map(w=>[w.competition_key,w]));
   return (result.results||[]).map(c=>({
     competition_key:c.competition_key,
     title:c.title,
@@ -317,6 +350,7 @@ export async function demoPublicCompetitions(db) {
     tickets_sold:Number(c.tickets_sold||0),
     tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),
     status:c.status,
+    winner:winners.get(c.competition_key)||null,
     created_at:c.created_at,
     demo_only:true
   }));
