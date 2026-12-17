@@ -42,6 +42,8 @@ assert.ok(demoSource.includes("competition_proposal") && demoSource.includes("so
 assert.ok(demoSource.includes("Safety & Compliance") && demoSource.includes("DEMO ONLY"), "Social drafts must pass a demo-label and compliance check.");
 assert.ok(demoSource.includes("!/demo[\\s_-]*only/i.test(caption)"), "Compliance must accept compact demo-only labels such as #DemoOnly.");
 assert.ok(demoSource.includes('existing.status!=="compliance_blocked"'), "A previously blocked demo campaign must be retryable after its compliance issue is corrected.");
+assert.ok(demoSource.includes("const blockedCampaigns=await db.prepare"), "Snapshot reconciliation must find approved competitions whose campaigns remain compliance-blocked.");
+assert.ok(demoSource.includes("for(const row of blockedCampaigns.results||[]) await createSocialPack"), "Snapshot reconciliation must automatically retry each previously blocked approved campaign.");
 assert.ok(demoSource.includes("published_demo") && demoSource.includes("daily_budget"), "Approved demo posts must publish only in the mock feed with a capped demo ad budget.");
 assert.ok(demoSource.includes("socialClicks") && demoSource.includes("socialSpend"), "Mock campaign clicks and spend must flow back into simulated business metrics.");
 console.log("Workforce validation passed: 12 complete role contracts and 12 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
