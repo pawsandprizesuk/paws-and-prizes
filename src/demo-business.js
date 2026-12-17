@@ -31,14 +31,17 @@ const COMPETITION_IDEAS=[
   {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350}
 ];
 async function createCompetitionDraft(db,state,cycleKey){
-  const competitionKey="demo-competition-day-"+state.day;
+  const cycle=Math.floor(Number(state.simulatedHours||0)/6);
+  const competitionKey="demo-competition-cycle-"+cycle;
   const existing=await db.prepare("SELECT id FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
   if(existing)return null;
   const idea=COMPETITION_IDEAS[(state.day-1)%COMPETITION_IDEAS.length];
   const createdAt=nowIso();
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,1.99,1000,"awaiting_owner_review",createdAt).run();
   await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition:"+competitionKey,"competition_proposal","Approve demo competition: "+idea.title,"Competition Operations prepared "+idea.title+" with a fictional "+idea.prize+" valued at £"+idea.value+". Ticket assumptions: £1.99, maximum 1,000. Finance and Compliance checks are simulated; this is not legal approval and cannot create a live competition.","pending",createdAt).run();
-  await event(db,cycleKey+":competition-created","robot_handoff","Competition Operations","Business Director","A new fictional competition proposal is ready for review: "+idea.title+". Finance and Compliance review is simulated; no campaign can run before owner approval.",{competitionKey,demoOnly:true});
+  await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo' WHERE competition_key=?").bind(competitionKey).run();
+  await db.prepare("UPDATE pp_demo_approvals SET status='approved',decided_at=? WHERE approval_key=? AND status='pending'").bind(createdAt,"competition:"+competitionKey).run();
+  await event(db,cycleKey+":competition-created","robot_handoff","Competition Operations","Business Director","A new fictional competition was created. Finance checked the simulated prize cover and Compliance passed the demo-only checks; Director authorised the mock launch automatically.",{competitionKey,demoOnly:true,automated:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare new fictional competition proposal","working","high",idea.title+" · "+idea.prize+" · £"+idea.value+" assumed value. Routed to owner approval; no live competition is created.",createdAt,createdAt).run();
   return competitionKey;
 }
@@ -69,8 +72,11 @@ async function createSocialPack(db,competitionKey,createdAt){
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("marketing-task:"+campaignKey,"marketing","Prepare campaign brief and demo ad budget","completed","normal","Campaign facts checked against the approved fictional competition. Daily demo budget: £12; no real spend is possible.",createdAt,createdAt).run();
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("compliance-task:"+campaignKey,"compliance","Complete first-pass social content review","completed","high","Four posts checked for clear demo labelling and configured high-risk claims. This is an automated demo check, not legal or platform approval.",createdAt,createdAt).run();
   for(const [platform,caption,brief] of posts) await db.prepare("INSERT OR IGNORE INTO pp_demo_posts(post_key,campaign_key,platform,caption,creative_brief,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(campaignKey+":"+platform.toLowerCase(),campaignKey,platform,caption,brief,"awaiting_owner_approval",createdAt,createdAt).run();
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("social:"+campaignKey,"social_content_pack","Review social campaign: "+competition.title,"Marketing handed the approved demo competition facts to Social Media Studio. Four platform-specific posts are drafted. The campaign has a fictional £12/day advertising allowance. Approving publishes only inside the mock feed and spends no real money.","pending",createdAt).run();
-  await event(db,"social-pack:"+campaignKey,"robot_handoff","Marketing & Campaigns","Social Media Studio","Competition approved for demo promotion. Create platform-specific content and a fictional advertising plan for "+competition.title+".",{campaignKey,competitionKey,platforms:posts.map(p=>p[0]),demoOnly:true});
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("social:"+campaignKey,"social_content_pack","Review social campaign: "+competition.title,"Marketing handed the approved demo competition facts to Social Media Studio. Four platform-specific posts are drafted. The campaign has a fictional £12/day advertising allowance. Approved automatically for the private mock feed only; no real account or spend.","approved",createdAt).run();
+  await db.prepare("UPDATE pp_demo_posts SET status='approved_demo',updated_at=? WHERE campaign_key=? AND status='awaiting_owner_approval'").bind(createdAt,campaignKey).run();
+  await db.prepare("UPDATE pp_demo_campaigns SET status='scheduled_demo' WHERE campaign_key=?").bind(campaignKey).run();
+  await db.prepare("UPDATE pp_demo_approvals SET status='approved',decided_at=? WHERE approval_key=? AND status='pending'").bind(createdAt,"social:"+campaignKey).run();
+  await event(db,"social-pack:"+campaignKey,"robot_handoff","Marketing & Campaigns","Social Media Studio","Competition approved for demo promotion. Four platform-specific posts passed the demo-only checks and were automatically queued for the private mock feed.",{campaignKey,competitionKey,platforms:posts.map(p=>p[0]),demoOnly:true,automated:true});
   await event(db,"social-drafts:"+campaignKey,"robot_handoff","Social Media Studio","Safety & Compliance","Four platform-specific draft posts have passed the first-pass demo claims and labelling check and are ready for owner review.",{campaignKey,demoOnly:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("social-task:"+campaignKey,"social","Create four platform-specific competition posts","working","high","Facebook, Instagram, TikTok and YouTube drafts created. Awaiting owner approval; mock feed only.",createdAt,createdAt).run();
 }
@@ -117,9 +123,9 @@ export async function demoTick(db, source="scheduled") {
   }
   const key=source==="scheduled"?"tick:"+hourKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
-  const r=roll((source==="manual"?key:hourKey)+scenario);
+  const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
-  let visits=Math.max(1,Math.round((18+Math.floor(r*30))*hours*visitorRate));
+  let visits=Math.max(1,Math.round((18+Math.floor(r*30))*visitorRate));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
@@ -161,7 +167,7 @@ export async function demoTick(db, source="scheduled") {
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Hour update: ${visits} fictional visits (including ${socialClicks} mock social clicks), ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Demo ad spend: £${ads.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Minute update: ${visits} fictional visits (including ${socialClicks} mock social clicks), ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Demo ad spend: £${ads.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
@@ -202,7 +208,7 @@ export async function demoTick(db, source="scheduled") {
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
       .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
   }
-  await createCompetitionDraft(db,s,key);
+  if(Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
   return s;
 }
 export async function demoScheduledTick(db) {
