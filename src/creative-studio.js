@@ -8,8 +8,8 @@ export function creativeStudioPage(generatorReady = false) {
 @media(max-width:760px){.wrap{padding:11px}.layout{grid-template-columns:1fr}.hero{padding:16px}.panel{padding:13px}.preview{min-height:250px}.top{align-items:flex-start}.top .btn{font-size:11px;padding:9px 10px}}
 @media(max-width:390px){.styles{grid-template-columns:1fr}.actions .btn{flex:1}}
 </style></head><body><div class="wrap">
-<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>BOT HQ · CREATIVE STUDIO</small></div><a class="btn" href="/admin/workforce">← Back to Bot HQ</a></header>
-<section class="hero"><div class="eyebrow">YOUR IN-HOUSE CREATIVE DEPARTMENT</div><h1>Make every competition look different.</h1><p>Build competition artwork, hidden-object scenes, game concepts, prize graphics and social creative without leaving Bot HQ. Preview first; nothing is published automatically.</p><div class="status"><span class="dot ${connected ? "ok" : ""}"></span><span id="connectionText">${connected ? "AI image generation connected" : "AI image generation not connected yet"}</span></div></section>
+<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>MANUAL ADMIN · CREATIVE STUDIO</small></div><a class="btn" href="/admin/classic">← Back to Manual Admin</a></header>
+<section class="hero"><div class="eyebrow">YOUR IN-HOUSE CREATIVE DEPARTMENT</div><h1>Make every competition look different.</h1><p>Build competition artwork, hidden-object scenes, game concepts, prize graphics and social creative inside Manual Admin. Preview first; nothing is published automatically.</p><div class="status"><span class="dot ${connected ? "ok" : ""}"></span><span id="connectionText">${connected ? "AI image generation connected" : "AI image generation not connected yet"}</span></div></section>
 <div class="layout">
 <section class="panel"><h2>1 · Describe your design</h2>
 <div class="tabs" role="tablist"><button class="tab active" data-kind="competition">Competition image</button><button class="tab" data-kind="hidden">Hidden-object game</button><button class="tab" data-kind="social">Social artwork</button><button class="tab" data-kind="banner">Website banner</button></div>
