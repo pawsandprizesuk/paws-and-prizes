@@ -2633,7 +2633,7 @@ export default {
       const creativeAssetMatch = path.match(/^\\/api\\/creative-assets\\/(\\d+)$/);
       if (creativeAssetMatch && method === "GET") {
         if (!env.DB) return new Response("Not found", { status: 404 });
-        const assetId = Number(creativeAssetMatch[1]);
+        const assetId = creativeAssetPath;
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS creative_assets (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           competition_id INTEGER NOT NULL,
