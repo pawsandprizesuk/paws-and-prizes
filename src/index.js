@@ -770,6 +770,47 @@ table{min-width:640px}footer{padding-bottom:32px}}
  .admin-welcome{grid-template-columns:minmax(0,1fr) 76px}
  .welcome-photo{height:76px}
 }
+
+/* Shared Paws & Prizes HQ visual language — aligned with Robot HQ. */
+:root{color-scheme:dark;--gold:#f4c86a;--gold-dark:#d5ad58;--ink:#edf6ff;--muted:#91a9c3;--line:#1c4267;--bg:#06101f;--white:#0b1b31}
+body{background:radial-gradient(ellipse at 50% -15%,#123c67 0,#071426 48%,#040b15 100%);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+header{background:rgba(4,13,25,.96);border-bottom:1px solid #183b60;color:var(--ink);box-shadow:0 8px 25px #0003}
+.brand span{color:var(--gold)}
+header .small,.small,.metric-label,.sub,footer{color:var(--muted)}
+.layout{background:transparent}
+aside{background:rgba(4,13,25,.94);border-right:1px solid #183b60}
+.nav-label{color:#6f89a6}
+.nav{color:#a9bed3}
+.nav:hover,.nav.active{background:linear-gradient(90deg,#12385c,#10253d);color:#fff;border:1px solid #1e5a88;box-shadow:inset 3px 0 #64d9ff}
+main{color:var(--ink)}
+h1,h2,h3{color:#edf6ff}
+.card,.panel{background:linear-gradient(145deg,#0d2038,#091729);border:1px solid #1c4267;color:#edf6ff;box-shadow:0 8px 24px #0003}
+.admin-welcome{background:linear-gradient(115deg,#102d4b,#0a1a30 62%,#102943);border:1px solid #23618f;box-shadow:0 0 32px #0b9ff022,inset 0 1px #a4dfff18}
+.admin-welcome h1{color:#fff}.admin-welcome p{color:#a9c2da}.welcome-kicker{color:#64d9ff}
+.welcome-photo{border:1px solid #2a6288}
+.pet-tile{background:#0d2038;border:1px solid #1c4267}
+.pet-tile span{background:rgba(5,16,31,.88);color:#edf6ff}
+.btn{background:#0c2844;color:#eaf7ff;border:1px solid #23608b;border-radius:10px}
+.btn:hover{border-color:#64d9ff;box-shadow:0 0 15px #20a9ff22}
+.btn.primary{background:linear-gradient(135deg,#f7d98e,#b98534);border-color:#f4c86a;color:#1c2230}
+.btn.danger{color:#ffb6b6;border-color:#854c57;background:#321c2a}
+input,select,textarea{background:#081b30;color:#edf6ff;border:1px solid #294966;border-radius:9px}
+input::placeholder,textarea::placeholder{color:#7892ad}
+input:focus,select:focus,textarea:focus{outline:2px solid #20a9ff55;border-color:#64d9ff}
+label{color:#d8e9f8}
+th,td{border-bottom:1px solid #19344e;color:#c8d9e8}
+th{background:#10243d;color:#91a9c3}
+.pill{background:#18324d;color:#c7d9e9}
+.pill.live,.pill.approved,.pill.paid{background:#09271f;color:#8df0c5}
+.pill.draft,.pill.new{background:#2b2418;color:#ffe2a4}
+.pill.closed,.pill.declined{background:#252d38;color:#c5ced8}
+.notice{background:#2b2418;border:1px solid #8c692d;color:#ffe2a4}
+.empty{color:#91a9c3}
+.progress{background:#1a3550}.progress span{background:linear-gradient(90deg,#f4c86a,#64d9ff)}
+.error{color:#ff9d9d}.good{color:#8df0c5}
+.site-photo-preview{border-color:#294966;background:#081b30}
+@media(max-width:900px){aside{background:rgba(4,13,25,.96);border-bottom:1px solid #183b60}}
+@media(max-width:700px){aside{background:rgba(4,13,25,.96);border-top:1px solid #183b60;box-shadow:0 -5px 20px #0006}.nav{background:#0b1b31;border-color:#1c4267;color:#a9bed3}.nav.active{background:linear-gradient(90deg,#12385c,#10253d);border-color:#1e5a88;color:#fff}}
 </style>
 </head>
 <body>
