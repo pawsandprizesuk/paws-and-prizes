@@ -216,6 +216,11 @@ export async function demoSnapshot(db) {
   const s=await getState(db);
   // Seed the first proposal on the owner's first visit so the pipeline is visible immediately.
   await createCompetitionDraft(db,s,"demo-initial");
+  // Recover approved demo competitions whose campaign was left blocked by an earlier
+  // false-positive compliance result. The original approval is already final, so
+  // this repair belongs in the snapshot/reconciliation path, not the approval handler.
+  const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
+  for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
   const [events,tasks,approvals,competitions,campaigns,posts]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 30").all(),
