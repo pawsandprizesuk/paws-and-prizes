@@ -671,7 +671,7 @@ async function load(){try{const r=await fetch("/api/admin/demo/state",{credentia
 async function toggleCompetitionCreation(){const button=$("toggleCompetitionCreation");button.disabled=true;try{const paused=snapshot?.state?.competitionCreationPaused===true;const response=await fetch("/api/admin/demo/control",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"competition_creation",value:!paused,requestId:"owner-competition-creation-"+(!paused?"paused":"resumed")+"-"+Date.now()})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not update competition creation.");snapshot=data;render()}catch(e){$("competitionCreationStatus").textContent=e.message}finally{button.disabled=false}}
 $("toggleCompetitionCreation").addEventListener("click",toggleCompetitionCreation);
 $("refresh").addEventListener("click",load);$("search").addEventListener("input",render);$("filter").addEventListener("change",render);
-load();setInterval(load,5000);
+load(); // Refresh only on page open or when the owner taps Refresh; avoid repeated D1 reads.
 })();
 </script></body></html>`;
 }
@@ -2335,7 +2335,7 @@ $("exportFinance").addEventListener("click",()=>{
  const url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download="paws-and-prizes-transactions.csv";a.click();URL.revokeObjectURL(url);
 });
-setInterval(()=>{const financeView=$("view-finances");if(financeView&&!financeView.classList.contains("hidden"))api("/api/admin/demo/state").then(renderDemoFinanceMirror).catch(()=>{});},5000);
+// Demo finance mirror loads with the finance view; no five-second polling to conserve D1 reads.
 (async()=>{
  try{
   const response=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});
