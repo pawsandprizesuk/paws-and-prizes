@@ -2585,51 +2585,7 @@ export default {
       if (path === "/admin/creative-studio" || path === "/admin/creative-studio/") {
         const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fcreative-studio", url.origin), 302);
-        return adminPage(creativeStudioPage(!!env.OPENAI_API_KEY));
-      }
-
-      if (path === "/api/admin/creative/generate" && method === "POST") {
-        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
-        if (!ok) return json({ error: "Please sign in as admin." }, 401);
-        if (!env.OPENAI_API_KEY) return json({ error: "AI image generation is not connected yet. No image request was sent. The owner must add the OPENAI_API_KEY secret before using this feature." }, 503);
-        const data = await body(request);
-        const prompt = typeof data?.prompt === "string" ? data.prompt.trim() : "";
-        const kinds = ["competition","hidden","social","banner"];
-        const styles = ["photorealistic","cinematic","illustrated","puzzle","luxury","bold"];
-        const sizes = ["1024x1024","1536x1024","1024x1536"];
-        if (!prompt || prompt.length > 1800 || !kinds.includes(data.kind) || !styles.includes(data.style) || !sizes.includes(data.size)) {
-          return json({ error: "Check your description and design settings." }, 400);
-        }
-        const styleText = {
-          photorealistic: "photorealistic premium commercial pet photography, natural anatomy and realistic fur",
-          cinematic: "cinematic premium prize campaign, dramatic but tasteful lighting, rich depth and detail",
-          illustrated: "original high-quality illustrated artwork, polished editorial illustration",
-          puzzle: "detailed fair hidden-object puzzle scene, richly layered and visually clear",
-          luxury: "luxury editorial art direction, elegant composition, refined warm highlights",
-          bold: "bold joyful promotional art direction, bright polished colors and strong composition"
-        }[data.style];
-        const kindText = {
-          competition: "Create a captivating hero image for a UK pet prize competition.",
-          hidden: "Create a fair hidden-object puzzle scene with one small clearly hideable target and no answer markings.",
-          social: "Create a polished social media campaign visual for a pet-loving audience.",
-          banner: "Create a wide website promotional banner visual with a clear central subject and breathing room."
-        }[data.kind];
-        const requestPrompt = kindText + " Art direction: " + styleText + ". User brief: " + prompt +
-          ". The image must be visually captivating, high quality and suitable for a reputable pet competition brand. Do not include written words, prices, logos, watermarks, fake endorsements or misleading claims. Show animals naturally and safely.";
-        try {
-          const response = await fetch("https://api.openai.com/v1/images/generations", {
-            method: "POST",
-            headers: { "Authorization": "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
-            body: JSON.stringify({ model: "gpt-image-2.5-flare", prompt: requestPrompt, n: 1, size: data.size, quality: "low", output_format: "webp", output_compression: 72 })
-          });
-          const result = await response.json();
-          if (!response.ok) return json({ error: response.status === 429 ? "The image service is busy or its usage limit has been reached. Please try later or check API billing." : "The image service could not complete that request. Please check the API connection and try a revised prompt." }, response.status === 429 ? 429 : 502);
-          const encoded = result?.data?.[0]?.b64_json;
-          if (typeof encoded !== "string" || encoded.length < 100) return json({ error: "The image service returned no usable preview." }, 502);
-          return json({ image: "data:image/webp;base64," + encoded, mime: "image/webp" });
-        } catch {
-          return json({ error: "Could not reach the image service. Please try again." }, 502);
-        }
+        return adminPage(creativeStudioPage(false));
       }
 
       if (path === "/api/admin/creative/save" && method === "POST") {
