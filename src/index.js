@@ -843,6 +843,47 @@ th{background:#10243d;color:#91a9c3}
 .site-photo-preview{border-color:#294966;background:#081b30}
 @media(max-width:900px){aside{background:rgba(4,13,25,.96);border-bottom:1px solid #183b60}}
 @media(max-width:700px){aside{background:rgba(4,13,25,.96);border-top:1px solid #183b60;box-shadow:0 -5px 20px #0006}.nav{background:#0b1b31;border-color:#1c4267;color:#a9bed3}.nav.active{background:linear-gradient(90deg,#12385c,#10253d);border-color:#1e5a88;color:#fff}}
+
+/* Owner-first manual workspace: keep the business at a glance and controls thumb-friendly. */
+.wrap{max-width:1680px}
+.admin-welcome{padding:13px 16px;margin:0 0 12px;min-height:105px}
+.admin-welcome h1{font-size:22px}
+.admin-welcome p{font-size:12px}
+.welcome-photo{height:94px}
+.pet-gallery{display:none}
+#view-overview>h1{font-size:22px;margin:5px 0}
+#view-overview>.sub{margin-bottom:10px;font-size:12px}
+#view-overview .grid{gap:8px;margin:10px 0}
+#view-overview .card{padding:11px;border-radius:12px}
+#view-overview .metric{font-size:22px}
+#view-overview .panel{padding:12px;margin:10px 0}
+#view-overview .notice{padding:9px 11px;font-size:11px}
+.nav{font-size:12px}
+@media(max-width:700px){
+ header{height:54px}
+ .brand{font-size:13px}
+ .layout{min-height:calc(100vh - 54px)}
+ main{padding:8px 9px 18px}
+ .admin-welcome{grid-template-columns:minmax(0,1fr) 68px;padding:9px 10px;gap:8px;min-height:76px;margin-bottom:8px}
+ .admin-welcome h1{font-size:16px;margin:0 0 3px}
+ .admin-welcome p{font-size:10px;line-height:1.25}
+ .welcome-kicker{font-size:7px;letter-spacing:.8px;margin-bottom:3px}
+ .welcome-photo{height:66px}
+ #view-overview>h1{font-size:17px;margin:2px 0}
+ #view-overview>.sub{font-size:10px;margin-bottom:5px}
+ #view-overview .grid{gap:5px;margin:6px 0}
+ #view-overview .card{padding:8px}
+ #view-overview .metric{font-size:17px;margin:3px 0}
+ #view-overview .metric-label{font-size:9px;line-height:1.2}
+ #view-overview .small{font-size:9px;line-height:1.2}
+ #view-overview .panel{padding:9px;margin:7px 0}
+ #view-overview .notice{padding:7px 9px;margin:7px 0;font-size:10px}
+ aside{padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
+ aside>div{gap:4px}
+ .nav{min-height:42px;padding:7px 9px;font-size:10px;border-radius:9px}
+ .header-right .workspace-home,.header-right .workspace-robot{min-width:35px;min-height:35px}
+ .header-right .btn{min-height:35px;padding:6px 7px;font-size:10px}
+}
 </style>
 </head>
 <body>
