@@ -603,6 +603,7 @@ function workforcePage() {
 <div class="banner"><b>DEMO MODE — FICTIONAL ACTIVITY ONLY</b><small>This dashboard reports recorded simulator tasks and events. A bot is not shown as working unless a task record supports that status. It does not operate real-money systems or contact customers.</small></div>
 <section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · OWNER CONTROL ROOM</div><h1>The business is running.</h1><p>Live simulator overview. These are fictional demo figures, kept separate from real sales and finance.</p></section>
 <section class="business-stats" aria-label="Simulated business performance"><article class="business-stat"><small>Visitors</small><strong id="businessVisitors">—</strong></article><article class="business-stat"><small>Sales</small><strong id="businessSales">—</strong></article><article class="business-stat"><small>Competitions</small><strong id="businessCompetitions">—</strong></article><article class="business-stat"><small>Profit est.</small><strong id="businessProfit">—</strong></article></section>
+<section class="panel" style="margin:12px 0;border-color:#8a6b25;background:linear-gradient(120deg,#302817,#1b2018)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0 0 4px">Competition creation</h2><div id="competitionCreationStatus" class="foot" style="margin:0">Checking creation setting…</div></div><button class="btn gold" id="toggleCompetitionCreation" type="button">Loading…</button></div><p class="foot" style="margin-bottom:0">This only pauses or resumes new competition proposals. Existing competitions stay on sale and robots continue monitoring ticket sales, remaining tickets, closing dates and performance.</p></section>
 <section class="stats">
 <div class="stat"><small>Registered bots</small><strong id="total">30</strong><em>Role contracts in workforce registry</em></div>
 <div class="stat"><small>Working tasks</small><strong id="working">—</strong><em>Recorded as working</em></div>
@@ -626,6 +627,10 @@ function render(){
  if(!snapshot)return;
  const robots=list(snapshot.robots),tasks=list(snapshot.tasks),counts={working:0,waiting:0,blocked:0,completed:0};
  const business=snapshot.state||{},published=list(snapshot.competitions).filter(c=>["owner_approved_demo","open_demo","completed_demo"].includes(c.status));
+ const creationPaused=business.competitionCreationPaused===true;
+ $("competitionCreationStatus").textContent=creationPaused?"PAUSED · Existing competitions are still being monitored.":"ON · Robots may prepare new competition proposals.";
+ $("toggleCompetitionCreation").textContent=creationPaused?"▶ Resume new competitions":"Ⅱ Pause new competitions";
+ $("toggleCompetitionCreation").classList.toggle("gold",creationPaused);
  $("businessVisitors").textContent=Number(business.visits||0).toLocaleString("en-GB");
  $("businessSales").textContent=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(business.sales||0));
  $("businessCompetitions").textContent=String(published.length);
@@ -663,6 +668,8 @@ function showRobot(id){
  $("detail").scrollIntoView({behavior:"smooth",block:"start"});
 }
 async function load(){try{const r=await fetch("/api/admin/demo/state",{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error(r.status===401?"Your admin session has expired. Please sign in again.":"Workforce records could not be loaded ("+r.status+").");snapshot=await r.json();render()}catch(e){$("updated").textContent=e.message;$("agents").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}
+async function toggleCompetitionCreation(){const button=$("toggleCompetitionCreation");button.disabled=true;try{const paused=snapshot?.state?.competitionCreationPaused===true;const response=await fetch("/api/admin/demo/control",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"competition_creation",value:!paused,requestId:"owner-competition-creation-"+(!paused?"paused":"resumed")+"-"+Date.now()})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not update competition creation.");snapshot=data;render()}catch(e){$("competitionCreationStatus").textContent=e.message}finally{button.disabled=false}}
+$("toggleCompetitionCreation").addEventListener("click",toggleCompetitionCreation);
 $("refresh").addEventListener("click",load);$("search").addEventListener("input",render);$("filter").addEventListener("change",render);
 load();setInterval(load,5000);
 })();
