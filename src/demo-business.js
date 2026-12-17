@@ -258,6 +258,30 @@ export async function demoScheduledTick(db) {
   return await demoTick(db, "scheduled");
 }
 
+export async function demoPublicCompetitions(db) {
+  await schema(db);
+  const result=await db.prepare(`
+    SELECT c.*,
+      (SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold
+    FROM pp_demo_competitions c
+    WHERE c.status!='rejected'
+    ORDER BY c.id DESC
+  `).all();
+  return (result.results||[]).map(c=>({
+    competition_key:c.competition_key,
+    title:c.title,
+    prize:c.prize,
+    prize_value:Number(c.prize_value||0),
+    ticket_price:Number(c.ticket_price||0),
+    ticket_limit:Number(c.ticket_limit||0),
+    tickets_sold:Number(c.tickets_sold||0),
+    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),
+    status:c.status,
+    created_at:c.created_at,
+    demo_only:true
+  }));
+}
+
 export async function demoSnapshot(db) {
   const s=await getState(db);
   // Seed five distinct launch proposals on first visit, all awaiting owner review.
