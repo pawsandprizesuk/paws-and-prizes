@@ -548,7 +548,7 @@ export async function demoControl(db,action,value,requestId) {
   else if(action==="competition_edit") {
     const id=Number(value?.id),title=String(value?.title||"").trim(),prize=String(value?.prize||"").trim(),description=String(value?.description||"").trim(),rules=String(value?.rules||"").trim(),imageUrl=String(value?.image_url||"").trim(),closingDate=String(value?.closing_date||"").trim();
     const prizeValue=Number(value?.prize_value),ticketPrice=Number(value?.ticket_price),ticketLimit=Math.floor(Number(value?.ticket_limit));
-    const comp=await db.prepare("SELECT competition_key,ticket_price,ticket_limit,prize_value,financial_json FROM pp_demo_competitions WHERE id=? AND status='awaiting_owner_review'").bind(id).first();
+    const comp=await db.prepare("SELECT competition_key,ticket_price,ticket_limit,prize_value,financial_json,status FROM pp_demo_competitions WHERE id=? AND status IN ('awaiting_owner_review','artwork_pending')").bind(id).first();
     if(!comp)throw new Error("This proposal is no longer awaiting owner review.");
     if(!title||!prize||!Number.isFinite(prizeValue)||prizeValue<=0||!Number.isFinite(ticketPrice)||ticketPrice<=0||!Number.isInteger(ticketLimit)||ticketLimit<1)throw new Error("Complete the title, prize, prize value, ticket price and ticket limit.");
     if(prizeValue!==Number(comp.prize_value)||ticketPrice!==Number(comp.ticket_price)||ticketLimit!==Number(comp.ticket_limit))throw new Error("Financial figures and ticket allocation are locked in Comp Preview. Change only presentation details; create a new proposal if the economics need changing.");
@@ -556,7 +556,8 @@ export async function demoControl(db,action,value,requestId) {
     await db.prepare("UPDATE pp_demo_competitions SET title=?,prize=?,prize_value=?,ticket_price=?,ticket_limit=?,description=?,image_url=?,closing_date=?,rules=? WHERE id=?").bind(title,prize,prizeValue,ticketPrice,ticketLimit,description,imageUrl,closingDate,rules,id).run();
     const plan=(()=>{try{return JSON.parse(comp.financial_json||"{}")}catch{return {}}})();
     const detail="PRESENTATION-EDITED PROPOSAL · Prize wording: "+prize+"; locked main prize cost £"+prizeValue.toFixed(2)+"; ticket £"+ticketPrice.toFixed(2)+"; cap "+ticketLimit+"; instant-win commitment £"+Number(plan.instantPrizeCost||0).toFixed(2)+"; total prize commitment £"+Number(plan.totalPrizeCost||prizeValue).toFixed(2)+"; maximum gross £"+Number(plan.maximumGross||ticketPrice*ticketLimit).toFixed(2)+"; viability "+String(plan.viability||"not checked")+" at the 70% planning case. "+(closingDate?"Proposed closing date: "+closingDate+". ":"")+"Financial figures and instant-win ticket numbers remain locked. Owner must approve. Demo only.";
-    await db.prepare("UPDATE pp_demo_approvals SET title=?,details=? WHERE approval_key=? AND status='pending'").bind("Approve demo competition: "+title,detail,"competition:"+comp.competition_key).run();
+    const approvalKey=comp.status==="artwork_pending"?"competition-artwork:"+comp.competition_key:"competition:"+comp.competition_key;
+    await db.prepare("UPDATE pp_demo_approvals SET title=?,details=? WHERE approval_key=? AND status='pending'").bind(comp.status==="artwork_pending"?"Final artwork approval: "+title:"Approve demo competition proposal: "+title,detail,approvalKey).run();
     await event(db,"competition-edited:"+comp.competition_key+":"+Date.now(),"owner_edit","Owner","Competition Operations","Owner edited the proposal and saved its photo and financial details. It remains unpublished pending explicit approval.",{competitionKey:comp.competition_key,demoOnly:true});
   }
   else if(action==="instant_win_emoji") {
@@ -575,11 +576,12 @@ export async function demoControl(db,action,value,requestId) {
     const existing=await db.prepare("SELECT id,approval_key,category,title,status FROM pp_demo_approvals WHERE id=?").bind(id).first();
     if(!existing) throw new Error("That approval could not be found.");
     if(existing.status!=="pending") throw new Error("That approval has already been decided.");
-    if(decision==="approved"&&existing.category==="competition_proposal"){
-      const competitionKey=existing.approval_key.slice("competition:".length);
-      const proposal=await db.prepare("SELECT title,prize,prize_value,ticket_price,ticket_limit,image_url FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
-      if(!proposal||!proposal.image_url) throw new Error("Add the competition photo and save the proposal before approving it.");
-      if(!proposal.title||!proposal.prize||Number(proposal.prize_value)<=0||Number(proposal.ticket_price)<=0||Number(proposal.ticket_limit)<=0) throw new Error("Complete all competition details before approving.");
+    if(decision==="approved"&&existing.category==="competition_artwork"){
+      const competitionKey=existing.approval_key.slice("competition-artwork:".length);
+      const proposal=await db.prepare("SELECT title,prize,prize_value,ticket_price,ticket_limit,image_url,status FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
+      if(!proposal||proposal.status!=="artwork_pending") throw new Error("This competition is not waiting for final artwork approval.");
+      if(!proposal.image_url) throw new Error("Creative Studio must add and save the competition artwork before final approval.");
+      if(!proposal.title||!proposal.prize||Number(proposal.prize_value)<=0||Number(proposal.ticket_price)<=0||Number(proposal.ticket_limit)<=0) throw new Error("Complete all competition details before final approval.");
     }
     const decidedAt=nowIso();
     const eventKey="approval:"+id+":"+decision;
@@ -591,19 +593,31 @@ export async function demoControl(db,action,value,requestId) {
     if(results[0]?.meta?.changes!==1) throw new Error("That approval has already been decided.");
     if(decision==="approved"&&existing.category==="competition_proposal"){
       const competitionKey=existing.approval_key.slice("competition:".length);
-      await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo',published_at=? WHERE competition_key=? AND status='awaiting_owner_review'").bind(decidedAt,competitionKey).run();
+      const proposal=await db.prepare("SELECT title FROM pp_demo_competitions WHERE competition_key=? AND status='awaiting_owner_review'").bind(competitionKey).first();
+      if(!proposal) throw new Error("This competition proposal is no longer awaiting review.");
+      await db.prepare("UPDATE pp_demo_competitions SET status='artwork_pending',published_at=NULL WHERE competition_key=? AND status='awaiting_owner_review'").bind(competitionKey).run();
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition-artwork:"+competitionKey,"competition_artwork","Final artwork approval: "+proposal.title,"The proposal has passed its initial review. Prepare the final image and customer-facing presentation in Creative Studio, save it, preview the finished competition, then give final approval. It remains hidden from the public website and excluded from sales and finance until this second approval. DEMO ONLY.","pending",decidedAt).run();
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("creative-studio:"+competitionKey,"website","Prepare competition artwork and mobile preview","queued","high",proposal.title+" · Waiting for owner artwork preparation and final approval. Not published.",decidedAt,decidedAt).run();
+      await event(db,"competition-artwork-stage:"+competitionKey,"owner_approval","Owner","Creative Studio","Initial proposal accepted. The competition has moved to artwork preparation and remains unpublished until final owner approval.",{competitionKey,demoOnly:true,approvalRequired:true});
+    } else if(decision==="approved"&&existing.category==="competition_artwork"){
+      const competitionKey=existing.approval_key.slice("competition-artwork:".length);
+      const result=await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo',published_at=? WHERE competition_key=? AND status='artwork_pending'").bind(decidedAt,competitionKey).run();
+      if(result.meta?.changes!==1) throw new Error("This competition has already moved on or is no longer awaiting final approval.");
       await createSocialPack(db,competitionKey,decidedAt);
-      await event(db,"competition-approved:"+competitionKey,"owner_approval","Owner","Marketing & Campaigns","Owner approved the fictional competition proposal for demo promotion. Social Media Studio has been assigned the next step.",{competitionKey,demoOnly:true});
+      await db.prepare("UPDATE pp_demo_tasks SET status='completed',details=details||' · Owner gave final approval and the demo competition was published.',updated_at=? WHERE task_key=?").bind(decidedAt,"creative-studio:"+competitionKey).run();
+      await event(db,"competition-published:"+competitionKey,"owner_approval","Owner","Competition Operations","Owner gave final approval after artwork preparation. The fictional competition is now published in the demo storefront.",{competitionKey,demoOnly:true});
     } else if(decision==="approved"&&existing.category==="social_content_pack"){
       const campaignKey=existing.approval_key.slice("social:".length);
       await db.prepare("UPDATE pp_demo_campaigns SET status='scheduled_demo' WHERE campaign_key=? AND status='awaiting_content_approval'").bind(campaignKey).run();
       await db.prepare("UPDATE pp_demo_posts SET status='approved_demo',updated_at=? WHERE campaign_key=? AND status='awaiting_owner_approval'").bind(decidedAt,campaignKey).run();
       await event(db,"social-approved:"+campaignKey,"owner_approval","Owner","Social Media Studio","Owner approved the exact demo content pack. Posts are queued for the mock feed; no external platform will be contacted.",{campaignKey,demoOnly:true});
-    } else if(decision==="rejected"&&existing.category==="competition_proposal"){
-      const competitionKey=existing.approval_key.slice("competition:".length);
-      await db.prepare("UPDATE pp_demo_competitions SET status='rejected' WHERE competition_key=?").bind(competitionKey).run();
-      await event(db,"competition-rejected:"+competitionKey,"owner_approval","Owner","Competition Operations","Owner rejected the fictional competition proposal. No marketing campaign was created.",{competitionKey,demoOnly:true});
-    } else if(decision==="rejected"&&existing.category==="social_content_pack"){
+    } else if(decision==="rejected"&&(existing.category==="competition_proposal"||existing.category==="competition_artwork")){
+      const prefix=existing.category==="competition_artwork"?"competition-artwork:":"competition:";
+      const competitionKey=existing.approval_key.slice(prefix.length);
+      await db.prepare("UPDATE pp_demo_competitions SET status='rejected',published_at=NULL WHERE competition_key=? AND status IN ('awaiting_owner_review','artwork_pending')").bind(competitionKey).run();
+      await db.prepare("UPDATE pp_demo_approvals SET status='rejected',decided_at=? WHERE approval_key=? AND status='pending'").bind(decidedAt,existing.category==="competition_artwork"?"competition:"+competitionKey:"competition-artwork:"+competitionKey).run();
+      await event(db,"competition-rejected:"+competitionKey,"owner_approval","Owner","Competition Operations","Owner rejected the fictional competition at its current approval stage. It was not published.",{competitionKey,demoOnly:true});
+    } else if(decision==="approved"&&existing.category==="social_content_pack"){
       const campaignKey=existing.approval_key.slice("social:".length);
       await db.prepare("UPDATE pp_demo_campaigns SET status='rejected' WHERE campaign_key=?").bind(campaignKey).run();
       await db.prepare("UPDATE pp_demo_posts SET status='rejected',updated_at=? WHERE campaign_key=?").bind(decidedAt,campaignKey).run();
