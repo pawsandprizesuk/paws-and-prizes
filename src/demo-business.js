@@ -552,7 +552,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
  .hero{padding:15px;border-radius:16px;margin-bottom:10px}
  .hero h1{font-size:22px}
  .hero:after{font-size:48px;right:12px}
- .hero .controls{display:none}
+ .hero .controls{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.hero .controls .btn{display:block!important;width:100%;min-width:0}.hero .controls #reset{grid-column:1/-1;background:linear-gradient(135deg,#7b2534,#4d1722);border:1px solid #e28b9a;color:#fff;font-weight:900;min-height:44px}
  .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
  .metric{padding:10px;border-radius:12px}
  .metric span{font-size:8px;letter-spacing:.3px}
