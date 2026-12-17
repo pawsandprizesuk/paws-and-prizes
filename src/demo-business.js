@@ -160,7 +160,7 @@ export async function demoTick(db, source="scheduled") {
   const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const orderChance=scenario==="quiet"?.10:scenario==="surge"?.32:.22;
+  const orderChance=scenario==="quiet"?.15:scenario==="surge"?.45:.32;
   const orders=(openComps.results||[]).length>0&&visits>0&&r>(1-orderChance)?1:0;
   const ticketCount=orders*(2+Math.floor(r*4));
   const sales=ticketCount*1.99;
@@ -250,6 +250,16 @@ export async function demoTick(db, source="scheduled") {
   for(const [robot,title,status,priority,details] of work){
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
       .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
+  }
+  // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
+  if(Number(s.operatingResult||0)<0){
+    const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
+    const financeAdvice="URGENT: Demo trading is £"+loss+" below break-even. Recovery plan: (1) increase qualified visits using approved organic pet-community content; (2) improve the visit-to-order conversion by checking the competition page, prize clarity and checkout journey; (3) direct attention to approved competitions with the strongest ticket sales; (4) compare each campaign's attributed clicks and ticket revenue, then recommend pausing any inefficient fictional campaign; (5) review operating cost assumptions and prize reserve before proposing new comps. Break-even requires additional contribution after prize reserve and costs. No prices, budgets, prizes or live settings are changed automatically; owner approval remains required.";
+    await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET status='working',priority='urgent',details=excluded.details,updated_at=excluded.updated_at")
+      .bind("finance-loss-recovery","finance","URGENT: Find a route back to profit","working","urgent",financeAdvice,nowIso(),nowIso()).run();
+    await event(db,"finance-loss-alert-day-"+s.day,"finance_alert","Finance & Reconciliation","Business Director","Negative simulated operating result detected: -£"+loss+". Finance has opened a recovery plan focused on more qualified visits, better conversion, competition sales performance and cost control.",{operatingResult:Number(s.operatingResult||0),loss:Number(loss),recommendations:["increase qualified organic traffic","improve visit-to-order conversion","prioritise best-selling approved competitions","review campaign efficiency","review operating costs and prize reserve"],demoOnly:true});
+  } else {
+    await db.prepare("UPDATE pp_demo_tasks SET status='completed',details='Trading is currently at or above simulated break-even. Continue monitoring sales conversion, campaign efficiency and operating costs.',updated_at=? WHERE task_key='finance-loss-recovery'").bind(nowIso()).run();
   }
   if(!s.competitionCreationPaused && Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
   return s;
