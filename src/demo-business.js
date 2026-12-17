@@ -108,7 +108,7 @@ async function getState(db) {
     if(typeof saved.competitionCreationPaused!=="boolean") saved.competitionCreationPaused=false;
     // One-time migration from the former pre-filled showcase figures to a genuine zero-start trial.
     if(Number(saved.visits||0)>=18420 && Number(saved.sales||0)>=6840 && Number(saved.customers||0)>=2450){
-      for(const table of ["pp_demo_winners","pp_demo_entries","pp_demo_posts","pp_demo_campaigns","pp_demo_competitions","pp_demo_approvals","pp_demo_tasks","pp_demo_events"]) await db.prepare("DELETE FROM "+table).run();
+      for(const table of ["pp_demo_winners","pp_demo_orders","pp_demo_customers","pp_demo_entries","pp_demo_posts","pp_demo_campaigns","pp_demo_competitions","pp_demo_approvals","pp_demo_tasks","pp_demo_events"]) await db.prepare("DELETE FROM "+table).run();
       const fresh={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
       await saveState(db,fresh);
       await event(db,"seed:zero-start","system","Business Director","All departments","The 30-day training business has been reset to zero. Departments will build fictional customers, visits, entries and turnover gradually from the first day.",{demo:true,zeroStart:true});
@@ -480,7 +480,7 @@ export async function demoControl(db,action,value,requestId) {
   else if(action==="visit") s.lastVisitAt=nowIso();
   else if(action==="advance") return await demoTick(db,"manual");
   else if(action==="reset") {
-    await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
+    await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
     return await getState(db);
   } else throw new Error("Unsupported demo control.");
   await saveState(db,s);
