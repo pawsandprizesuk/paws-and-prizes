@@ -27,11 +27,11 @@ async function event(db,key,type,actor,target,message,payload={}) {
 }
 
 const COMPETITION_IDEAS=[
-  {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250},
-  {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400},
-  {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300},
-  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350},
-  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500}
+  {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250,ticketPrice:1.99,ticketLimit:500},
+  {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400,ticketPrice:2.49,ticketLimit:600},
+  {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300,ticketPrice:1.99,ticketLimit:500},
+  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350,ticketPrice:2.49,ticketLimit:600},
+  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000}
 ];
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
@@ -40,10 +40,12 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   if(existing)return null;
   const idea=COMPETITION_IDEAS[Number.isInteger(options.ideaIndex)?options.ideaIndex%COMPETITION_IDEAS.length:(state.day-1)%COMPETITION_IDEAS.length];
   const createdAt=nowIso();
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,1.99,1000,"awaiting_owner_review",createdAt).run();
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition:"+competitionKey,"competition_proposal","Approve demo competition: "+idea.title,"Competition Operations prepared "+idea.title+" with a fictional "+idea.prize+" valued at £"+idea.value+". Ticket assumptions: £1.99, maximum 1,000. Finance and Compliance checks are simulated; this is not legal approval and cannot create a live competition.","pending",createdAt).run();
+  const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2)),prizeCoverPct=Number((idea.value/grossPotential*100).toFixed(1)),grossAfterPrize=Number((grossPotential-idea.value).toFixed(2));
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,"awaiting_owner_review",createdAt).run();
+  const financialPlan="FINANCIAL PLAN · Fictional prize: "+idea.prize+" (valued at £"+idea.value.toFixed(2)+"). Ticket price: £"+ticketPrice.toFixed(2)+". Maximum tickets: "+ticketLimit+". Maximum gross ticket revenue: £"+grossPotential.toFixed(2)+". Prize cost as % of maximum gross: "+prizeCoverPct+"%. Gross after prize cost, before marketing, operating costs, payment fees and Paw Fund: £"+grossAfterPrize.toFixed(2)+". Finance must also test break-even sales and downside scenarios. All values are demo assumptions, not live offers or guaranteed returns.";
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)").bind("competition:"+competitionKey,"competition_proposal","Approve demo competition: "+idea.title,financialPlan+" Finance and Compliance checks are simulated; this is not legal approval and cannot create a live competition.","pending",createdAt).run();
   await event(db,cycleKey+":competition-created","approval_requested","Competition Operations","Owner","A new fictional competition proposal is ready for your review. It will not progress until you approve or reject it.",{competitionKey,demoOnly:true,approvalRequired:true});
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare new fictional competition proposal","working","high",idea.title+" · "+idea.prize+" · £"+idea.value+" assumed value. Routed to owner approval; no live competition is created.",createdAt,createdAt).run();
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare new fictional competition proposal","working","high",idea.title+" · Prize: "+idea.prize+" (£"+idea.value+") · Ticket: £"+ticketPrice.toFixed(2)+" · Cap: "+ticketLimit+" · Max gross: £"+grossPotential.toFixed(2)+". Routed to owner approval; no live competition is created.",createdAt,createdAt).run();
   // Social drafts are created only after the owner approves this competition.
   return competitionKey;
 }
@@ -163,22 +165,11 @@ export async function demoTick(db, source="scheduled") {
   const orderChance=scenario==="quiet"?.15:scenario==="surge"?.45:.32;
   const orders=(openComps.results||[]).length>0&&visits>0&&r>(1-orderChance)?1:0;
   const ticketCount=orders*(2+Math.floor(r*4));
-  const sales=ticketCount*1.99;
   const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8))+socialSpend;
-  const prizes= sales*.4;
   const ops=hours*(5+Math.floor(r*6));
-  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=orders*(2+Math.floor(r*4));
-  s.sales+=sales;s.adSpend+=ads;s.prizeReserve+=prizes;s.operatingCosts+=ops;
-  // Apply the automatic 5% to this simulated period's positive surplus only; never recalculate it on all-time turnover.
-  const periodSurplus=sales-ads-ops-prizes;
-  const paw=Math.max(0,periodSurplus)*.05;
-  s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
-  s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
-  await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Minute update: ${visits} fictional visits (including ${socialClicks} mock social clicks), ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Demo ad spend: £${ads.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   let remainingTickets=ticketCount;
   for(const comp of openComps.results||[]){
@@ -202,6 +193,23 @@ export async function demoTick(db, source="scheduled") {
       }
     }
   }
+  // Reconcile income and prize liability from tickets actually allocated to each competition.
+  const actualTickets=(openComps.results||[]).reduce((sum,c)=>sum+Math.min(ticketCount,Math.max(0,Number(c.ticket_limit||0)-Number(c._sold_before||0))),0);
+  const salesRows=await db.prepare("SELECT c.ticket_price,c.prize_value,c.ticket_limit,COUNT(e.id) AS sold FROM pp_demo_competitions c LEFT JOIN pp_demo_entries e ON e.competition_key=c.competition_key WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo') GROUP BY c.competition_key").all();
+  const allSales=(salesRows.results||[]).reduce((sum,c)=>sum+Number(c.sold||0)*Number(c.ticket_price||0),0);
+  const totalPrizeAccrual=(salesRows.results||[]).reduce((sum,c)=>sum+Number(c.sold||0)*(Number(c.prize_value||0)/Math.max(1,Number(c.ticket_limit||1))),0);
+  const salesBefore=s.sales||0,prizeBefore=s.prizeReserve||0;
+  const sales=Number((allSales-salesBefore).toFixed(2));
+  const prizes=Number((totalPrizeAccrual-prizeBefore).toFixed(2));
+  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
+  s.sales=Number(allSales.toFixed(2));s.adSpend+=ads;s.prizeReserve=Number(totalPrizeAccrual.toFixed(2));s.operatingCosts+=ops;
+  // Operating result uses actual allocated ticket revenue less accrued prize liability, ads and operating costs.
+  const periodSurplus=sales-ads-ops-prizes;
+  const paw=Math.max(0,periodSurplus)*.05;
+  s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
+  s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
+  await saveState(db,s);
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Minute update: ${visits} fictional visits, ${registrations} registrations, ${newFollowers} mock followers, ${orders} pretend orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; prize liability £${prizes.toFixed(2)}; demo ad spend £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,ads,prizes,ops,paw,source});
   const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
   for(const winner of pendingWinners.results||[]){
     const ageHours=(Date.now()-Date.parse(winner.drawn_at))/3600000;
