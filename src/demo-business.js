@@ -5,7 +5,7 @@ const SEED = {
   ticketEntries: 0, sales: 0, adSpend: 0, prizeReserve: 0,
   pawFund: 0, manualPawFund: 0, operatingCosts: 0, operatingResult: 0,
   day: 1, simulatedHours: 0, pendingCatchupHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
-  trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
+  trialEndsAt: null, lastVisitAt: null, scenario: "balanced", competitionCreationPaused: false
 };
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const nowIso = () => new Date().toISOString();
@@ -95,6 +95,7 @@ async function getState(db) {
   }
   try {
     const saved=JSON.parse(row.state_json);
+    if(typeof saved.competitionCreationPaused!=="boolean") saved.competitionCreationPaused=false;
     // One-time migration from the former pre-filled showcase figures to a genuine zero-start trial.
     if(Number(saved.visits||0)>=18420 && Number(saved.sales||0)>=6840 && Number(saved.customers||0)>=2450){
       for(const table of ["pp_demo_winners","pp_demo_entries","pp_demo_posts","pp_demo_campaigns","pp_demo_competitions","pp_demo_approvals","pp_demo_tasks","pp_demo_events"]) await db.prepare("DELETE FROM "+table).run();
@@ -250,7 +251,7 @@ export async function demoTick(db, source="scheduled") {
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
       .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
   }
-  if(Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
+  if(!s.competitionCreationPaused && Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
   return s;
 }
 export async function demoScheduledTick(db) {
@@ -286,13 +287,11 @@ export async function demoPublicCompetitions(db) {
 
 export async function demoSnapshot(db) {
   const s=await getState(db);
-  // Seed five distinct launch proposals on first visit, all awaiting owner review.
-  await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
-  const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
-  // Four additional proposals plus the first proposal make five launch drafts.
-  // The launch set remains private until each proposal receives an owner decision.
-  for(let i=1;i<5;i++){
-    await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
+  // Create the initial launch set only while competition creation is enabled.
+  if(!s.competitionCreationPaused){
+    await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
+    const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
+    for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
   }
   // Recover approved demo competitions whose campaign was left blocked by an earlier
   // false-positive compliance result. The original approval is already final, so
@@ -316,6 +315,11 @@ export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
   if(action==="pause") s.status="paused";
   else if(action==="resume" && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
+  else if(action==="competition_creation") {
+    if(typeof value!=="boolean") throw new Error("Choose whether competition creation is paused.");
+    s.competitionCreationPaused=value;
+    await event(db,"competition-creation:"+value+":"+Date.now(),"owner_control","Owner","Competition Operations",value?"Owner paused automatic competition creation. Other departments will continue working.":"Owner resumed automatic competition creation.",{paused:value,demoOnly:true});
+  }
   else if(action==="scenario" && ["balanced","quiet","surge","ad_spike"].includes(value)) s.scenario=value;
   else if(action==="speed" && [1,2,4,8].includes(Number(value))) s.speed=Number(value);
   else if(action==="approval") {
@@ -890,6 +894,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
 </section>
 <section class="panel website-screen" id="website-preview" aria-label="Private Paws and Prizes website preview">
 <div class="network-head"><div><div class="eyebrow">CENTRAL HQ DISPLAY · ROBOT-TO-WEBSITE SYNC</div><h2 style="margin:4px 0">Paws &amp; Prizes Website Preview</h2><div class="fine" style="margin:0">A private visual mirror of competition work created by the Demo Workforce.</div></div><span class="pill">● DEMO MIRROR</span></div>
+<div class="controls" style="margin:10px 0;justify-content:flex-end"><span id="competitionCreationStatus" class="pill">Competition creation active</span><button class="btn" id="toggleCompetitionCreation" type="button">Pause competition creation</button></div>
 <div class="site-preview-shell">
 <div class="site-preview-nav"><strong>🐾 PAWS &amp; PRIZES</strong><span>HOME　 COMPETITIONS　 COMMUNITY　 ACCOUNT</span></div>
 <div class="site-preview-hero"><div class="eyebrow">A LITTLE MORE JOY FOR PET LOVERS</div><h2>Something exciting for your furry best friend.</h2><p>Explore the competition ideas being prepared by your Paws &amp; Prizes team.</p><span class="site-preview-tag">PRIVATE WEBSITE PREVIEW · NOT PUBLIC</span></div>
@@ -930,7 +935,7 @@ syncSoundButton();
 function noticeNewEvents(events){if(!Array.isArray(events)||!events.length)return;const newest=Math.max(...events.map(e=>Number(e.id)||0));if(lastSeenEventId===null){lastSeenEventId=newest;return;}const fresh=events.filter(e=>Number(e.id)>lastSeenEventId);lastSeenEventId=Math.max(lastSeenEventId,newest);if(!fresh.length)return;const types=fresh.map(e=>e.event_type);if(types.includes("approval_requested")||types.includes("approval_created"))playRobotSound("attention");else if(types.includes("demo_winner_drawn"))playRobotSound("giggle");else if(types.includes("owner_approval")||types.includes("robot_review")||types.includes("social_published")||types.includes("ad_campaign_started")||types.includes("demo_prize_fulfilment"))playRobotSound("good");else if(types.includes("robot_handoff"))playRobotSound("handoff");else if(types.includes("business_tick"))playRobotSound("tick");}
 function noticeTaskCompletions(tasks){const completed=new Set((tasks||[]).filter(t=>t.status==="completed").map(t=>String(t.id)));if(lastCompletedTaskIds===null){lastCompletedTaskIds=completed;return;}const count=[...completed].filter(id=>!lastCompletedTaskIds.has(id)).length;lastCompletedTaskIds=completed;if(count)playRobotSound(count>2?"giggle":"complete");}
 function noticeProfitMilestone(value){const profit=Number(value||0);if(lastProfitValue===null){lastProfitValue=profit;return;}const marks=[10,25,50,100,250,500,1000,2500,5000,10000];const reached=marks.find(mark=>lastProfitValue<mark&&profit>=mark);lastProfitValue=profit;if(reached)playRobotSound("milestone");}
-function render(d){currentDemoData=d;const s=d.state;noticeTaskCompletions(d.tasks||[]);noticeProfitMilestone(s.operatingResult);const backlog=Math.max(0,Number(s.pendingCatchupHours||0));$("runStatus").textContent=s.status==="running"?(backlog?"● DEMO CATCHING UP":"● DEMO RUNNING"):"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed"+(backlog?" · "+backlog+" simulated hours queued for catch-up":"");
+function render(d){currentDemoData=d;const s=d.state;$("competitionCreationStatus").textContent=s.competitionCreationPaused?"● COMPETITION CREATION PAUSED":"● COMPETITION CREATION ACTIVE";$("toggleCompetitionCreation").textContent=s.competitionCreationPaused?"Resume competition creation":"Pause competition creation";$("toggleCompetitionCreation").classList.toggle("primary",!!s.competitionCreationPaused);noticeTaskCompletions(d.tasks||[]);noticeProfitMilestone(s.operatingResult);const backlog=Math.max(0,Number(s.pendingCatchupHours||0));$("runStatus").textContent=s.status==="running"?(backlog?"● DEMO CATCHING UP":"● DEMO RUNNING"):"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed"+(backlog?" · "+backlog+" simulated hours queued for catch-up":"");
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund),pawtotal:money(s.pawFund),pawmanual:money(s.manualPawFund)}))$(id).textContent=v;
 $("phoneVisitors").textContent=num(s.visits);$("phoneSales").textContent=money(s.sales);$("phoneCompetitions").textContent=num((d.competitions||[]).length);$("phoneProfit").textContent=money(s.operatingResult);
 const phonePending=(d.approvals||[]).filter(a=>a.status==="pending");
@@ -967,6 +972,7 @@ async function decidePopupApproval(decision){if(!activeApprovalId)return;const i
 function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function refresh(){try{render(await api("/api/admin/demo/state"));}catch(e){$("runStatus").textContent="● CONNECTION ISSUE";$("feed").textContent=e.message;}}
 async function control(action,value){const button=action==="paw_contribution"?$("addPaw"):null;if(button)button.disabled=true;const requestId=action==="paw_contribution"?"paw-"+Date.now()+"-"+Math.random().toString(36).slice(2):undefined;try{await api("/api/admin/demo/control",{action,value,requestId});await refresh();}catch(e){alert(e.message);}finally{if(button)button.disabled=false;}}
+$("toggleCompetitionCreation").onclick=()=>control("competition_creation",!(currentDemoData?.state?.competitionCreationPaused));
 $("addPaw").onclick=()=>{const amount=Number($("pawAmount").value);if(!Number.isFinite(amount)||amount<=0){alert("Enter an amount greater than £0.");return;}control("paw_contribution",amount).then(()=>{$("pawAmount").value="";});};
 $("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=async e=>{await control("scenario",e.target.value);await control("advance");};$("speed").onchange=async e=>{await control("speed",Number(e.target.value));await control("advance");};$("reset").onclick=()=>{if(confirm("Reset the entire fictional demo business and its history? This cannot be undone."))control("reset");};
 document.querySelectorAll("[data-app-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.appView;document.body.dataset.appView=view;document.querySelectorAll("[data-app-view]").forEach(item=>item.classList.toggle("active",item===button));window.scrollTo(0,0);}));refresh();setInterval(refresh,5000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
