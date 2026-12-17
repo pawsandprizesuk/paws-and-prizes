@@ -175,6 +175,7 @@ export async function demoTick(db, source="scheduled") {
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
+  const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
@@ -189,7 +190,6 @@ export async function demoTick(db, source="scheduled") {
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
-  const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
@@ -203,6 +203,7 @@ export async function demoTick(db, source="scheduled") {
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
     for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
+    const compStartTickets=actualTickets,compStartOrders=actualOrders;
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -220,8 +221,8 @@ export async function demoTick(db, source="scheduled") {
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
       cyclePrizeAccrual+=quantity*(Number(comp.prize_value||0)/Math.max(1,Number(comp.ticket_limit||1)));
     }
-    remainingBuyers=remainingBuyers.slice(actualOrders);
-    const soldNow=sold+actualTickets;
+    remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
+    const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
       const eligible=await db.prepare("SELECT ticket_number,customer_name,customer_email FROM pp_demo_entries WHERE competition_key=? ORDER BY id").bind(comp.competition_key).all();
       const pool=eligible.results||[];
