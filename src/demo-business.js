@@ -128,21 +128,21 @@ function roll(key) {
 export async function demoTick(db, source="scheduled") {
   let s=await getState(db);
   const now=Date.now();
-  if(s.status!=="running" || now>=Date.parse(s.trialEndsAt||0)) {
-    if(now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
+  if(s.status!=="running" || Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)) {
+    if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
   const minuteKey=new Date(now).toISOString().slice(0,16);
   const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,16):"";
   if(source==="scheduled" && minuteKey===lastKey) return s;
-  let hours=source==="manual"?Number(s.speed||1):1/60;
+  let hours=source==="manual"?Number(s.speed||1):1;
   if(source==="scheduled") s.pendingCatchupHours=0;
   const key=source==="scheduled"?"tick:"+minuteKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Traffic is measured per simulated hour, so scheduled and manual ticks share one scale.
-  const visitsPerHour=scenario==="quiet"?.35:scenario==="surge"?8:1.2;
+  // Each scheduled minute advances one simulated business hour: a 30-day run completes in 12 real hours. Traffic rates below are per simulated hour.
+  const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
   const expectedVisits=visitsPerHour*hours;
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
