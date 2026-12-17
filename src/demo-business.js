@@ -235,7 +235,7 @@ export async function demoTick(db, source="scheduled") {
     }
   }
   orders=actualOrders;
-  const ticketCount=actualTickets;
+  ticketCount=actualTickets;
   // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
   const sales=Number(cycleTicketRevenue.toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
