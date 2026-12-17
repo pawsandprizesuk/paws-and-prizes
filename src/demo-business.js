@@ -43,6 +43,7 @@ async function createCompetitionDraft(db,state,cycleKey){
   await db.prepare("UPDATE pp_demo_approvals SET status='approved',decided_at=? WHERE approval_key=? AND status='pending'").bind(createdAt,"competition:"+competitionKey).run();
   await event(db,cycleKey+":competition-created","robot_handoff","Competition Operations","Business Director","A new fictional competition was created. Finance checked the simulated prize cover and Compliance passed the demo-only checks; Director authorised the mock launch automatically.",{competitionKey,demoOnly:true,automated:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-proposal","competition","Prepare new fictional competition proposal","working","high",idea.title+" · "+idea.prize+" · £"+idea.value+" assumed value. Routed to owner approval; no live competition is created.",createdAt,createdAt).run();
+  await createSocialPack(db,competitionKey,createdAt);
   return competitionKey;
 }
 async function createSocialPack(db,competitionKey,createdAt){
@@ -110,21 +111,15 @@ export async function demoTick(db, source="scheduled") {
     if(now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
-  const hourKey=new Date(now).toISOString().slice(0,13);
-  const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,13):"";
-  if(source==="scheduled" && hourKey===lastKey) return s;
-  const elapsed=Math.max(0,now-(Date.parse(s.lastTickAt)||now));
-  const elapsedHours=Math.floor(elapsed/3600000);
-  let hours=source==="manual"?Number(s.speed||1):1;
-  if(source==="scheduled"){
-    const backlog=Math.max(0,Number(s.pendingCatchupHours||0)+elapsedHours);
-    hours=Math.min(6,Math.max(1,backlog||1));
-    s.pendingCatchupHours=Math.max(0,backlog-hours);
-  }
-  const key=source==="scheduled"?"tick:"+hourKey:"manual:"+now;
+  const minuteKey=new Date(now).toISOString().slice(0,16);
+  const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,16):"";
+  if(source==="scheduled" && minuteKey===lastKey) return s;
+  let hours=source==="manual"?Number(s.speed||1):1/60;
+  if(source==="scheduled") s.pendingCatchupHours=0;
+  const key=source==="scheduled"?"tick:"+minuteKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
-  const visitorRate=scenario==="quiet"?.55:scenario==="surge"?1.7:1;
+  const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
   let visits=Math.max(1,Math.round((18+Math.floor(r*30))*visitorRate));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
