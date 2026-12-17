@@ -1,4 +1,5 @@
 name: Deploy Paws & Prizes Worker
+# Production deploy also publishes the phone-first Admin HQ and Robot HQ experience.
 
 on:
   push:
