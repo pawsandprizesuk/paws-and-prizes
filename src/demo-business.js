@@ -74,9 +74,9 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
     const profit=Number((beforePaw-paw).toFixed(2));
     expected.push({sellThrough,tickets,revenue,fees,marketing,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
   }
-  const target=expected[1];
-  const viability=target.profit<=0?"RED":target.margin>=20?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  const target=expected[1],targetProfitMarginPercent=80;
+  const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
@@ -238,7 +238,7 @@ export async function demoTick(db, source="scheduled") {
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
+    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
     const instantPrizeTotalRow=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS total FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).first();
