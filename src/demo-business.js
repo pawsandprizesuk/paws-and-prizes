@@ -550,7 +550,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
  .website-screen{margin:9px 0}
  .site-preview-nav{padding:9px}.site-preview-hero{padding:13px}
  .site-preview-content{padding:10px}
- .site-preview-grid{grid-template-columns:1fr}
+ .site-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .mobile-bottom-nav{position:fixed;z-index:50;display:grid;grid-template-columns:repeat(4,1fr);left:0;right:0;bottom:0;padding:8px 5px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0b2341f5,#061329f8);border-top:1px solid #3286b5;box-shadow:0 -8px 28px #0008;backdrop-filter:blur(16px)}
  .mobile-bottom-nav a{color:#b8d8f1;text-decoration:none;text-align:center;font-size:9px;font-weight:800;padding:5px 2px}
  .mobile-bottom-nav a span{display:block;font-size:19px;line-height:1.3;color:#63d9ff}
