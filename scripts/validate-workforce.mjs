@@ -4,9 +4,13 @@ import { ROBOT_ROLES } from "../src/robot-registry.js";
 
 const expected = [
   "director", "competition", "finance", "marketing", "social", "support",
-  "website", "security", "growth", "compliance", "pawfund", "retention"
+  "website", "security", "growth", "compliance", "pawfund", "retention",
+  "prize_sourcing", "competition_quality", "ticket_engine", "instant_wins",
+  "draw_integrity", "member_onboarding", "pet_profiles", "community",
+  "seo_content", "email_content", "analytics", "partnerships", "prize_fulfilment",
+  "payment_reconciliation", "refunds_disputes", "privacy", "accessibility", "reporting"
 ];
-assert.equal(ROBOT_ROLES.length, 12, "The workforce must contain exactly 12 specialist roles.");
+assert.equal(ROBOT_ROLES.length, 30, "The workforce must contain exactly 30 specialist roles.");
 assert.deepEqual(ROBOT_ROLES.map(role => role.id), expected, "Every agreed robot must exist once and in the expected order.");
 
 const requiredText = ["name", "job", "purpose", "cadence"];
@@ -21,7 +25,7 @@ for (const role of ROBOT_ROLES) {
     assert.ok(role[field].every(item => typeof item === "string" && item.trim()), role.id + " has an empty " + field + " entry");
   }
 }
-assert.equal(new Set(ROBOT_ROLES.map(role => role.name)).size, 12, "Robot names must be unique.");
+assert.equal(new Set(ROBOT_ROLES.map(role => role.name)).size, 30, "Robot names must be unique.");
 const socialRole = ROBOT_ROLES.find(role => role.id === "social");
 assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)), "Social Media Studio must create paid-ad creative as well as organic posts.");
 assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
@@ -29,7 +33,7 @@ assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real pai
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
-const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z]+)"/g), match => match[1]);
+const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 const auxiliaryTaskIds = ["accessibility", "analytics", "community", "partnerships", "privacy", "reporting"];
 assert.deepEqual([...taskIds].sort(), [...expected, ...auxiliaryTaskIds].sort(), "Every specialist and auxiliary robot must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
@@ -47,4 +51,4 @@ assert.ok(demoSource.includes("const blockedCampaigns=await db.prepare"), "Snaps
 assert.ok(demoSource.includes("for(const row of blockedCampaigns.results||[]) await createSocialPack"), "Snapshot reconciliation must automatically retry each previously blocked approved campaign.");
 assert.ok(demoSource.includes("published_demo") && demoSource.includes("daily_budget"), "Approved demo posts must publish only in the mock feed with a capped demo ad budget.");
 assert.ok(demoSource.includes("socialClicks") && demoSource.includes("socialSpend"), "Mock campaign clicks and spend must flow back into simulated business metrics.");
-console.log("Workforce validation passed: 12 complete role contracts and 12 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
+console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
