@@ -49,10 +49,18 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const competitionKey=options.competitionKey||"demo-competition-cycle-"+cycle;
   const existing=await db.prepare("SELECT id FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
   if(existing)return null;
-  const idea=COMPETITION_IDEAS[Number.isInteger(options.ideaIndex)?options.ideaIndex%COMPETITION_IDEAS.length:(state.day-1)%COMPETITION_IDEAS.length];
+  const ideaIndex=Number.isInteger(options.ideaIndex)?options.ideaIndex%COMPETITION_IDEAS.length:(state.day-1)%COMPETITION_IDEAS.length;
+  const idea=COMPETITION_IDEAS[ideaIndex];
   const createdAt=nowIso();
   const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2));
-  const instantPrizes=Array.from({length:10},(_,i)=>({label:"Instant win · £5",value:5,emoji:["🐶","🐱","🐰","🐾","🦴"][i%5]})).concat(Array.from({length:5},(_,i)=>({label:"Instant win · £10",value:10,emoji:["🐕","🐈","🐹","🦊","🐾"][i%5]})));
+  const prizeSets=[
+    [...Array.from({length:10},()=>({label:"Pet Treat Voucher",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"Pet Shop Voucher",value:10,emoji:"🐱"}))],
+    [...Array.from({length:5},()=>({label:"Treat Bundle",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"Grooming Voucher",value:10,emoji:"🐩"})),...Array.from({length:2},()=>({label:"Pet Store Bundle",value:25,emoji:"🐾"}))],
+    Array.from({length:15},(_,i)=>({label:i<5?"Grooming Treat":i<10?"Pet Toy Treat":"Healthy Snack Pack",value:5,emoji:["🐹","🐶","🐱"][i%3]})),
+    [...Array.from({length:5},()=>({label:"Adventure Pet Voucher",value:10,emoji:"🐕"})),...Array.from({length:2},()=>({label:"Adventure Accessories Pack",value:25,emoji:"🦮"}))],
+    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))]
+  ];
+  const instantPrizes=prizeSets[ideaIndex];
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
   const totalPrizeCost=Number((Number(idea.value)+instantPrizeCost).toFixed(2));
   const expected=[];
