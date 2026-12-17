@@ -2630,8 +2630,8 @@ export default {
         return json({ ok: true, asset_url: assetUrl, competition_id: competitionId }, 201);
       }
 
-      const creativeAssetMatch = path.match(/^\\/api\\/creative-assets\\/(\\d+)$/);
-      if (creativeAssetMatch && method === "GET") {
+      const creativeAssetPath = path.startsWith("/api/creative-assets/") ? Number(path.slice("/api/creative-assets/".length)) : 0;
+      if (Number.isInteger(creativeAssetPath) && creativeAssetPath > 0 && method === "GET") {
         if (!env.DB) return new Response("Not found", { status: 404 });
         const assetId = creativeAssetPath;
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS creative_assets (
