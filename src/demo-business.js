@@ -425,7 +425,15 @@ export async function demoPublicCompetitions(db) {
   const instantRows=await db.prepare("SELECT competition_key,ticket_number,prize_label,prize_value,emoji,status,winner_name,won_at FROM pp_demo_instant_wins ORDER BY prize_value DESC,ticket_number").all();
   const instantWins=new Map();
   for(const row of instantRows.results||[]){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
+  const entryRows=await db.prepare("SELECT competition_key,ticket_number FROM pp_demo_entries ORDER BY competition_key,ticket_number").all();
+  const entriesByCompetition=new Map();
+  for(const row of entryRows.results||[]){if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));}
   return (result.results||[]).map(c=>({
+    ticket_statuses:{
+      sold:entriesByCompetition.get(c.competition_key)||[],
+      instant_won:(instantWins.get(c.competition_key)||[]).filter(w=>w.status==="won").map(w=>Number(w.ticket_number)),
+      winning:winners.get(c.competition_key)?[Number(winners.get(c.competition_key).ticket_number)]:[]
+    },
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
     ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:Number(c.tickets_sold||0),
