@@ -446,10 +446,52 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
  .net-avatar{width:48px;height:48px;font-size:30px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Phone HQ: fit the essential command view into one compact screen */
+.phone-alert{display:none}
+.phone-overview{display:none}
+@media(max-width:760px){
+ .phone-alert{display:flex;align-items:center;gap:9px;margin:8px 0;padding:9px 11px;border:1px solid #ed9ec8;border-radius:13px;background:linear-gradient(100deg,#ffe4f0,#ffd0e5);color:#26162b;box-shadow:0 4px 16px #0004}
+ .phone-alert .bell{font-size:23px;flex:0 0 auto}
+ .phone-alert .alert-copy{min-width:0;flex:1}
+ .phone-alert strong{display:block;font-size:12px;line-height:1.2}
+ .phone-alert small{display:block;color:#68445c;font-size:9px;line-height:1.2;margin-top:2px}
+ .phone-alert a{background:#4c22bd;color:white;text-decoration:none;font-size:10px;font-weight:900;padding:8px 11px;border-radius:9px;white-space:nowrap}
+ .phone-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
+ .phone-overview article{min-width:0;text-align:center;padding:8px 3px;border:1px solid #2874a3;border-radius:10px;background:linear-gradient(145deg,#102d4b,#07182c);box-shadow:inset 0 1px #ffffff18}
+ .phone-overview span{display:block;font-size:7px;color:#9bc9e5;text-transform:uppercase;letter-spacing:.2px;white-space:nowrap}
+ .phone-overview strong{display:block;font-size:13px;line-height:1.25;color:#f4fbff;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .metrics{display:none}
+ .hero{margin-bottom:8px;padding:11px 13px}
+ .hero .eyebrow{font-size:8px;letter-spacing:1px}
+ .hero h1{font-size:17px;margin:1px 0}
+ .hero .muted{font-size:9px}
+ .hero:after{font-size:34px;top:0;right:9px}
+ .network{margin:8px 0;padding:8px 8px 10px;min-height:0}
+ .network-head{margin-bottom:6px;padding:6px 8px}
+ .network-head .eyebrow{font-size:7px;letter-spacing:1px}
+ .network-head b{font-size:10px}
+ .network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px 5px 10px}
+ .net-node{min-height:93px;padding:5px 4px 7px;border-radius:10px}
+ .net-avatar{width:36px;height:36px;font-size:24px;margin-bottom:2px;border-radius:12px}
+ .net-node b{font-size:8px;line-height:1.1;padding:3px 2px;margin:1px auto 2px}
+ .net-node small{font-size:7px;line-height:1.15}
+ .net-duty{font-size:6px!important;margin-top:1px}
+ .net-task{font-size:7px!important;line-height:1.1;margin-top:2px!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .net-node:after{height:9px;margin-top:3px}
+ .hq-wall{display:none}
+ .net-core{display:none}
+ .network .signal{display:none}
+ .network-head #networkPulse{font-size:7px;padding:4px 6px}
+ .mobile-bottom-nav a span{font-size:17px}
+ .website-screen{margin-top:10px}
+}
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="controls"><a class="btn" href="/admin/classic">← Manual Admin</a><div class="pill" id="runStatus">● DEMO STARTING</div></div></header>
 <div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
 <section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · 30-DAY OWNER TRIAL</div><h1>The business is running.</h1><div class="muted" id="clock">Loading the simulation clock…</div><div class="fine" id="trial">Loading trial details…</div><div class="controls"><button class="btn" id="pause">Pause robots</button><button class="btn" id="resume">Resume robots</button><button class="btn primary" id="advance">Run a pretend hour</button><button class="btn" id="reset">Reset demo</button></div></section>
+<section class="phone-alert" id="phoneAlert" aria-live="polite"><span class="bell">🔔</span><div class="alert-copy"><strong id="phoneAlertTitle">No new approval requests</strong><small id="phoneAlertDetail">Your team will flag anything needing your attention.</small></div><a href="#owner-approvals">VIEW</a></section>
+<section class="phone-overview" aria-label="Business live overview"><article><span>Visitors</span><strong id="phoneVisitors">—</strong></article><article><span>Sales</span><strong id="phoneSales">—</strong></article><article><span>Competitions</span><strong id="phoneCompetitions">—</strong></article><article><span>Profit est.</span><strong id="phoneProfit">—</strong></article></section>
 <section class="metrics">
 <div class="metric"><span>Fictional members</span><strong id="customers">—</strong></div><div class="metric"><span>Mock social followers</span><strong id="followers">—</strong></div><div class="metric"><span>Simulated sales volume</span><strong id="sales">—</strong></div><div class="metric"><span>Simulated operating result</span><strong id="result">—</strong></div>
 <div class="metric"><span>Fictional website visits</span><strong id="visits">—</strong></div><div class="metric"><span>Simulated orders</span><strong id="orders">—</strong></div><div class="metric"><span>Prize reserve (demo)</span><strong id="reserve">—</strong></div><div class="metric"><span>Paw Fund allocation (demo)</span><strong id="pawfund">—</strong></div>
@@ -481,6 +523,11 @@ const $=id=>document.getElementById(id),money=n=>"£"+Number(n||0).toLocaleStrin
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Demo service unavailable");return d;}
 function render(d){const s=d.state;const backlog=Math.max(0,Number(s.pendingCatchupHours||0));$("runStatus").textContent=s.status==="running"?(backlog?"● DEMO CATCHING UP":"● DEMO RUNNING"):"● DEMO "+s.status.toUpperCase();$("clock").textContent="Simulated business day "+s.day+" · Last engine update "+new Date(s.lastTickAt).toLocaleString();$("trial").textContent="Trial ends "+new Date(s.trialEndsAt).toLocaleString()+" · "+Math.max(0,Math.ceil((Date.parse(s.trialEndsAt)-Date.now())/86400000))+" days remaining · "+s.speed+"× speed"+(backlog?" · "+backlog+" simulated hours queued for catch-up":"");
 for(const [id,v] of Object.entries({customers:num(s.customers),followers:num(s.followers),sales:money(s.sales),result:money(s.operatingResult),visits:num(s.visits),orders:num(s.orders),reserve:money(s.prizeReserve),pawfund:money(s.pawFund),pawtotal:money(s.pawFund),pawmanual:money(s.manualPawFund)}))$(id).textContent=v;
+$("phoneVisitors").textContent=num(s.visits);$("phoneSales").textContent=money(s.sales);$("phoneCompetitions").textContent=num((d.competitions||[]).length);$("phoneProfit").textContent=money(s.operatingResult);
+const phonePending=(d.approvals||[]).filter(a=>a.status==="pending");
+$("phoneAlertTitle").textContent=phonePending.length?(phonePending.length+" approval request"+(phonePending.length===1?"":"s")+" waiting"):"No new approval requests";
+$("phoneAlertDetail").textContent=phonePending.length?(phonePending[0].title+" · "+phonePending.length+" need your attention"):"Your team will flag anything needing your attention.";
+
 $("robots").innerHTML=d.robots.map(r=>{const p=r.role||{};const list=(title,items)=>items&&items.length?'<h4>'+title+'</h4><ul>'+items.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul>':"";return '<div class="robot"><div class="avatar">'+r.emoji+'</div><div class="info"><b>'+safe(r.name)+'</b><small>'+safe(r.job)+'</small><small class="net-task">Now: '+safe(r.currentTask||"Waiting for task")+'</small><details class="role-details"><summary>View full duties &amp; boundaries</summary><div>'+safe(p.purpose||"")+list("Core duties",p.duties)+list("Information it uses",p.inputs)+list("What it produces",p.outputs)+'<div class="role-tier"><strong>GREEN · Can do independently</strong>'+(p.green||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>AMBER · Owner approval required</strong>'+(p.amber||[]).map(safe).join(" · ")+'</div><div class="role-tier"><strong>RED · Never permitted</strong>'+(p.red||[]).map(safe).join(" · ")+'</div>'+list("Must escalate",p.escalate)+list("Works with",p.partners)+list("Working rhythm",p.cadence?[p.cadence]:[])+list("Completion checks",p.checks)+'</div></details></div><span class="status">'+safe(r.status.toUpperCase())+'</span></div>';}).join("");
 $("hqVisits").textContent=num(s.visits);$("hqSales").textContent=money(s.sales);$("hqComps").textContent=String((d.competitions||[]).length);$("hqResult").textContent=money(s.operatingResult);
 $("networkNodes").innerHTML=d.robots.map((r,i)=>'<div class="net-node robot-'+safe(r.id||i)+' '+safe(r.status)+'" style="animation-delay:'+(i*.17)+'s" aria-label="'+safe(r.name)+' workstation"><span class="net-avatar">'+r.emoji+'</span><b>'+safe(r.name.replace(" Robot",""))+'</b><small>● '+safe(r.status.toUpperCase())+'</small><small class="net-duty">CURRENT ASSIGNMENT</small><small class="net-task">'+safe(r.currentTask||"Waiting for next task")+'</small></div>').join("");
