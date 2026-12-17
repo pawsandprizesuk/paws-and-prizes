@@ -232,6 +232,8 @@ export async function demoTick(db, source="scheduled") {
     for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
+    const instantPrizeTotalRow=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS total FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).first();
+    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalRow?.total||0);
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -252,7 +254,7 @@ export async function demoTick(db, source="scheduled") {
       }
       await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(Number(comp.prize_value||0)/Math.max(1,Number(comp.ticket_limit||1)));
+      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
     }
     remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
     const soldNow=sold+(actualTickets-compStartTickets);
