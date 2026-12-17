@@ -726,7 +726,7 @@ table{min-width:640px}footer{padding-bottom:32px}}
 <header>
  <div class="brand"><span>🐾</span> PAWS &amp; PRIZES</div>
  <div class="header-right"><span class="small">Owner dashboard</span>
- <button class="btn" id="refresh">Refresh</button><button class="btn" id="logout">Sign out</button></div>
+ <a class="btn" href="/admin/demo">🤖 Robot Workforce</a><button class="btn" id="refresh">Refresh</button><button class="btn" id="logout">Sign out</button></div>
 </header>
 <div class="layout">
 <aside>
