@@ -17,7 +17,8 @@ async function schema(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_key TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)`).run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_competitions (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, prize TEXT NOT NULL, prize_value REAL NOT NULL, ticket_price REAL NOT NULL, ticket_limit INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', closing_date TEXT NOT NULL DEFAULT '', rules TEXT NOT NULL DEFAULT '')").run();
   for(const [col,def] of [["published_at","TEXT"],["financial_json","TEXT NOT NULL DEFAULT '{}'"]]){try{await db.prepare("ALTER TABLE pp_demo_competitions ADD COLUMN "+col+" "+def).run();}catch{}}
-  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_instant_wins (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, prize_label TEXT NOT NULL, prize_value REAL NOT NULL DEFAULT 0, emoji TEXT NOT NULL DEFAULT '🐾', status TEXT NOT NULL DEFAULT 'available', winner_name TEXT, winner_email TEXT, won_at TEXT, UNIQUE(competition_key,ticket_number))").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_instant_wins (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, prize_label TEXT NOT NULL, prize_value REAL NOT NULL DEFAULT 0, emoji TEXT NOT NULL DEFAULT '🐾', status TEXT NOT NULL DEFAULT 'available', winner_name TEXT, winner_email TEXT, won_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected', won_sim_hours REAL NOT NULL DEFAULT 0, UNIQUE(competition_key,ticket_number))").run();
+  for(const [col,def] of [["fulfilment_status","TEXT NOT NULL DEFAULT 'winner_selected'"],["won_sim_hours","REAL NOT NULL DEFAULT 0"]]){try{await db.prepare("ALTER TABLE pp_demo_instant_wins ADD COLUMN "+col+" "+def).run();}catch{}}
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_wins_comp_idx ON pp_demo_instant_wins(competition_key,status,prize_value DESC)").run();
   for(const [col,def] of [["description","TEXT NOT NULL DEFAULT ''"],["image_url","TEXT NOT NULL DEFAULT ''"],["closing_date","TEXT NOT NULL DEFAULT ''"],["rules","TEXT NOT NULL DEFAULT ''"]]){try{await db.prepare("ALTER TABLE pp_demo_competitions ADD COLUMN "+col+" "+def).run();}catch{}}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, created_at TEXT NOT NULL)").run();
@@ -248,7 +249,7 @@ export async function demoTick(db, source="scheduled") {
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
         const instantWin=await db.prepare("SELECT id,prize_label,prize_value FROM pp_demo_instant_wins WHERE competition_key=? AND ticket_number=? AND status='available'").bind(comp.competition_key,ticket).first();
         if(instantWin){
-          await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),instantWin.id).run();
+          await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
@@ -259,7 +260,7 @@ export async function demoTick(db, source="scheduled") {
     remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
-      const eligible=await db.prepare("SELECT ticket_number,customer_name,customer_email FROM pp_demo_entries WHERE competition_key=? ORDER BY id").bind(comp.competition_key).all();
+      const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(comp.competition_key).all();
       const pool=eligible.results||[];
       const picked=pool[Math.floor(roll(key+comp.competition_key+":winner")*pool.length)];
       if(picked){
@@ -304,6 +305,22 @@ export async function demoTick(db, source="scheduled") {
     }
   }
   if(prizePaymentsChanged) await saveState(db,s);
+  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
+  for(const win of pendingInstantWins.results||[]){
+    const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(win.won_sim_hours||0));
+    const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
+    if(next!==win.fulfilment_status){
+      let paid=0;
+      await db.prepare("UPDATE pp_demo_instant_wins SET fulfilment_status=? WHERE id=?").bind(next,win.id).run();
+      if(next==="mock_delivered"){
+        paid=Number(win.prize_value||0);
+        s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paid).toFixed(2)));
+        s.prizesPaid=Number((Number(s.prizesPaid||0)+paid).toFixed(2));
+        await saveState(db,s);
+      }
+      await event(db,"instant-win-fulfilment:"+win.id+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock instant-win fulfilment update for "+win.winner_name+": "+next.replace("mock_","")+" for "+win.prize_label+(paid?". £"+paid.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:win.competition_key,ticketNumber:win.ticket_number,winnerName:win.winner_name,prize:win.prize_label,fulfilmentStatus:next,prizePaid:paid,demoOnly:true});
+    }
+  }
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
