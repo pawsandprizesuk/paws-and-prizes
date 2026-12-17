@@ -1,9 +1,9 @@
 import { ROBOT_ROLES } from "./robot-registry.js";
 const DEMO_PREFIX = "pp_demo_";
 const SEED = {
-  customers: 2450, followers: 8200, visits: 18420, orders: 1260,
-  ticketEntries: 6840, sales: 6840, adSpend: 920, prizeReserve: 2736,
-  pawFund: 70, manualPawFund: 0, operatingCosts: 1782, operatingResult: 1332,
+  customers: 0, followers: 0, visits: 0, orders: 0,
+  ticketEntries: 0, sales: 0, adSpend: 0, prizeReserve: 0,
+  pawFund: 0, manualPawFund: 0, operatingCosts: 0, operatingResult: 0,
   day: 1, simulatedHours: 0, pendingCatchupHours: 0, status: "running", speed: 1, startedAt: null, lastTickAt: null,
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced"
 };
@@ -122,7 +122,8 @@ export async function demoTick(db, source="scheduled") {
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  let visits=Math.max(1,Math.round((18+Math.floor(r*30))*visitorRate));
+  const baseVisits=1+Math.floor(r*4);
+  let visits=Math.max(0,Math.round(baseVisits*visitorRate));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
@@ -145,10 +146,10 @@ export async function demoTick(db, source="scheduled") {
     }
   }
   visits+=socialClicks;
-  const registrations=Math.round(visits*(.035+r*.045));
+  const registrations=visits>0&&r>.72?1:0;
   // Fictional audience growth follows simulated reach; it is not connected to real social accounts.
   const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
-  const orders=Math.round(visits*(.018+r*.025)*(scenario==="quiet"?.65:1));
+  const orders=visits>0&&r>.88?1:0;
   const sales=orders*(1.99*(1+Math.floor(r*5)));
   const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8))+socialSpend;
   const prizes= sales*.4;
