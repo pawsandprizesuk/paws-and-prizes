@@ -36,6 +36,25 @@ function page(content, status = 200) {
   });
 }
 
+// Admin has its own installable home-screen shortcut. The public service worker
+// never caches /admin or its APIs, and this manifest launches at the login-protected HQ.
+function adminPage(content, status = 200) {
+  const head = `
+<link rel="manifest" href="/admin-manifest.webmanifest">
+<meta name="theme-color" content="#f4c84b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="P&P Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/pwa-icon.svg">
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
+</script>`;
+  return page(content.replace("</head>", head + "</head>"), status);
+}
+
 function b64(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -2300,7 +2319,7 @@ export default {
         const requested = url.searchParams.get("return_to") || "/admin";
         const returnTo = ["/admin", "/admin/demo", "/admin/demo-classic", "/admin/classic"].includes(requested)
           ? requested : "/admin";
-        return page(loginPage(returnTo));
+        return adminPage(loginPage(returnTo));
       }
 
       if (path === "/api/admin/login" && method === "POST") {
@@ -2341,28 +2360,28 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login", url.origin), 302);
-        return page(adminHubPage());
+        return adminPage(adminHubPage());
       }
 
       if (path === "/admin/workforce" || path === "/admin/workforce/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fworkforce", url.origin), 302);
-        return page(workforcePage());
+        return adminPage(workforcePage());
       }
 
       if (path === "/admin/demo" || path === "/admin/demo/" || path === "/admin/demo-live") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo", url.origin), 302);
-        return page(demoBusinessPage());
+        return adminPage(demoBusinessPage());
       }
 
       if (path === "/admin/demo-classic" || path === "/admin/demo-classic/") {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdemo-classic", url.origin), 302);
-        return page(workforceDemoPage());
+        return adminPage(workforceDemoPage());
       }
 
       if (path === "/api/admin/demo/state" && method === "GET") {
@@ -2390,7 +2409,7 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fclassic", url.origin), 302);
-        return page(dashboardPage());
+        return adminPage(dashboardPage());
       }
 
       // Public pages stay hidden until the owner deliberately launches the website.
