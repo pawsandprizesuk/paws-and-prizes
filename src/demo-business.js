@@ -157,8 +157,12 @@ export async function demoTick(db, source="scheduled") {
   const registrations=visits>0&&r>.72?1:0;
   // Fictional audience growth follows simulated reach; it is not connected to real social accounts.
   const newFollowers=Math.max(0,Math.round(visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)));
-  const orders=visits>0&&r>.88?1:0;
-  const sales=orders*(1.99*(1+Math.floor(r*5)));
+  const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
+  // Higher but variable demo conversion; no pretend sales without an approved demo competition.
+  const orderChance=scenario==="quiet"?.10:scenario==="surge"?.32:.22;
+  const orders=(openComps.results||[]).length>0&&visits>0&&r>(1-orderChance)?1:0;
+  const ticketCount=orders*(2+Math.floor(r*4));
+  const sales=ticketCount*1.99;
   const ads=hours*(scenario==="ad_spike"?22:8+Math.floor(r*8))+socialSpend;
   const prizes= sales*.4;
   const ops=hours*(5+Math.floor(r*6));
@@ -174,8 +178,6 @@ export async function demoTick(db, source="scheduled") {
   s.lastTickAt=new Date(now).toISOString();
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Minute update: ${visits} fictional visits (including ${socialClicks} mock social clicks), ${registrations} registrations, ${newFollowers} mock followers and ${orders} pretend orders. Demo ad spend: £${ads.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,sales,ads,prizes,ops,paw,source});
-  const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
-  const ticketCount=orders*(2+Math.floor(r*4));
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   let remainingTickets=ticketCount;
   for(const comp of openComps.results||[]){
