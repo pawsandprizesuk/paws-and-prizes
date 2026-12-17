@@ -771,6 +771,19 @@ table{min-width:640px}footer{padding-bottom:32px}}
  .welcome-photo{height:76px}
 }
 
+/* Brand balance: keep the midnight HQ, but let Paws & Prizes sunshine yellow shine through. */
+:root{--gold:#f6d45f;--gold-dark:#e4b92f}
+.brand span{color:#f6d45f;text-shadow:0 0 14px #f6d45f55}
+.welcome-kicker{color:#f6d45f}
+.admin-welcome{background:linear-gradient(112deg,#26334a 0%,#142b45 58%,#3a321d 100%);border-color:#8b7438;box-shadow:0 0 28px #f6d45f12,inset 0 1px #fff2b522}
+.nav:hover,.nav.active{background:linear-gradient(90deg,#3a321d 0%,#172e47 76%);border-color:#a88a35;box-shadow:inset 3px 0 #f6d45f,0 0 14px #f6d45f12}
+.btn.primary{background:linear-gradient(135deg,#ffe98b 0%,#f6d45f 55%,#e9b93e 100%);border-color:#ffe98b;color:#1d2632;box-shadow:0 3px 14px #f6d45f24}
+.btn:hover{border-color:#f6d45f;box-shadow:0 0 15px #f6d45f22}
+th{background:#2b2a21;color:#f6d45f;border-bottom-color:#75612b}
+.pill.draft,.pill.new{background:#3b321b;color:#ffe98b;border:1px solid #8b7438}
+.notice{background:linear-gradient(110deg,#3a321d,#202b35);border-color:#a88a35;color:#ffe98b}
+.progress span{background:linear-gradient(90deg,#f6d45f,#ffe98b,#64d9ff)}
+@media(max-width:700px){.nav.active{background:linear-gradient(90deg,#3a321d,#172e47);border-color:#a88a35;box-shadow:inset 0 2px #f6d45f}}
 /* Shared Paws & Prizes HQ visual language — aligned with Robot HQ. */
 :root{color-scheme:dark;--gold:#f4c86a;--gold-dark:#d5ad58;--ink:#edf6ff;--muted:#91a9c3;--line:#1c4267;--bg:#06101f;--white:#0b1b31}
 body{background:radial-gradient(ellipse at 50% -15%,#123c67 0,#071426 48%,#040b15 100%);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
