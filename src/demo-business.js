@@ -684,8 +684,111 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
  body[data-app-view="home"] .net-node .net-task{font-size:5.5px!important;line-height:1.05;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
  .app-tabs{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#07172bf5;border-top:1px solid #42627d;backdrop-filter:blur(16px)}
 }
+
+/* OWNER-APPROVED ROBOT OFFICE: room first, not a grid of dashboard cards */
+.network{
+ min-height:0!important;padding:15px!important;margin:10px 0 14px!important;
+ border:1px solid #4c91b8!important;border-radius:20px!important;overflow:hidden!important;
+ background:
+  radial-gradient(ellipse at 50% 0%,#70d9ff55 0,transparent 24%),
+  radial-gradient(ellipse at 12% 34%,#1b78a955 0,transparent 28%),
+  radial-gradient(ellipse at 88% 34%,#6b59a344 0,transparent 27%),
+  linear-gradient(180deg,#163d5d 0%,#0b2945 44%,#0a2037 73%,#071526 100%)!important;
+ box-shadow:inset 0 0 65px #020b16bb,0 15px 34px #0008!important;
+}
+.network:before{
+ content:"";position:absolute;inset:0;pointer-events:none;opacity:1;
+ background:
+  radial-gradient(ellipse at 50% -9%,#b9f1ff55 0 2%,transparent 2.5%),
+  linear-gradient(180deg,transparent 0 8%,#8cdfff16 8.2% 8.8%,transparent 9%),
+  repeating-linear-gradient(90deg,transparent 0 11%,#8edfff12 11.2% 11.5%,transparent 11.7% 22%),
+  linear-gradient(180deg,#081a2a00 0 49%,#020b1840 50% 100%);
+}
+.network:after{
+ height:20%!important;opacity:.95;
+ background:repeating-linear-gradient(90deg,#193c55 0 2px,transparent 2px 76px),linear-gradient(180deg,#244a63,#071321 72%)!important;
+ border-top:2px solid #5aa9c8!important;
+ transform:perspective(300px) rotateX(13deg)!important;
+}
+.network-head{position:relative;z-index:3;padding:10px 13px!important;margin-bottom:9px!important;border:1px solid #69b8d8!important;background:linear-gradient(100deg,#071a2bee,#174b6bee)!important;box-shadow:0 0 25px #25bfff33!important}
+.network-head b{font-size:13px!important;color:#effaff!important}
+.hq-wall{position:relative;z-index:3;margin:8px 0 12px!important;padding:8px!important;background:linear-gradient(110deg,#061522ed,#174565ed)!important;border:1px solid #61b6dc!important;box-shadow:0 0 26px #20baff35!important}
+.hq-wall-item{background:linear-gradient(145deg,#0d2e49,#071a2d)!important;border-color:#3984a9!important}
+.hq-wall-item strong{color:#80eaff!important}
+.network-stage{
+ position:relative;z-index:2;gap:11px!important;padding:12px 10px 25px!important;
+ border:1px solid #397fa2!important;border-radius:15px!important;
+ background:
+  radial-gradient(ellipse at 50% 0%,#5cb6dc22,transparent 52%),
+  linear-gradient(180deg,#102f49aa 0%,#0a2036bb 60%,#071523ee 100%)!important;
+ box-shadow:inset 0 -30px 38px #020a15bb,0 10px 22px #0005!important;
+}
+.net-node{
+ min-height:145px!important;padding:5px 7px 9px!important;
+ border:1px solid color-mix(in srgb,var(--bot-accent) 66%,#8edcff)!important;
+ border-radius:15px 15px 9px 9px!important;
+ background:linear-gradient(180deg,#1b4565aa 0%,#0a2037cc 100%)!important;
+ box-shadow:0 9px 18px #0008,inset 0 1px #ffffff2b!important;
+}
+.net-node:after{
+ height:10px!important;margin:4px 7px 0!important;border:1px solid #79c8e8!important;
+ background:linear-gradient(180deg,#6e9bb2,#244967 55%,#0b2034)!important;
+ box-shadow:0 4px 0 #061321,0 7px 12px #0008!important;
+}
+.net-node:before{bottom:2px!important;height:3px!important}
+.net-avatar{
+ display:flex!important;width:100%!important;height:91px!important;margin:0 auto 1px!important;
+ border:0!important;border-radius:0!important;background:transparent!important;
+ filter:drop-shadow(0 5px 5px #0008)!important;animation:robotFloat 3s ease-in-out infinite!important;
+}
+.net-avatar svg{width:100%!important;height:100%!important;overflow:visible}
+.net-node b{font-size:10px!important;padding:3px 2px!important;margin:1px auto 2px!important;background:#071b2beF!important;border-color:color-mix(in srgb,var(--bot-accent) 75%,#fff)!important}
+.net-node .net-status{font-size:8px!important}
+.net-node .net-task{font-size:7px!important;line-height:1.15!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.net-node.working{transform:translateY(-2px);box-shadow:0 0 24px color-mix(in srgb,var(--bot-accent) 45%,transparent),0 10px 20px #0008!important}
+.net-core{position:relative;z-index:3}
+.top{position:sticky;top:0}
+@media(max-width:700px){
+ .wrap{padding:8px 9px 76px!important}
+ .top{min-height:64px!important;padding:8px 10px!important;margin:0 -9px 8px!important;align-items:center!important}
+ .top:after{display:none!important}
+ .brand{font-size:17px!important;line-height:1.1;padding-right:100px}
+ .brand small{font-size:8px!important;letter-spacing:1.2px}
+ .top .controls{position:absolute!important;right:9px!important;top:50%!important;transform:translateY(-50%)!important;display:flex!important;gap:0!important;margin:0!important}
+ .top .controls .sound-toggle{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;padding:7px 9px!important;font-size:10px!important;border-radius:999px!important;background:#173b56!important;border:1px solid #f2d16d!important;color:#ffe58a!important;box-shadow:0 0 14px #f2d16d33!important}
+ .top .controls .btn[href="/admin/classic"],.top .controls #runStatus{display:none!important}
+ .network{padding:8px!important;margin:7px 0 10px!important;border-radius:15px!important}
+ .network-head{padding:7px 8px!important;margin-bottom:6px!important}
+ .network-head b{font-size:10px!important}
+ .network-head .eyebrow{font-size:7px!important}
+ .network-head #networkPulse{font-size:7px!important}
+ .hq-wall{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important;padding:5px!important;margin:5px 0 7px!important}
+ .hq-wall-item{padding:5px 3px!important}
+ .hq-wall-item span{font-size:6px!important}
+ .hq-wall-item strong{font-size:10px!important}
+ .network-stage{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;padding:7px 5px 15px!important}
+ .net-node{height:132px!important;min-height:132px!important;padding:4px 3px 7px!important;border-radius:11px!important}
+ .net-avatar{height:80px!important;width:100%!important}
+ .net-node b{font-size:7px!important;line-height:1.05!important}
+ .net-node .net-status{font-size:6px!important}
+ .net-node .net-task{font-size:6px!important;line-height:1.05!important}
+ .phone-overview{margin:5px 0!important}
+}
+@media(max-width:380px){
+ .net-node{height:124px!important;min-height:124px!important}
+ .net-avatar{height:73px!important}
+ .net-node .net-task{font-size:5.5px!important}
+}
+@media(min-width:1000px){
+ .network{padding:22px!important}
+ .network-stage{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:18px!important;padding:20px!important}
+ .net-node{min-height:190px!important;padding:8px 10px 12px!important}
+ .net-avatar{height:125px!important}
+ .net-node b{font-size:12px!important}
+}
+
 </style></head><body data-app-view="home"><main class="wrap">
-<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="controls"><button class="btn sound-toggle" id="soundToggle" type="button" aria-pressed="false">🔇 Sounds off</button><a class="btn" href="/admin/classic">← Manual Admin</a><div class="pill" id="runStatus">● DEMO STARTING</div></div></header>
+<header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="controls"><button class="btn sound-toggle" id="soundToggle" type="button" aria-pressed="false">🔇 Sound</button><a class="btn" href="/admin/classic">← Manual Admin</a><div class="pill" id="runStatus">● DEMO STARTING</div></div></header>
 <div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
 <section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · 30-DAY OWNER TRIAL</div><h1>The business is running.</h1><div class="muted" id="clock">Loading the simulation clock…</div><div class="fine" id="trial">Loading trial details…</div><div class="controls"><button class="btn" id="pause">Pause robots</button><button class="btn" id="resume">Resume robots</button><button class="btn primary" id="advance">Run a pretend hour</button><button class="btn" id="reset">Reset demo</button></div></section>
 <section class="phone-alert" id="phoneAlert" aria-live="polite"><span class="bell">🔔</span><div class="alert-copy"><strong id="phoneAlertTitle">No new approval requests</strong><small id="phoneAlertDetail">Your team will flag anything needing your attention.</small></div><a href="#owner-approvals">VIEW</a></section>
@@ -723,10 +826,10 @@ async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET"
 
 let soundEnabled=false,audioContext=null,lastSeenEventId=null,lastSeenApprovalId=null;
 try{soundEnabled=localStorage.getItem("pp_robot_sounds")==="on";}catch(e){}
-function syncSoundButton(){const b=$("soundToggle");if(!b)return;b.textContent=soundEnabled?"🔔 Sounds on":"🔇 Sounds off";b.setAttribute("aria-pressed",soundEnabled?"true":"false");}
+function syncSoundButton(){const b=$("soundToggle");if(!b)return;b.textContent=soundEnabled?"🔔 Sound on":"🔇 Sounds off";b.setAttribute("aria-pressed",soundEnabled?"true":"false");}
 function tone(freq,start,duration,wave="sine",volume=.045){if(!audioContext)return;const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type=wave;osc.frequency.setValueAtTime(freq,audioContext.currentTime+start);gain.gain.setValueAtTime(.0001,audioContext.currentTime+start);gain.gain.exponentialRampToValueAtTime(volume,audioContext.currentTime+start+.012);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+start+duration);osc.connect(gain);gain.connect(audioContext.destination);osc.start(audioContext.currentTime+start);osc.stop(audioContext.currentTime+start+duration+.02);}
 function playRobotSound(kind){if(!soundEnabled||!audioContext||audioContext.state!=="running")return;
- if(kind==="handoff"){tone(1250,0,.055,"sine",.035);tone(1750,.065,.045,"sine",.025);}
+ if(kind==="handoff"){tone(1250,0,.055,"sine",.035);tone(1750,.065,.045,"sine",.025);tone(980,.14,.055,"triangle",.018);tone(1280,.205,.065,"triangle",.018);}
  else if(kind==="good"){tone(660,0,.12,"sine",.035);tone(830,.11,.13,"sine",.04);tone(1045,.23,.19,"sine",.04);}
  else if(kind==="attention"){tone(740,0,.12,"sine",.025);tone(740,.17,.12,"sine",.025);}
 }
