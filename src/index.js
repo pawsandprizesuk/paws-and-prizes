@@ -2602,14 +2602,26 @@ export default {
         await ensureTables(env);
         const data = await body(request);
         const competitionId = Number(data?.competition_id);
+        const demoCompetitionId = Number(data?.demo_competition_id);
+        const isDemo = Number.isInteger(demoCompetitionId) && demoCompetitionId > 0;
         const image = typeof data?.image === "string" ? data.image : "";
-        if (!Number.isInteger(competitionId) || competitionId < 1 ||
+        if (isDemo === (Number.isInteger(competitionId) && competitionId > 0) ||
             !image.startsWith("data:image/webp;base64,") || image.length > 1600000) {
-          return json({ error: "Choose a draft competition and a valid optimized WebP image." }, 400);
+          return json({ error: "Choose one draft competition and a valid optimized WebP image." }, 400);
         }
-        const competition = await env.DB.prepare("SELECT id,title,status FROM competitions WHERE id=?").bind(competitionId).first();
-        if (!competition) return json({ error: "Competition not found." }, 404);
-        if (competition.status === "live") return json({ error: "Published competitions are protected. Create a new draft or use the normal approval process to change live artwork." }, 409);
+        let competition;
+        if (isDemo) {
+          await demoSnapshot(env.DB);
+          competition = await env.DB.prepare("SELECT id,title,status FROM pp_demo_competitions WHERE id=?").bind(demoCompetitionId).first();
+          if (!competition) return json({ error: "Demo competition not found." }, 404);
+          if (!["awaiting_owner_review","artwork_pending"].includes(competition.status)) {
+            return json({ error: "This demo competition is no longer in an artwork-editable stage." }, 409);
+          }
+        } else {
+          competition = await env.DB.prepare("SELECT id,title,status FROM competitions WHERE id=?").bind(competitionId).first();
+          if (!competition) return json({ error: "Competition not found." }, 404);
+          if (competition.status === "live") return json({ error: "Published competitions are protected. Create a new draft or use the normal approval process to change live artwork." }, 409);
+        }
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS creative_assets (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           competition_id INTEGER NOT NULL,
@@ -2620,14 +2632,19 @@ export default {
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`).run();
         const encoded = image.slice(image.indexOf(",") + 1);
+        const assetOwnerId = isDemo ? -demoCompetitionId : competitionId;
         const saved = await env.DB.prepare("INSERT INTO creative_assets(competition_id,title,prompt,image_base64) VALUES(?,?,?,?)")
-          .bind(competitionId, String(data.title || "Competition artwork").slice(0,120), String(data.prompt || "").slice(0,1800), encoded).run();
+          .bind(assetOwnerId, String(data.title || "Competition artwork").slice(0,120), String(data.prompt || "").slice(0,1800), encoded).run();
         const assetId = Number(saved.meta?.last_row_id);
         if (!assetId) return json({ error: "The artwork could not be saved." }, 500);
         const assetUrl = "/api/creative-assets/" + assetId;
-        await env.DB.prepare("UPDATE competitions SET image_url=? WHERE id=?").bind(assetUrl, competitionId).run();
-        await logActivity(env, "Competition artwork saved", "Creative Studio · " + competition.title + " · Asset #" + assetId);
-        return json({ ok: true, asset_url: assetUrl, competition_id: competitionId }, 201);
+        if (isDemo) {
+          await env.DB.prepare("UPDATE pp_demo_competitions SET image_url=? WHERE id=? AND status IN ('awaiting_owner_review','artwork_pending')").bind(assetUrl, demoCompetitionId).run();
+        } else {
+          await env.DB.prepare("UPDATE competitions SET image_url=? WHERE id=?").bind(assetUrl, competitionId).run();
+          await logActivity(env, "Competition artwork saved", "Creative Studio · " + competition.title + " · Asset #" + assetId);
+        }
+        return json({ ok: true, asset_url: assetUrl, competition_id: isDemo ? null : competitionId, demo_competition_id: isDemo ? demoCompetitionId : null }, 201);
       }
 
       const creativeAssetPath = path.startsWith("/api/creative-assets/") ? Number(path.slice("/api/creative-assets/".length)) : 0;
