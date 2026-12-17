@@ -264,6 +264,7 @@ export async function demoSnapshot(db) {
   await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
   const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
   // Four additional proposals plus the first proposal make five launch drafts.
+  // The launch set remains private until each proposal receives an owner decision.
   for(let i=1;i<5;i++){
     await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
   }
