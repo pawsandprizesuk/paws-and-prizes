@@ -31,6 +31,8 @@ async function schema(db) {
   try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
 }
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
@@ -350,7 +352,7 @@ export async function demoTick(db, source="scheduled") {
     const [actor,target,msg]=handoffs[i];
     await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
   }
-  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued')").bind(nowIso()).run();
+  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued') AND robot NOT IN (SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?))").bind(nowIso(),nowIso()).run();
   const work = [
     ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
     ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
@@ -383,7 +385,10 @@ export async function demoTick(db, source="scheduled") {
     ["accessibility","Check mobile layout and accessible controls","completed","normal","Review mobile-first layouts, readable content, labels, keyboard access and tap-target issues."],
     ["reporting","Prepare owner business summary and action list","working","normal","Summarise reconciled demo results, published-only competition performance, pending approvals and open exceptions."]
   ];
+  const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
+  const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
   for(const [robot,title,status,priority,details] of work){
+    if(pausedRobotIds.has(robot)) continue;
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
       .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
   }
@@ -443,7 +448,7 @@ export async function demoSnapshot(db) {
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
   const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
-  const [events,tasks,approvals,competitions,campaigns,winners,posts,orders,instantWins,financeRows]=await Promise.all([
+  const [events,tasks,approvals,competitions,campaigns,winners,posts,orders,instantWins,financeRows,withdrawals,robotControls]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 90").all(),
     db.prepare("SELECT id,approval_key,category,title,details,status,created_at FROM pp_demo_approvals ORDER BY id DESC LIMIT 20").all(),
@@ -453,7 +458,9 @@ export async function demoSnapshot(db) {
     db.prepare("SELECT * FROM pp_demo_posts ORDER BY id DESC LIMIT 20").all(),
     db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
     db.prepare("SELECT competition_key,ticket_number,prize_label,prize_value,emoji,status,winner_name,won_at FROM pp_demo_instant_wins ORDER BY prize_value DESC,ticket_number").all(),
-    db.prepare("SELECT c.competition_key,c.title,c.status,c.published_at,c.ticket_price,c.ticket_limit,c.prize_value,(SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold,(SELECT COALESCE(SUM(o.amount),0) FROM pp_demo_orders o WHERE o.competition_key=c.competition_key) AS revenue,(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.competition_key=c.competition_key) AS order_count,(SELECT COALESCE(SUM(m.spent_total),0) FROM pp_demo_campaigns m WHERE m.competition_key=c.competition_key) AS marketing_spend,(SELECT COALESCE(SUM(w.prize_value),0) FROM pp_demo_instant_wins w WHERE w.competition_key=c.competition_key) AS instant_prize_cost,(SELECT COALESCE(SUM(w.prize_value),0) FROM pp_demo_instant_wins w WHERE w.competition_key=c.competition_key AND w.fulfilment_status='mock_delivered') AS instant_prizes_paid,(SELECT CASE WHEN EXISTS(SELECT 1 FROM pp_demo_winners w WHERE w.competition_key=c.competition_key AND w.fulfilment_status='mock_delivered') THEN c.prize_value ELSE 0 END) AS main_prize_paid FROM pp_demo_competitions c ORDER BY c.id DESC LIMIT 50").all()
+    db.prepare("SELECT c.competition_key,c.title,c.status,c.published_at,c.ticket_price,c.ticket_limit,c.prize_value,(SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold,(SELECT COALESCE(SUM(o.amount),0) FROM pp_demo_orders o WHERE o.competition_key=c.competition_key) AS revenue,(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.competition_key=c.competition_key) AS order_count,(SELECT COALESCE(SUM(m.spent_total),0) FROM pp_demo_campaigns m WHERE m.competition_key=c.competition_key) AS marketing_spend,(SELECT COALESCE(SUM(w.prize_value),0) FROM pp_demo_instant_wins w WHERE w.competition_key=c.competition_key) AS instant_prize_cost,(SELECT COALESCE(SUM(w.prize_value),0) FROM pp_demo_instant_wins w WHERE w.competition_key=c.competition_key AND w.fulfilment_status='mock_delivered') AS instant_prizes_paid,(SELECT CASE WHEN EXISTS(SELECT 1 FROM pp_demo_winners w WHERE w.competition_key=c.competition_key AND w.fulfilment_status='mock_delivered') THEN c.prize_value ELSE 0 END) AS main_prize_paid FROM pp_demo_competitions c ORDER BY c.id DESC LIMIT 50").all(),
+    db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
+    db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
   ]);
   const instantWinsByCompetition=new Map();
   for(const row of instantWins.results||[]){if(!instantWinsByCompetition.has(row.competition_key))instantWinsByCompetition.set(row.competition_key,[]);instantWinsByCompetition.get(row.competition_key).push(row);}
@@ -465,7 +472,9 @@ export async function demoSnapshot(db) {
     return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_cost_recognized:prizeCostRecognized,prize_paid:prizePaid,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
   });
   const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
-  const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2))};
+  const withdrawalRows=withdrawals.results||[];
+  const withdrawalTotals={requests:withdrawalRows.length,manualReview:withdrawalRows.filter(x=>x.status==="manual_review").reduce((n,x)=>n+Number(x.amount||0),0),approved:withdrawalRows.filter(x=>x.status==="approved").reduce((n,x)=>n+Number(x.amount||0),0),paid:withdrawalRows.filter(x=>x.status==="paid").reduce((n,x)=>n+Number(x.amount||0),0),pendingCount:withdrawalRows.filter(x=>["auto_queue","manual_review","approved"].includes(x.status)).length};
+  const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2)),withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};;
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id);return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:s.status==="running"?(task?.status||"waiting"):s.status,currentTask:task?.title||"Awaiting first simulation cycle"};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],competitions:competitions.results||[],competitionFinance,campaigns:campaigns.results||[],winners:winners.results||[],posts:posts.results||[],orders:orders.results||[],liveFinanceTotals,serverTime:nowIso()};
@@ -474,6 +483,52 @@ export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
   if(action==="pause") s.status="paused";
   else if(action==="resume" && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
+  else if(action==="robot_control") {
+    const robotId=String(value?.robot_id||""),mode=String(value?.mode||"");
+    if(!ROBOTS.some(row=>row[0]===robotId)) throw new Error("Choose a valid robot.");
+    if(!["pause_1m","pause","resume"].includes(mode)) throw new Error("Choose pause for one minute, pause until resumed, or resume.");
+    const until=mode==="pause_1m"?new Date(Date.now()+60000).toISOString():null;
+    if(mode==="resume"){
+      await db.prepare("DELETE FROM pp_demo_robot_controls WHERE robot_id=?").bind(robotId).run();
+      await db.prepare("UPDATE pp_demo_tasks SET status='queued',details=details||' · Owner resumed this robot.',updated_at=? WHERE robot=? AND status='paused'").bind(nowIso(),robotId).run();
+    } else {
+      await db.prepare("INSERT INTO pp_demo_robot_controls(robot_id,is_paused,paused_until,note,updated_at) VALUES(?,1,?,?,?) ON CONFLICT(robot_id) DO UPDATE SET is_paused=1,paused_until=excluded.paused_until,note=excluded.note,updated_at=excluded.updated_at")
+        .bind(robotId,until,mode==="pause_1m"?"Owner paused this robot for one minute.":"Owner paused this robot until manually resumed.",nowIso()).run();
+      await db.prepare("UPDATE pp_demo_tasks SET status='paused',details=details||' · Paused manually by owner.',updated_at=? WHERE robot=? AND status IN ('working','queued')").bind(nowIso(),robotId).run();
+    }
+    const robot=ROBOTS.find(row=>row[0]===robotId);
+    await event(db,"robot-control:"+robotId+":"+mode+":"+Date.now(),"robot_manual_control","Owner",robot[2],mode==="resume"?"Owner resumed this robot.":mode==="pause_1m"?"Owner paused this robot for one minute.":"Owner paused this robot until resumed.",{robotId,mode,pausedUntil:until,demoOnly:true});
+  }
+  else if(action==="withdrawal_request") {
+    const winnerId=Number(value?.winner_id||0),isTest=value?.test===true;
+    if(!winnerId&&!isTest) throw new Error("Choose a winner or create the clearly marked test withdrawal.");
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) throw new Error("Please retry the withdrawal request.");
+    let customerName,customerEmail,prizeLabel,amount,source,winner=null;
+    if(isTest){
+      customerName="Amelia Clarke · Test Winner";customerEmail="amelia.test@example.test";prizeLabel="£1,250 cash prize · test scenario";amount=1250;source="test_scenario";
+    } else {
+      winner=await db.prepare("SELECT w.id,w.customer_name,w.customer_email,w.prize,c.prize_value FROM pp_demo_winners w JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.id=?").bind(winnerId).first();
+      if(!winner||!/cash/i.test(winner.prize||"")) throw new Error("Only a fictional cash-prize winner can request a cash withdrawal.");
+      customerName=winner.customer_name;customerEmail=winner.customer_email;prizeLabel=winner.prize;amount=Number(winner.prize_value||0);source="competition_winner";
+    }
+    const status=amount>1000?"manual_review":"auto_queue",key="withdrawal:"+requestId;
+    await db.prepare("INSERT OR IGNORE INTO pp_demo_withdrawals(request_key,winner_id,customer_name,customer_email,prize_label,amount,status,source,requested_at,admin_notes) VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .bind(key,winner?winner.id:null,customerName,customerEmail,prizeLabel,amount,status,source,nowIso(),isTest?"Test-only workflow; no customer or payment exists.":"Fictional winner request; no payment provider is connected.").run();
+    await event(db,key,"demo_withdrawal_requested","Winner","Owner","A fictional winner requested £"+amount.toFixed(2)+" for "+prizeLabel+". "+(status==="manual_review"?"This exceeds £1,000 and is waiting for your manual approval.":"This request is in the simulated standard queue."),{amount,status,source,winnerId:winner?.id||null,demoOnly:true});
+  }
+  else if(action==="withdrawal_decision") {
+    const id=Number(value?.id),decision=String(value?.decision||"");
+    if(!Number.isInteger(id)||id<1||!["approved","rejected","paid"].includes(decision)) throw new Error("Choose a valid withdrawal and decision.");
+    const row=await db.prepare("SELECT * FROM pp_demo_withdrawals WHERE id=?").bind(id).first();
+    if(!row) throw new Error("Withdrawal request not found.");
+    if(row.status==="paid"||row.status==="rejected") throw new Error("This withdrawal has already been closed.");
+    if(Number(row.amount)>1000&&row.status==="manual_review"&&!["approved","rejected"].includes(decision)) throw new Error("Withdrawals over £1,000 must be manually approved first.");
+    if(decision==="paid"&&row.status!=="approved") throw new Error("Approve the withdrawal before recording it as paid.");
+    if(decision==="approved"&&row.status!=="manual_review"&&row.status!=="auto_queue") throw new Error("Only a queued withdrawal can be approved.");
+    await db.prepare("UPDATE pp_demo_withdrawals SET status=?,reviewed_at=CASE WHEN ? IN ('approved','rejected') THEN ? ELSE reviewed_at END,paid_at=CASE WHEN ?='paid' THEN ? ELSE paid_at END,admin_notes=admin_notes||? WHERE id=?")
+      .bind(decision,decision,nowIso(),decision,nowIso()," · Owner action: "+decision+".",id).run();
+    await event(db,"withdrawal-decision:"+id+":"+decision,"demo_withdrawal_"+decision,"Owner","Finance & Reconciliation","Owner "+decision+" the fictional £"+Number(row.amount).toFixed(2)+" withdrawal for "+row.customer_name+". This is demo bookkeeping only; no payment was sent.",{withdrawalId:id,amount:Number(row.amount),decision,source:row.source,demoOnly:true});
+  }
   else if(action==="competition_creation") {
     if(typeof value!=="boolean") throw new Error("Choose whether competition creation is paused.");
     s.competitionCreationPaused=value;
@@ -576,7 +631,7 @@ export async function demoControl(db,action,value,requestId) {
   else if(action==="visit") s.lastVisitAt=nowIso();
   else if(action==="advance") return await demoTick(db,"manual");
   else if(action==="reset") {
-    await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
+    await db.prepare("DELETE FROM pp_demo_withdrawals").run();await db.prepare("DELETE FROM pp_demo_robot_controls").run();await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
     const fresh=await getState(db);
     fresh.competitionCreationPaused=true;fresh.status="running";fresh.startedAt=nowIso();fresh.lastTickAt=nowIso();fresh.trialEndsAt=new Date(Date.now()+30*86400000).toISOString();
     await saveState(db,fresh);
