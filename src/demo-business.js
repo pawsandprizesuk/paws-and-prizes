@@ -693,7 +693,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
 /* App-style iPhone navigation: each tab is a screen, not an anchor that scrolls a long page. */
 @media(max-width:700px){
  body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
- .app-tabs{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:6px 5px calc(6px + env(safe-area-inset-bottom))}
+ .app-tabs{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px 5px calc(6px + env(safe-area-inset-bottom))}
  .app-tabs button{appearance:none;border:0;background:transparent;color:#a9c3d9;border-radius:10px;padding:5px 1px 4px;font:800 9px/1.15 system-ui;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
  .app-tabs button span{font-size:18px;line-height:1.15}
  .app-tabs button.active{background:linear-gradient(180deg,#244d70,#102943);color:#ffe17a;box-shadow:inset 0 0 0 1px #e4bd4c66}
