@@ -2281,6 +2281,7 @@ $("exportFinance").addEventListener("click",()=>{
  const url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download="paws-and-prizes-transactions.csv";a.click();URL.revokeObjectURL(url);
 });
+setInterval(()=>{const financeView=$("view-finances");if(financeView&&!financeView.classList.contains("hidden"))api("/api/admin/demo/state").then(renderDemoFinanceMirror).catch(()=>{});},5000);
 (async()=>{
  try{
   const response=await fetch("/api/admin/session",{credentials:"same-origin",cache:"no-store"});
