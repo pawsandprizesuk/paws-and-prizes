@@ -398,19 +398,32 @@ export async function demoSnapshot(db) {
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
   const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
-  const [events,tasks,approvals,competitions,campaigns,winners,posts,orders]=await Promise.all([
+  const [events,tasks,approvals,competitions,campaigns,winners,posts,orders,instantWins,financeRows]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 30").all(),
     db.prepare("SELECT id,approval_key,category,title,details,status,created_at FROM pp_demo_approvals ORDER BY id DESC LIMIT 20").all(),
     db.prepare("SELECT c.*, (SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold FROM pp_demo_competitions c ORDER BY c.id DESC LIMIT 20").all(),
-    db.prepare("SELECT * FROM pp_demo_campaigns ORDER BY id DESC LIMIT 5").all(),
+    db.prepare("SELECT * FROM pp_demo_campaigns ORDER BY id DESC LIMIT 20").all(),
     db.prepare("SELECT * FROM pp_demo_winners ORDER BY id DESC LIMIT 20").all(),
     db.prepare("SELECT * FROM pp_demo_posts ORDER BY id DESC LIMIT 20").all(),
-    db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all()
+    db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
+    db.prepare("SELECT competition_key,ticket_number,prize_label,prize_value,emoji,status,winner_name,won_at FROM pp_demo_instant_wins ORDER BY prize_value DESC,ticket_number").all(),
+    db.prepare("SELECT c.competition_key,c.title,c.status,c.published_at,c.ticket_price,c.ticket_limit,c.prize_value,(SELECT COUNT(*) FROM pp_demo_entries e WHERE e.competition_key=c.competition_key) AS tickets_sold,(SELECT COALESCE(SUM(o.amount),0) FROM pp_demo_orders o WHERE o.competition_key=c.competition_key) AS revenue,(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.competition_key=c.competition_key) AS order_count,(SELECT COALESCE(SUM(m.spent_total),0) FROM pp_demo_campaigns m WHERE m.competition_key=c.competition_key) AS marketing_spend,(SELECT COALESCE(SUM(w.prize_value),0) FROM pp_demo_instant_wins w WHERE w.competition_key=c.competition_key) AS instant_prize_cost FROM pp_demo_competitions c ORDER BY c.id DESC LIMIT 50").all()
   ]);
+  const instantWinsByCompetition=new Map();
+  for(const row of instantWins.results||[]){if(!instantWinsByCompetition.has(row.competition_key))instantWinsByCompetition.set(row.competition_key,[]);instantWinsByCompetition.get(row.competition_key).push(row);}
+  const competitionFinance=(financeRows.results||[]).map(row=>{
+    const sold=Number(row.tickets_sold||0),revenue=Number(row.revenue||0),ordersCount=Number(row.order_count||0),fees=Number((revenue*.015+ordersCount*.20).toFixed(2));
+    const totalPrize=Number(row.prize_value||0)+Number(row.instant_prize_cost||0),reserve=Number((Math.max(0,sold)/Math.max(1,Number(row.ticket_limit||1))*totalPrize).toFixed(2));
+    const marketing=Number(row.marketing_spend||0),operating=Number((sold?84*Math.min(1,sold/Math.max(1,Number(row.ticket_limit||1))):0).toFixed(2));
+    const beforePaw=Number((revenue-fees-marketing-operating-reserve).toFixed(2)),pawFund=Number((Math.max(0,beforePaw)*.05).toFixed(2));
+    return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
+  });
+  const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
+  const liveFinanceTotals=liveFinance.reduce((a,row)=>({competitions:a.competitions+1,ticketsSold:a.ticketsSold+row.tickets_sold,revenue:Number((a.revenue+row.revenue).toFixed(2)),fees:Number((a.fees+row.fees).toFixed(2)),prizeReserve:Number((a.prizeReserve+row.prize_reserve).toFixed(2)),marketing:Number((a.marketing+row.marketing_spend).toFixed(2)),operating:Number((a.operating+row.operating_cost_estimate).toFixed(2)),pawFund:Number((a.pawFund+row.paw_fund_estimate).toFixed(2)),profit:Number((a.profit+row.profit_estimate).toFixed(2))}),{competitions:0,ticketsSold:0,revenue:0,fees:0,prizeReserve:0,marketing:0,operating:0,pawFund:0,profit:0});
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
-  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id);return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:s.status==="running"?(task?.status||"waiting"):s.status,currentTask:task?.title||"Awaiting first simulation cycle"};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],competitions:competitions.results||[],campaigns:campaigns.results||[],winners:winners.results||[],posts:posts.results||[],orders:orders.results||[],serverTime:nowIso()};
+  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id);return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:s.status==="running"?(task?.status||"waiting"):s.status,currentTask:task?.title||"Awaiting first simulation cycle"};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],competitions:competitions.results||[],competitionFinance,campaigns:campaigns.results||[],winners:winners.results||[],posts:posts.results||[],orders:orders.results||[],liveFinanceTotals,serverTime:nowIso()};
 }
 export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
