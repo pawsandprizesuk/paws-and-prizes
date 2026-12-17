@@ -50,4 +50,14 @@ assert.ok(demoSource.includes("const blockedCampaigns=await db.prepare"), "Snaps
 assert.ok(demoSource.includes("for(const row of blockedCampaigns.results||[]) await createSocialPack"), "Snapshot reconciliation must automatically retry each previously blocked approved campaign.");
 assert.ok(demoSource.includes("published_demo") && demoSource.includes("daily_budget"), "Approved demo posts must publish only in the mock feed with a capped demo ad budget.");
 assert.ok(demoSource.includes("socialClicks") && demoSource.includes("socialSpend"), "Mock campaign clicks and spend must flow back into simulated business metrics.");
+
+assert.ok(demoSource.includes("pp_demo_robot_controls") && demoSource.includes('action==="robot_control"'), "Each robot must support owner pause and resume controls.");
+assert.ok(demoSource.includes('["pause_1m","pause","resume"]'), "Robot controls must support a one-minute pause, indefinite pause and resume.");
+assert.ok(demoSource.includes("pp_demo_withdrawals") && demoSource.includes('action==="withdrawal_request"') && demoSource.includes('action==="withdrawal_decision"'), "Demo winner withdrawals must have their own persistent request and decision workflow.");
+assert.ok(demoSource.includes('amount>1000?"manual_review":"auto_queue"'), "Withdrawals above £1,000 must enter manual review.");
+assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A withdrawal cannot be marked paid before approval.");
+assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
+const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
+
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
