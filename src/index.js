@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoScheduledTick } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoScheduledTick, demoPublicCompetitions } from "./demo-business.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -2558,16 +2558,20 @@ export default {
         )));
       }
 
-      // Safe public demo feed: show owner-published test competitions while the site remains in setup mode.
-      // This endpoint exposes display-only fields and never enables entries, checkout or ticket allocation.
+      // Read-only demo storefront feed. It mirrors the exact competition and ticket
+      // allocation records used by Robot HQ; it never accepts entries or payments.
       if (path === "/api/demo-competitions" && method === "GET") {
-        await ensureTables(env);
-        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
-        if (mode?.setting_value === "live") return json([]);
-        const result = await env.DB.prepare(
-          "SELECT id,title,description,prize,prize_value,image_url,status FROM competitions WHERE status='live' ORDER BY id DESC"
-        ).all();
-        return json(result.results || []);
+        if (!env.DB) return json({error:"Demo database is unavailable."},500);
+        return json(await demoPublicCompetitions(env.DB));
+      }
+
+      if (path === "/demo-competitions" && method === "GET") {
+        const storefront = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4c84b"><title>Demo Competitions | Paws &amp; Prizes</title><style>
+        *{box-sizing:border-box}body{margin:0;background:#fffaf0;color:#29251d;font-family:system-ui,-apple-system,sans-serif}.wrap{max-width:980px;margin:auto;padding:22px 16px 48px}.top{text-align:center;padding:22px 12px}.paw{font-size:34px}.tag{display:inline-block;background:#fff0b8;color:#765400;border-radius:30px;padding:7px 12px;font-size:12px;font-weight:800;letter-spacing:.05em}h1{margin:12px 0 6px;font-size:30px}.sub{color:#6b6254;margin:0}.notice{margin:18px 0;background:#fff3cd;border:1px solid #f0d98d;padding:13px 15px;border-radius:14px;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:14px}.comp{background:white;border:1px solid #eee5d4;border-radius:18px;padding:16px;box-shadow:0 4px 16px #4b35100c}.photo{height:135px;border-radius:13px;background:linear-gradient(135deg,#fff1c7,#f7e8d7);display:grid;place-items:center;font-size:44px;color:#987b37;margin-bottom:13px}.comp h2{font-size:18px;margin:5px 0}.prize{font-weight:800;color:#765400}.meta{display:flex;justify-content:space-between;font-size:12px;color:#6b6254;margin:12px 0 7px}.bar{height:9px;background:#eee9df;border-radius:10px;overflow:hidden}.fill{height:100%;background:#299b64}.status{font-size:11px;font-weight:800;color:#6b6254;text-transform:uppercase;letter-spacing:.04em}.count{font-size:24px;font-weight:900;margin:7px 0 0}.empty{text-align:center;padding:30px;color:#6b6254}.foot{text-align:center;color:#777;font-size:12px;margin-top:24px}
+        </style></head><body><main class="wrap"><header class="top"><div class="paw">🐾</div><span class="tag">PRIVATE BUSINESS SIMULATION</span><h1>Demo Competitions</h1><p class="sub">Watch the fictional shop change as the robots work.</p></header><div class="notice"><strong>DEMO ONLY.</strong> Every customer, ticket, sale and prize shown here is fictional. No real entries, payments or prizes are available.</div><section id="comps" class="grid"><div class="empty">Loading demo competitions…</div></section><p class="foot">Figures refresh automatically. The same simulated ticket records are shown in Robot HQ.</p></main><script>
+        (function(){var root=document.getElementById("comps");function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}function money(v){return "£"+Number(v||0).toFixed(2)}async function refresh(){try{var r=await fetch("/api/demo-competitions",{cache:"no-store"});if(!r.ok)throw Error("feed unavailable");var list=await r.json();if(!list.length){root.innerHTML='<div class="empty">The robots have not created any demo competitions yet.</div>';return}root.innerHTML=list.map(function(c){var total=Number(c.ticket_limit||0),sold=Number(c.tickets_sold||0),left=Number(c.tickets_remaining||Math.max(0,total-sold)),pct=total?Math.min(100,sold/total*100):0;var state=c.status==="owner_approved_demo"||c.status==="open_demo"?"Demo open":c.status==="completed_demo"?"Completed":c.status==="awaiting_owner_review"?"Awaiting owner approval":c.status.replace(/_/g," ");return '<article class="comp"><div class="photo">🐾</div><div class="status">'+esc(state)+'</div><h2>'+esc(c.title)+'</h2><div class="prize">'+esc(c.prize)+' · '+money(c.prize_value)+' value</div><div class="meta"><span>'+money(c.ticket_price)+' per ticket</span><span>'+sold+' sold</span></div><div class="bar"><div class="fill" style="width:'+pct+'%"></div></div><div class="count">'+left+' / '+total+'</div><div class="meta"><span>Tickets remaining</span><span>'+Math.round(pct)+'% allocated</span></div></article>'}).join("")}catch(e){root.innerHTML='<div class="empty">Demo competitions are temporarily unavailable. Please refresh shortly.</div>'}}refresh();setInterval(refresh,5000)})();
+        </script></body></html>`;
+        return page(storefront);
       }
 
       // Public website can only retrieve published competitions after launch.
