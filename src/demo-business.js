@@ -96,7 +96,18 @@ async function getState(db) {
         .bind("welcome:"+id,id,"Complete initial department check","working",desc,nowIso(),nowIso()).run();
     }
   }
-  try { return JSON.parse(row.state_json); } catch { return {...SEED,status:"paused"}; }
+  try {
+    const saved=JSON.parse(row.state_json);
+    // One-time migration from the former pre-filled showcase figures to a genuine zero-start trial.
+    if(Number(saved.visits||0)>=18420 && Number(saved.sales||0)>=6840 && Number(saved.customers||0)>=2450){
+      for(const table of ["pp_demo_winners","pp_demo_entries","pp_demo_posts","pp_demo_campaigns","pp_demo_competitions","pp_demo_approvals","pp_demo_tasks","pp_demo_events"]) await db.prepare("DELETE FROM "+table).run();
+      const fresh={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
+      await saveState(db,fresh);
+      await event(db,"seed:zero-start","system","Business Director","All departments","The 30-day training business has been reset to zero. Departments will build fictional customers, visits, entries and turnover gradually from the first day.",{demo:true,zeroStart:true});
+      return fresh;
+    }
+    return saved;
+  } catch { return {...SEED,status:"paused"}; }
 }
 async function saveState(db,s) {
   await db.prepare("INSERT INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at")
