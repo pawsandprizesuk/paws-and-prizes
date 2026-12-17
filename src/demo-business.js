@@ -486,6 +486,74 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
  .mobile-bottom-nav a span{font-size:17px}
  .website-screen{margin-top:10px}
 }
+
+/* OWNER-FACING HQ REDESIGN: compact command strip and individual robot workstations. */
+:root{--gold:#f6d45f;--blue:#2b9fe8}
+.wrap{max-width:1600px;padding:clamp(9px,1.5vw,18px)}
+.top{margin-bottom:8px}
+.warning{padding:8px 11px;margin-bottom:8px;font-size:10px}
+.hero{padding:11px 14px;margin-bottom:8px;border-color:#7b6a38;background:linear-gradient(105deg,#173957,#10243a 65%,#3a321d)}
+.hero h1{font-size:clamp(19px,2.4vw,27px);margin:2px 0}
+.metrics{gap:7px;margin:8px 0}
+.metric{padding:9px 11px;border-radius:12px}
+.metric span{font-size:9px}.metric strong{font-size:clamp(17px,2vw,23px);margin:2px 0}
+.network{min-height:0;padding:10px;margin:8px 0;background:radial-gradient(ellipse at 50% 0%,#1b5275,#0a2037 65%,#071321);border-color:#5c8ba0}
+.network-head{margin-bottom:7px;padding:7px 9px}
+.network-head b{font-size:13px}
+.network-stage{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px}
+.net-node{min-height:118px;padding:7px 6px 9px;border-radius:12px}
+.net-avatar{width:43px;height:43px;margin:0 auto 3px;border-radius:13px;background:linear-gradient(145deg,#d6e9f5,#739ab8 55%,#1c4567);border:2px solid var(--bot-accent);font-size:0;position:relative;filter:drop-shadow(0 3px 8px #0008)}
+.net-avatar:before{content:"";position:absolute;left:9px;right:9px;top:9px;height:24px;border-radius:9px 9px 12px 12px;background:linear-gradient(145deg,#edf8ff,#9abbd1);border:1px solid #dff5ff}
+.net-avatar:after{content:"•  •";position:absolute;left:0;right:0;top:12px;text-align:center;letter-spacing:3px;font-size:14px;font-weight:1000;color:#123653;text-shadow:0 8px 0 #123653}
+.net-node b{font-size:9px;padding:3px 2px;margin:2px auto}
+.net-node small{font-size:8px}
+.net-duty{font-size:6px!important;margin-top:2px}
+.net-task{font-size:8px!important;line-height:1.15}
+.net-node:after{height:15px;margin-top:5px}
+.net-node:before{height:3px}
+.net-core{display:none}
+.hq-wall{margin:7px 0;padding:6px;gap:5px}
+.hq-wall-item{padding:5px 6px}.hq-wall-item strong{font-size:11px}
+.cols{gap:8px}
+.panel{padding:11px;border-radius:12px}
+.panel h2{font-size:14px;margin-bottom:7px}
+.robot{padding:7px 0}
+.fine{font-size:9px;margin-top:7px}
+@media(max-width:700px){
+ .wrap{padding:7px 8px 84px}
+ .top{gap:5px;margin-bottom:6px}
+ .brand{font-size:13px}.brand small{font-size:8px}
+ .top .controls{gap:5px}.top .btn{padding:7px 8px;font-size:10px}
+ .warning{font-size:9px;padding:6px 8px;margin-bottom:6px}
+ .hero{padding:8px 10px;margin-bottom:6px}.hero h1{font-size:18px}
+ .eyebrow{font-size:8px;letter-spacing:1px}
+ .metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0}
+ .metric{padding:7px 6px;border-radius:9px}
+ .metric span{font-size:7px;line-height:1.15;display:block}
+ .metric strong{font-size:14px;margin:2px 0;white-space:nowrap}
+ .network{padding:7px;margin:6px 0;border-radius:12px}
+ .network-head{padding:5px 6px;margin-bottom:5px}.network-head b{font-size:10px}
+ .network-head .eyebrow{font-size:7px}
+ .network-head #networkPulse{font-size:7px;padding:3px 5px}
+ .network-stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px}
+ .net-node{min-height:96px;padding:5px 4px 7px;border-radius:9px}
+ .net-avatar{width:34px;height:34px;border-radius:10px}
+ .net-avatar:before{left:7px;right:7px;top:7px;height:19px;border-radius:7px 7px 9px 9px}
+ .net-avatar:after{top:9px;font-size:11px;letter-spacing:2px;text-shadow:0 6px 0 #123653}
+ .net-node b{font-size:8px;line-height:1.1;padding:2px 1px}
+ .net-node small{font-size:7px}
+ .net-duty{font-size:5px!important;letter-spacing:0}
+ .net-task{font-size:7px!important;line-height:1.05;margin-top:2px!important}
+ .net-node:after{height:9px;margin-top:3px}
+ .hq-wall{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;margin:5px 0}
+ .hq-wall-item{padding:4px}.hq-wall-item span{font-size:6px;letter-spacing:0}.hq-wall-item strong{font-size:9px}
+ .cols{grid-template-columns:1fr;gap:7px}
+ .panel{padding:9px;margin:7px 0}
+ .panel h2{font-size:12px}
+ .mobile-bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:space-around;gap:3px;padding:7px 4px calc(7px + env(safe-area-inset-bottom));background:#071426f2;border-top:1px solid #34516c;backdrop-filter:blur(12px)}
+ .mobile-bottom-nav a{font-size:9px;display:flex;flex-direction:column;align-items:center;gap:2px}
+}
+@media(max-width:370px){.net-node{min-height:91px}.net-task{display:none}.metric strong{font-size:12px}}
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="controls"><a class="btn" href="/admin/classic">← Manual Admin</a><div class="pill" id="runStatus">● DEMO STARTING</div></div></header>
 <div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
