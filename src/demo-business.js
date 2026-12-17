@@ -222,15 +222,16 @@ export async function demoTick(db, source="scheduled") {
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
+      let paidAmount=0;
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
       if(next==="mock_delivered"){
         const comp=await db.prepare("SELECT prize_value FROM pp_demo_competitions WHERE competition_key=?").bind(winner.competition_key).first();
-        const paid=Number(comp?.prize_value||0);
-        s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paid).toFixed(2)));
-        s.prizesPaid=Number((Number(s.prizesPaid||0)+paid).toFixed(2));
+        paidAmount=Number(comp?.prize_value||0);
+        s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paidAmount).toFixed(2)));
+        s.prizesPaid=Number((Number(s.prizesPaid||0)+paidAmount).toFixed(2));
         prizePaymentsChanged=true;
       }
-      await event(db,"winner-fulfilment:"+winner.competition_key+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock winner workflow update for "+winner.customer_name+": "+next.replace("mock_","")+" for "+winner.prize+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:winner.competition_key,customerName:winner.customer_name,fulfilmentStatus:next,demoOnly:true});
+      await event(db,"winner-fulfilment:"+winner.competition_key+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock winner workflow update for "+winner.customer_name+": "+next.replace("mock_","")+" for "+winner.prize+(paidAmount?". £"+paidAmount.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:winner.competition_key,customerName:winner.customer_name,fulfilmentStatus:next,prizePaid:paidAmount,demoOnly:true});
     }
   }
   if(prizePaymentsChanged) await saveState(db,s);
@@ -259,7 +260,7 @@ export async function demoTick(db, source="scheduled") {
   const work = [
     ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
     ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
-    ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+". Manual top-ups to date £"+manualPaw+"."],
+    ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; payment fees £"+fees.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve added £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+"; cumulative simulated prizes paid £"+Number(s.prizesPaid||0).toFixed(2)+". Manual top-ups to date £"+manualPaw+"."],
     ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
     ["social","Publish approved mock posts and report campaign results","completed","normal",socialClicks+" simulated clicks and £"+socialSpend.toFixed(2)+" fictional ad spend recorded. Approved posts appear only in the private mock feed; no social account or advertising platform is connected."],
     ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
