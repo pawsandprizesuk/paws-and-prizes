@@ -2376,6 +2376,7 @@ $("exportFinance").addEventListener("click",()=>{
       section.classList.add("hidden");
     });
     target.classList.remove("hidden");
+    if(name==="business-intelligence" && typeof window.loadBusinessIntelligence==="function") window.loadBusinessIntelligence();
     document.querySelectorAll(".nav[data-view]").forEach(function(button){
       var active=button.getAttribute("data-view")===name;
       button.classList.toggle("active",active);
