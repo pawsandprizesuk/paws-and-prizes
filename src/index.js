@@ -2637,7 +2637,9 @@ export default {
         if (!data || typeof data.action !== "string") return json({ error: "Choose a valid demo control." }, 400);
         try {
           await demoControl(env.DB, data.action, data.value, data.requestId);
-          return json(await demoSnapshot(env.DB));
+          // The client performs one explicit state refresh after a successful action.
+          // Returning a full snapshot here caused a second identical 12-query read.
+          return json({ok:true});
         } catch (error) {
           return json({ error: error?.message || "Demo control failed." }, 400);
         }
