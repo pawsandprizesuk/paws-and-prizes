@@ -895,6 +895,13 @@ th{background:#10243d;color:#91a9c3}
  aside{padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
  aside>div{gap:4px}
  .nav{min-height:42px;padding:7px 9px;font-size:10px;border-radius:9px}
+ .nav-more{margin-top:8px;border-top:1px solid #e7e1d5;padding-top:8px}
+ .nav-more summary{list-style:none;cursor:pointer;padding:10px 9px;border-radius:9px;color:var(--muted);font-size:12px;font-weight:800}
+ .nav-more summary::-webkit-details-marker{display:none}
+ .nav-more summary:after{content:"＋";float:right}
+ .nav-more[open] summary:after{content:"−"}
+ .nav-more .nav{margin-top:3px}
+
  .header-right .workspace-home,.header-right .workspace-robot{min-width:35px;min-height:35px}
  .header-right .btn{min-height:35px;padding:6px 7px;font-size:10px}
 }
@@ -908,29 +915,35 @@ th{background:#10243d;color:#91a9c3}
 </header>
 <div class="layout">
 <aside>
- <div>
- <div class="nav-label">BUSINESS</div>
- <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
- <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
- <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
- <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
- <a class="nav" href="/admin/creative-studio">🎨 &nbsp; Creative Studio</a>
- <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition Growth Planner</a>
- <a class="nav" href="#view-social-growth" data-view="social-growth">📱 &nbsp; Social media growth</a>
- <a class="nav" href="#view-business-intelligence" data-view="business-intelligence">📊 &nbsp; Business Intelligence Centre</a>
- <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
- <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
- <a class="nav" href="#view-people" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</a>
- <a class="nav" href="#view-finances" data-view="finances">£ &nbsp; Finances</a>
- <a class="nav" href="#view-tickets" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</a>
- <a class="nav" href="#view-pawfund" data-view="pawfund">🐾 &nbsp; Paw Fund</a>
- <a class="nav" href="#view-website" data-view="website">🖥 &nbsp; Website editor</a>
- <div class="nav-label">MANAGEMENT</div>
- <a class="nav" href="#view-health" data-view="health">✓ &nbsp; Business health check</a>
- <a class="nav" href="#view-activity" data-view="activity">🕘 &nbsp; Activity log</a>
- <a class="nav" href="#view-reports" data-view="reports">▤ &nbsp; Reports</a>
- <a class="nav" href="#view-settings" data-view="settings">⚙ &nbsp; Settings</a>
+ <div class="nav-primary">
+  <div class="nav-label">RUN YOUR BUSINESS</div>
+  <a class="nav active" href="#view-overview" data-view="overview">⌂ &nbsp; Home</a>
+  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
+  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
+  <a class="nav" href="#view-finances" data-view="finances">£ &nbsp; Money &amp; finances</a>
+  <a class="nav" href="#view-tickets" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</a>
+  <a class="nav" href="#view-website" data-view="website">🖥 &nbsp; Website</a>
+  <a class="nav" href="#view-pawfund" data-view="pawfund">🐾 &nbsp; Paw Fund</a>
+  <div class="nav-label">GET READY TO LAUNCH</div>
+  <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Launch checklist</a>
  </div>
+ <details class="nav-more">
+  <summary>More tools &amp; settings</summary>
+  <div class="nav-label">PLANNING &amp; CREATIVE</div>
+  <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
+  <a class="nav" href="/admin/creative-studio">🎨 &nbsp; Creative Studio</a>
+  <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition planner</a>
+  <a class="nav" href="#view-social-growth" data-view="social-growth">📱 &nbsp; Social media</a>
+  <a class="nav" href="#view-business-intelligence" data-view="business-intelligence">📊 &nbsp; Business insights</a>
+  <div class="nav-label">ADMINISTRATION</div>
+  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
+  <a class="nav" href="#view-people" data-view="people">🧑‍💼 &nbsp; People &amp; payroll</a>
+  <a class="nav" href="#view-health" data-view="health">✓ &nbsp; Business health check</a>
+  <a class="nav" href="#view-activity" data-view="activity">🕘 &nbsp; Activity log</a>
+  <a class="nav" href="#view-reports" data-view="reports">▤ &nbsp; Reports</a>
+  <a class="nav" href="#view-settings" data-view="settings">⚙ &nbsp; Settings</a>
+ </div>
+ </details>
 </aside>
 <main>
 <div class="admin-welcome"><div class="welcome-copy"><div class="welcome-kicker">A little more wag, a little less admin</div><h1>Welcome to Paws &amp; Prizes</h1><p>Your friendly control centre for competitions, customers and our mission to help pets.</p></div><img class="welcome-photo" src="https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&amp;fit=crop&amp;w=720&amp;q=85" alt="Happy golden retriever outdoors" loading="eager"></div>
