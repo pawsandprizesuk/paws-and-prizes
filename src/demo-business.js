@@ -236,7 +236,9 @@ export async function demoTick(db, source="scheduled") {
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   // Load available instant-win tickets once for all open competitions. The old
   // per-ticket lookup added one D1 read for every simulated ticket allocated.
-  const availableInstantWins=await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.status='available' AND c.status IN ('owner_approved_demo','open_demo')").all();
+  const availableInstantWins=buyerBaskets.length&&(openComps.results||[]).length
+    ? await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.status='available' AND c.status IN ('owner_approved_demo','open_demo')").all()
+    : {results:[]};
   const instantWinsByTicket=new Map((availableInstantWins.results||[]).map(w=>[w.competition_key+":"+w.ticket_number,w]));
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
