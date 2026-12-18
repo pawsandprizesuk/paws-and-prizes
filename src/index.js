@@ -3257,7 +3257,7 @@ export default {
         const assetResponse=await env.ASSETS.fetch(request);
         const contentType=assetResponse.headers.get("content-type")||"";
         if(method==="GET" && contentType.includes("text/html") && !path.startsWith("/admin")) {
-          const tracker=`<script>(function(){try{var u=new URL(location.href);var source=u.searchParams.get("utm_source")||u.searchParams.get("source");if(!source&&document.referrer){try{source=new URL(document.referrer).hostname}catch(e){source="referral"}}if(!source)source="direct";fetch("/api/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname,source:source.slice(0,100)}),keepalive:true}).catch(function(){});}catch(e){}})();</script>`;
+          const tracker=`<script>(function(){try{var key="pp_metrics_session_v1";if(sessionStorage.getItem(key))return;var u=new URL(location.href);var source=u.searchParams.get("utm_source")||u.searchParams.get("source");if(!source&&document.referrer){try{source=new URL(document.referrer).hostname}catch(e){source="referral"}}if(!source)source="direct";sessionStorage.setItem(key,"1");fetch("/api/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname,source:source.slice(0,100)}),keepalive:true}).catch(function(){sessionStorage.removeItem(key);});}catch(e){}})();</script>`;
           return new HTMLRewriter().on("body",{element(el){el.append(tracker,{html:true});}}).transform(assetResponse);
         }
         return assetResponse;
