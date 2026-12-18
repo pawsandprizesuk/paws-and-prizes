@@ -10,7 +10,23 @@ const SEED = {
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
-async function schema(db) {
+// Share demo schema setup across requests handled by the same Worker isolate.
+// The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
+// getState() ran, including every simulator tick and Robot HQ refresh.
+const demoSchemaPromises = new WeakMap();
+
+function schema(db) {
+  const ready = demoSchemaPromises.get(db);
+  if (ready) return ready;
+  const pending = initializeDemoSchema(db).catch(error => {
+    demoSchemaPromises.delete(db);
+    throw error;
+  });
+  demoSchemaPromises.set(db, pending);
+  return pending;
+}
+
+async function initializeDemoSchema(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_state (id INTEGER PRIMARY KEY CHECK(id=1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_events (id INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, task_key TEXT NOT NULL UNIQUE, robot TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal', details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
