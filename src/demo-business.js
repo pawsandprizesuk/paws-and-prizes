@@ -258,24 +258,30 @@ export async function demoTick(db, source="scheduled") {
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
-  // Load available instant-win tickets once for all open competitions. The old
-  // per-ticket lookup added one D1 read for every simulated ticket allocated.
-  const availableInstantWins=buyerBaskets.length&&(openComps.results||[]).length
-    ? await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.status,SUM(w.prize_value) OVER (PARTITION BY w.competition_key) AS total_prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE c.status IN ('owner_approved_demo','open_demo')").all()
+  // Load instant-win inventory and occupied ticket numbers together for all open
+  // competitions. Both result sets remain complete and are separated by row kind.
+  const inventoryRows=buyerBaskets.length&&(openComps.results||[]).length
+    ? await db.prepare(`
+        SELECT 'instant' AS kind,w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.status,
+          SUM(w.prize_value) OVER (PARTITION BY w.competition_key) AS total_prize_value
+        FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key
+        WHERE c.status IN ('owner_approved_demo','open_demo')
+        UNION ALL
+        SELECT 'entry' AS kind,NULL AS id,e.competition_key,e.ticket_number,NULL AS prize_label,NULL AS prize_value,
+          NULL AS status,NULL AS total_prize_value
+        FROM pp_demo_entries e INNER JOIN pp_demo_competitions c ON c.competition_key=e.competition_key
+        WHERE c.status IN ('owner_approved_demo','open_demo')
+        ORDER BY competition_key,ticket_number
+      `).all()
     : {results:[]};
-  const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map();
-  for(const win of availableInstantWins.results||[]){
-    instantPrizeTotalsByCompetition.set(win.competition_key,Number(win.total_prize_value||0));
-    if(win.status==="available")instantWinsByTicket.set(win.competition_key+":"+win.ticket_number,win);
-  }
-  // Read occupied tickets for all open demo competitions in one indexed query.
-  // The ticket rows are still fully loaded so sold counts and unique allocation remain exact.
-  const occupiedTicketsByCompetition=new Map();
-  if(buyerBaskets.length && (openComps.results||[]).length){
-    const occupiedRows=await db.prepare("SELECT e.competition_key,e.ticket_number FROM pp_demo_entries e INNER JOIN pp_demo_competitions c ON c.competition_key=e.competition_key WHERE c.status IN ('owner_approved_demo','open_demo') ORDER BY e.competition_key,e.ticket_number").all();
-    for(const entry of occupiedRows.results||[]){
-      if(!occupiedTicketsByCompetition.has(entry.competition_key))occupiedTicketsByCompetition.set(entry.competition_key,[]);
-      occupiedTicketsByCompetition.get(entry.competition_key).push(entry);
+  const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map(),occupiedTicketsByCompetition=new Map();
+  for(const row of inventoryRows.results||[]){
+    if(row.kind==="instant"){
+      instantPrizeTotalsByCompetition.set(row.competition_key,Number(row.total_prize_value||0));
+      if(row.status==="available")instantWinsByTicket.set(row.competition_key+":"+row.ticket_number,row);
+    } else {
+      if(!occupiedTicketsByCompetition.has(row.competition_key))occupiedTicketsByCompetition.set(row.competition_key,[]);
+      occupiedTicketsByCompetition.get(row.competition_key).push(row);
     }
   }
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
