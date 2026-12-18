@@ -237,9 +237,13 @@ export async function demoTick(db, source="scheduled") {
   // Load available instant-win tickets once for all open competitions. The old
   // per-ticket lookup added one D1 read for every simulated ticket allocated.
   const availableInstantWins=buyerBaskets.length&&(openComps.results||[]).length
-    ? await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.status='available' AND c.status IN ('owner_approved_demo','open_demo')").all()
+    ? await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.status,SUM(w.prize_value) OVER (PARTITION BY w.competition_key) AS total_prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE c.status IN ('owner_approved_demo','open_demo')").all()
     : {results:[]};
-  const instantWinsByTicket=new Map((availableInstantWins.results||[]).map(w=>[w.competition_key+":"+w.ticket_number,w]));
+  const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map();
+  for(const win of availableInstantWins.results||[]){
+    instantPrizeTotalsByCompetition.set(win.competition_key,Number(win.total_prize_value||0));
+    if(win.status==="available")instantWinsByTicket.set(win.competition_key+":"+win.ticket_number,win);
+  }
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
@@ -274,8 +278,7 @@ export async function demoTick(db, source="scheduled") {
     for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const instantPrizeTotalRow=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS total FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).first();
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalRow?.total||0);
+    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
