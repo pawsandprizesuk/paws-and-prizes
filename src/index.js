@@ -18,6 +18,9 @@ const HEADERS = {
   "Cache-Control": "no-store"
 };
 
+// D1 schema creation and compatibility checks run once per database per isolate.
+const schemaSetupByDatabase = new WeakMap();
+
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -140,7 +143,15 @@ async function body(request) {
 }
 
 async function ensureTables(env) {
-  await env.DB.prepare(`
+  const db = env.DB;
+  if (!db) throw new Error("The Paws & Prizes database binding is unavailable.");
+
+  // Schema setup is shared by concurrent requests in this Worker isolate.
+  // Failed setup is cleared so a later request can retry safely.
+  const existingSetup = schemaSetupByDatabase.get(db);
+  if (existingSetup) return existingSetup;
+
+  const setup = (async () => {  await db.prepare(`
     CREATE TABLE IF NOT EXISTS finance_transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       type TEXT NOT NULL CHECK(type IN ('income','expense')),
@@ -153,7 +164,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS site_content (
       content_key TEXT PRIMARY KEY,
       content_value TEXT NOT NULL,
@@ -161,7 +172,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS fund_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       applicant_name TEXT NOT NULL,
@@ -177,10 +188,10 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
-  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  await db.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS site_metrics (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       page_path TEXT NOT NULL,
@@ -188,11 +199,11 @@ async function ensureTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE INDEX IF NOT EXISTS idx_site_metrics_created ON site_metrics(created_at)
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS activity_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       action TEXT NOT NULL,
@@ -201,7 +212,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS finance_pot_movements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       pot_key TEXT NOT NULL,
@@ -213,7 +224,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS customer_payouts (
       id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL,
       amount REAL NOT NULL CHECK(amount > 0), requested_date TEXT NOT NULL, payout_method TEXT NOT NULL DEFAULT '',
@@ -224,7 +235,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS paw_fund_payments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       application_id INTEGER NOT NULL,
@@ -236,10 +247,10 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       competition_id INTEGER NOT NULL,
@@ -256,7 +267,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS staff_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, role_title TEXT NOT NULL DEFAULT '',
       worker_type TEXT NOT NULL CHECK(worker_type IN ('employee','contractor')),
@@ -267,7 +278,7 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS payroll_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER NOT NULL, pay_period TEXT NOT NULL,
       payment_date TEXT NOT NULL, gross_amount REAL NOT NULL DEFAULT 0 CHECK(gross_amount >= 0),
@@ -278,7 +289,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS customer_orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_reference TEXT,
@@ -293,16 +304,16 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  const winnerColumns = await env.DB.prepare("PRAGMA table_info(competition_winners)").all();
+  const winnerColumns = await db.prepare("PRAGMA table_info(competition_winners)").all();
   const winnerColumnNames = new Set((winnerColumns.results || []).map(column => column.name));
-  if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await env.DB.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
-  const competitionColumns = await env.DB.prepare("PRAGMA table_info(competitions)").all();
+  if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await db.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
+  const competitionColumns = await db.prepare("PRAGMA table_info(competitions)").all();
   const competitionColumnNames = new Set((competitionColumns.results || []).map(column => column.name));
   if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
-    await env.DB.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
+    await db.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
   }
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL UNIQUE,
@@ -315,13 +326,13 @@ async function ensureTables(env) {
       last_login_at TEXT
     )
   `).run();
-  const testMemberColumns = await env.DB.prepare("PRAGMA table_info(test_members)").all();
+  const testMemberColumns = await db.prepare("PRAGMA table_info(test_members)").all();
   const testMemberColumnNames = new Set((testMemberColumns.results || []).map(column => column.name));
   if (testMemberColumnNames.size && !testMemberColumnNames.has("age_confirmed_at")) {
-    await env.DB.prepare("ALTER TABLE test_members ADD COLUMN age_confirmed_at TEXT").run();
+    await db.prepare("ALTER TABLE test_members ADD COLUMN age_confirmed_at TEXT").run();
   }
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -332,13 +343,13 @@ async function ensureTables(env) {
       UNIQUE(member_id, pet_type)
     )
   `).run();
-  const testPetColumns = await env.DB.prepare("PRAGMA table_info(test_pets)").all();
+  const testPetColumns = await db.prepare("PRAGMA table_info(test_pets)").all();
   const testPetColumnNames = new Set((testPetColumns.results || []).map(column => column.name));
   if (testPetColumnNames.size && !testPetColumnNames.has("is_active")) {
-    await env.DB.prepare("ALTER TABLE test_pets ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0").run();
+    await db.prepare("ALTER TABLE test_pets ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0").run();
   }
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_pet_profiles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -357,7 +368,7 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     INSERT INTO test_pet_profiles(member_id,pet_type,pet_name,is_active)
     SELECT old.member_id,old.pet_type,old.pet_name,old.is_active
     FROM test_pets old
@@ -368,7 +379,7 @@ async function ensureTables(env) {
         AND current.pet_name=old.pet_name
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_sessions (
       token_hash TEXT PRIMARY KEY,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -377,6 +388,15 @@ async function ensureTables(env) {
     )
   `).run();
 
+  })();
+  schemaSetupByDatabase.set(db, setup);
+
+  try {
+    await setup;
+  } catch (error) {
+    schemaSetupByDatabase.delete(db);
+    throw error;
+  }
 }
 
 
