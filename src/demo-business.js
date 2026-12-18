@@ -374,7 +374,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const [actor,target,msg]=handoffs[i];
       await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
     }
-    await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued') AND robot NOT IN (SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?))").bind(nowIso(),nowIso()).run();
+    // Individual robot rows are refreshed below; no table-wide task completion scan is needed.
     const work = [
       ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
       ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
@@ -411,8 +411,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
     for(const [robot,title,status,priority,details] of work){
       if(pausedRobotIds.has(robot)) continue;
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-        .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
+      await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET title=excluded.title,status=excluded.status,priority=excluded.priority,details=excluded.details,updated_at=excluded.updated_at")
+        .bind("robot-task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
     }
     // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
     if(Number(s.operatingResult||0)<0){
