@@ -31,7 +31,7 @@ assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)),
 assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
-const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
+const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n\s*\];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30 robots must receive exactly one task in each demo cycle.");
