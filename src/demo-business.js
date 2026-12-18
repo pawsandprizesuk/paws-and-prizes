@@ -196,7 +196,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Each scheduled minute advances one simulated business hour: a 30-day run completes in 12 real hours. Traffic rates below are per simulated hour.
+  // Five simulated business hours advance per five-minute cron: one simulated business hour per real minute. Traffic rates below are per simulated hour.
   const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
   const expectedVisits=visitsPerHour*hours;
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
@@ -479,10 +479,17 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   return s;
 }
 export async function demoScheduledTick(db) {
-  await schema(db);
-  // Read the saved state once and pass it into the tick; don't immediately read it again.
-  const existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  // Before the owner opens Demo HQ, the demo tables do not exist. Avoid running
+  // the full demo schema installer on every idle cron invocation.
+  let existing;
+  try {
+    existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  } catch (error) {
+    if (/no such table/i.test(error?.message || String(error))) return null;
+    throw error;
+  }
   if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
+  // Read the saved state once and pass it into the tick; don't immediately read it again.
   const state=await getState(db,existing);
   return await demoTick(db, "scheduled", state);
 }
