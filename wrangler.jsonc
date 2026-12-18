@@ -2,6 +2,9 @@
   "name": "paws-and-prizes",
   "main": "./src/index.js",
   "compatibility_date": "2026-10-02",
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "observability": {
     "logs": {
       "enabled": true,

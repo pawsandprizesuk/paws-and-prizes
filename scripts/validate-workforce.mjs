@@ -31,11 +31,22 @@ assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)),
 assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
-const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
+const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n\s*\];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30 robots must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
+assert.ok(demoSource.includes('key+":handoff:"+i') && demoSource.includes('key+":task:"+robot'), "Robot hand-offs and role-specific task history must be recorded on every simulator trading cycle.");
+assert.ok(demoSource.includes("db.batch(taskWrites)") && demoSource.includes("pausedRobotIds.has(robot)"), "Cycle task writes must be batched while respecting each robot's owner pause control.");
+assert.ok(demoSource.includes("demoTick(db, source=\"scheduled\", initialState=null)") && demoSource.includes('demoTick(db, "scheduled", state)'), "A scheduled demo tick must reuse its already-read state instead of querying it twice.");
+assert.ok(demoSource.includes("initialLaunchSetCreated") && demoSource.includes("legacyCampaignRepairDone"), "Demo launch preparation and legacy campaign repair must run once, not on every dashboard refresh.");
+assert.ok(demoSource.includes('if(s.hasPendingWinnerFulfilment!==false)') && demoSource.includes('s.hasPendingWinnerFulfilment=true'), "Winner fulfilment rows must only be scanned while work is outstanding, and new winners must re-enable the scan.");
+assert.ok(demoSource.includes("LEFT JOIN pp_demo_posts p ON p.campaign_key=c.campaign_key") && demoSource.includes("const campaignMap=new Map()"), "Active demo campaigns and their posts must be loaded in one joined query rather than one extra read per campaign.");
+assert.ok(demoSource.includes("ticketOrder:pool") && demoSource.includes("SELECT COUNT(*) AS sold FROM pp_demo_entries"), "New demo competitions must persist one random ticket order and use a count-only lookup instead of re-reading every sold ticket.");
+assert.ok(demoSource.includes("One-time compatibility path") && demoSource.includes("Persist the migrated order"), "Older demo competitions must migrate their existing ticket inventory once before using the saved random order.");
+assert.ok(demoSource.includes('if(s.hasPendingInstantWinFulfilment!==false)') && demoSource.includes('s.hasPendingInstantWinFulfilment=true'), "Instant-win fulfilment rows must only be scanned while work is outstanding, and new wins must re-enable the scan.");
+assert.ok(demoSource.includes("s.hasPendingWinnerFulfilment=winnerFulfilmentStillPending") && demoSource.includes("s.hasPendingInstantWinFulfilment=instantFulfilmentStillPending"), "Fulfilment scan flags must clear when all mock payouts have completed.");
+assert.ok(demoSource.includes("fulfilmentFlagsBefore.winner!==s.hasPendingWinnerFulfilment") && demoSource.includes("fulfilmentFlagsBefore.instant!==s.hasPendingInstantWinFulfilment"), "Changed fulfilment scan flags must be persisted so empty scans stay skipped on later ticks.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
@@ -59,5 +70,7 @@ assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A 
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
+const demoControlRoute = workerSource.slice(workerSource.indexOf('if (path === "/api/admin/demo/control"'), workerSource.indexOf('if (path === "/admin/creative-studio"'));
+assert.ok(demoControlRoute.includes('return json({ok:true})') && !demoControlRoute.includes("demoSnapshot(env.DB)"), "Demo controls must not return a full snapshot that the client immediately fetches again.");
 
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");

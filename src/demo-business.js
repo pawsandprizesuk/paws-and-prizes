@@ -10,7 +10,8 @@ const SEED = {
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
-async function schema(db) {
+const demoSchemaSetupByDatabase = new WeakMap();
+async function createDemoSchema(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_state (id INTEGER PRIMARY KEY CHECK(id=1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_events (id INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, task_key TEXT NOT NULL UNIQUE, robot TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal', details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
@@ -33,6 +34,17 @@ async function schema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
+}
+async function schema(db) {
+  let setup=demoSchemaSetupByDatabase.get(db);
+  if(!setup){
+    setup=createDemoSchema(db).catch(error=>{
+      demoSchemaSetupByDatabase.delete(db);
+      throw error;
+    });
+    demoSchemaSetupByDatabase.set(db,setup);
+  }
+  return setup;
 }
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
@@ -78,11 +90,14 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
-  const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
+  // Generate one cryptographically shuffled ticket order and persist it with the
+  // demo competition. The simulator can then allocate by sold-count position
+  // instead of re-reading and re-shuffling every previously sold ticket hourly.
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
   for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt,ticketOrder:pool};
+  const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const statements=instantPrizes.map((prize,i)=>db.prepare("INSERT OR IGNORE INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(competitionKey,pool[i],prize.label,prize.value,prize.emoji));
   if(statements.length)await db.batch(statements);
   const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case against the 80% target profit margin. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
@@ -129,9 +144,9 @@ async function createSocialPack(db,competitionKey,createdAt){
   await event(db,"social-drafts:"+campaignKey,"robot_handoff","Social Media Studio","Safety & Compliance","Four platform-specific draft posts have passed the first-pass demo claims and labelling check and are ready for owner review.",{campaignKey,demoOnly:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("social-task:"+campaignKey,"social","Create four platform-specific competition posts","working","high","Facebook, Instagram, TikTok and YouTube drafts created. Awaiting owner approval; mock feed only.",createdAt,createdAt).run();
 }
-async function getState(db) {
+async function getState(db, initialRow=null) {
   await schema(db);
-  let row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  let row=initialRow||await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if(!row) {
     const s={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
     await db.prepare("INSERT OR IGNORE INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify(s),nowIso()).run();
@@ -164,8 +179,8 @@ function roll(key) {
   let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967295;
 }
-export async function demoTick(db, source="scheduled") {
-  let s=await getState(db);
+export async function demoTick(db, source="scheduled", initialState=null) {
+  let s=initialState||await getState(db);
   const now=Date.now();
   if(s.status!=="running" || Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)) {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
@@ -174,25 +189,36 @@ export async function demoTick(db, source="scheduled") {
   const minuteKey=new Date(now).toISOString().slice(0,16);
   const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,16):"";
   if(source==="scheduled" && minuteKey===lastKey) return s;
-  let hours=source==="manual"?Number(s.speed||1):1;
+  // Cron runs every five real minutes, advancing five simulated business hours per cycle.
+  let hours=source==="manual"?Number(s.speed||1):5;
   if(source==="scheduled") s.pendingCatchupHours=0;
   const key=source==="scheduled"?"tick:"+minuteKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Each scheduled minute advances one simulated business hour: a 30-day run completes in 12 real hours. Traffic rates below are per simulated hour.
+  // Five simulated business hours advance per five-minute cron: one simulated business hour per real minute. Traffic rates below are per simulated hour.
   const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
   const expectedVisits=visitsPerHour*hours;
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
-  const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
-  for(const campaign of activeCampaigns.results||[]){
-    const posts=await db.prepare("SELECT * FROM pp_demo_posts WHERE campaign_key=? AND status IN ('approved_demo','published_demo')").bind(campaign.campaign_key).all();
+  // Fetch active campaigns and their eligible posts together to avoid one
+  // additional D1 read for every campaign on every simulated tick.
+  const activeCampaignRows=await db.prepare("SELECT c.id AS campaign_id,c.campaign_key,c.daily_budget,c.status AS campaign_status,c.spend_day,c.spent_today,p.id AS post_id,p.post_key,p.platform FROM pp_demo_campaigns c LEFT JOIN pp_demo_posts p ON p.campaign_key=c.campaign_key AND p.status IN ('approved_demo','published_demo') WHERE c.status IN ('scheduled_demo','active') ORDER BY c.id,p.id").all();
+  const campaignMap=new Map();
+  for(const row of activeCampaignRows.results||[]){
+    let campaign=campaignMap.get(row.campaign_id);
+    if(!campaign){
+      campaign={id:row.campaign_id,campaign_key:row.campaign_key,daily_budget:row.daily_budget,status:row.campaign_status,spend_day:row.spend_day,spent_today:row.spent_today,posts:[]};
+      campaignMap.set(row.campaign_id,campaign);
+    }
+    if(row.post_id!==null)campaign.posts.push({id:row.post_id,post_key:row.post_key,platform:row.platform});
+  }
+  for(const campaign of campaignMap.values()){
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
-    for(const post of posts.results||[]){
+    for(const post of campaign.posts){
       const postRoll=roll(key+":"+post.post_key);
       const reach=Math.max(1,Math.round((22+postRoll*68)*campaignHours));
       const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
@@ -201,7 +227,7 @@ export async function demoTick(db, source="scheduled") {
     }
     await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
     if(campaign.status==="scheduled_demo"){
-      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:(posts.results||[]).map(p=>p.platform),demoOnly:true});
+      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaign.posts.map(p=>p.platform),demoOnly:true});
       await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
     }
   }
@@ -232,19 +258,38 @@ export async function demoTick(db, source="scheduled") {
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
-    const soldRow=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
-    const sold=Number(soldRow?.n||0),cap=Math.max(0,Number(comp.ticket_limit)-sold);
+    let financialPlan={};
+    try{financialPlan=JSON.parse(comp.financial_json||"{}");}catch{}
+    const storedOrder=Array.isArray(financialPlan.ticketOrder)&&financialPlan.ticketOrder.length===Number(comp.ticket_limit);
+    let sold=0,available=[];
+    if(storedOrder){
+      // Constant-size count read replaces loading every previously sold ticket number.
+      const soldRow=await db.prepare("SELECT COUNT(*) AS sold FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
+      sold=Number(soldRow?.sold||0);
+      available=financialPlan.ticketOrder.slice(sold);
+    }else{
+      // One-time compatibility path for competitions created before the saved random order.
+      const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
+      const usedTickets=usedRows.results||[];
+      sold=usedTickets.length;
+      const used=new Set(usedTickets.map(x=>Number(x.ticket_number)));
+      available=[];
+      for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
+      for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+      // Persist the migrated order so this full inventory read is never repeated.
+      financialPlan.ticketOrder=[...usedTickets.map(x=>Number(x.ticket_number)),...available];
+      await db.prepare("UPDATE pp_demo_competitions SET financial_json=? WHERE competition_key=?").bind(JSON.stringify(financialPlan),comp.competition_key).run();
+    }
+    const cap=Math.max(0,Number(comp.ticket_limit)-sold);
     if(!cap)continue;
-    const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
-    const used=new Set((usedRows.results||[]).map(x=>Number(x.ticket_number)));
-    const available=[];
-    for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
-    // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const instantPrizeTotalRow=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS total FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).first();
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalRow?.total||0);
+    // Load the instant-win register once per competition cycle. Looking up each
+    // allocated ticket separately multiplied D1 reads by the number of tickets sold.
+    const instantPrizeRows=await db.prepare("SELECT id,ticket_number,prize_label,prize_value,status FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).all();
+    const instantPrizeByTicket=new Map((instantPrizeRows.results||[]).filter(row=>row.status==="available").map(row=>[Number(row.ticket_number),row]));
+    const instantPrizeTotal=(instantPrizeRows.results||[]).reduce((sum,row)=>sum+Number(row.prize_value||0),0);
+    const totalPrizeCommitment=Number(comp.prize_value||0)+instantPrizeTotal;
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -257,9 +302,11 @@ export async function demoTick(db, source="scheduled") {
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
-        const instantWin=await db.prepare("SELECT id,prize_label,prize_value FROM pp_demo_instant_wins WHERE competition_key=? AND ticket_number=? AND status='available'").bind(comp.competition_key,ticket).first();
+        const instantWin=instantPrizeByTicket.get(ticket);
         if(instantWin){
+          instantPrizeByTicket.delete(ticket);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
+          s.hasPendingInstantWinFulfilment=true;
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
@@ -275,6 +322,7 @@ export async function demoTick(db, source="scheduled") {
       const picked=pool[Math.floor(roll(key+comp.competition_key+":winner")*pool.length)];
       if(picked){
         await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
+        s.hasPendingWinnerFulfilment=true;
         await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
         await event(db,"winner-drawn:"+comp.competition_key,"demo_winner_drawn","Competition Operations","Customer Support & Prize Fulfilment","A fictional winner was selected for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"), prize "+comp.prize+" (£"+Number(comp.prize_value||0).toFixed(2)+").",{competitionKey:comp.competition_key,ticketNumber:picked.ticket_number,customerName:picked.customer_name,prize:comp.prize,prizeValue:Number(comp.prize_value||0),demoOnly:true});
       }
@@ -296,11 +344,20 @@ export async function demoTick(db, source="scheduled") {
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
-  const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
-  let prizePaymentsChanged=false;
-  for(const winner of pendingWinners.results||[]){
+  // Only scan fulfilment rows while the saved state says work is outstanding.
+  // A null flag triggers one compatibility check for demos created by older builds.
+  const fulfilmentFlagsBefore={winner:s.hasPendingWinnerFulfilment,instant:s.hasPendingInstantWinFulfilment};
+  let pendingWinners=[];
+  if(s.hasPendingWinnerFulfilment!==false){
+    const pendingWinnerRows=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
+    pendingWinners=pendingWinnerRows.results||[];
+    s.hasPendingWinnerFulfilment=pendingWinners.length>0;
+  }
+  let prizePaymentsChanged=false,winnerFulfilmentStillPending=false;
+  for(const winner of pendingWinners){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
-    const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
+    // Scheduled ticks advance five simulated hours, so keep each mock fulfilment stage visible for one full tick.
+    const next=ageHours>=10?"mock_delivered":ageHours>=5?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
       let paidAmount=0;
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
@@ -313,12 +370,20 @@ export async function demoTick(db, source="scheduled") {
       }
       await event(db,"winner-fulfilment:"+winner.competition_key+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock winner workflow update for "+winner.customer_name+": "+next.replace("mock_","")+" for "+winner.prize+(paidAmount?". £"+paidAmount.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:winner.competition_key,customerName:winner.customer_name,fulfilmentStatus:next,prizePaid:paidAmount,demoOnly:true});
     }
+    if(next!=="mock_delivered") winnerFulfilmentStillPending=true;
   }
-  if(prizePaymentsChanged) await saveState(db,s);
-  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
-  for(const win of pendingInstantWins.results||[]){
+  s.hasPendingWinnerFulfilment=winnerFulfilmentStillPending;
+  let pendingInstantWins=[];
+  if(s.hasPendingInstantWinFulfilment!==false){
+    const pendingInstantRows=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
+    pendingInstantWins=pendingInstantRows.results||[];
+    s.hasPendingInstantWinFulfilment=pendingInstantWins.length>0;
+  }
+  let instantFulfilmentStillPending=false;
+  for(const win of pendingInstantWins){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(win.won_sim_hours||0));
-    const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
+    // Scheduled ticks advance five simulated hours, so keep each mock fulfilment stage visible for one full tick.
+    const next=ageHours>=10?"mock_delivered":ageHours>=5?"mock_dispatched":"mock_notified";
     if(next!==win.fulfilment_status){
       let paid=0;
       await db.prepare("UPDATE pp_demo_instant_wins SET fulfilment_status=? WHERE id=?").bind(next,win.id).run();
@@ -326,90 +391,107 @@ export async function demoTick(db, source="scheduled") {
         paid=Number(win.prize_value||0);
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paid).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paid).toFixed(2));
-        await saveState(db,s);
       }
       await event(db,"instant-win-fulfilment:"+win.id+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock instant-win fulfilment update for "+win.winner_name+": "+next.replace("mock_","")+" for "+win.prize_label+(paid?". £"+paid.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:win.competition_key,ticketNumber:win.ticket_number,winnerName:win.winner_name,prize:win.prize_label,fulfilmentStatus:next,prizePaid:paid,demoOnly:true});
     }
+    if(next!=="mock_delivered") instantFulfilmentStillPending=true;
   }
+  s.hasPendingInstantWinFulfilment=instantFulfilmentStillPending;
+  if(prizePaymentsChanged || fulfilmentFlagsBefore.winner!==s.hasPendingWinnerFulfilment || fulfilmentFlagsBefore.instant!==s.hasPendingInstantWinFulfilment) await saveState(db,s);
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
+  // Keep robot collaboration and task history active on every simulator trading cycle.
+  // These are fictional records only; each cycle receives its own idempotent task keys.
   const handoffs=[
-    ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
-    ["Finance & Reconciliation","Competition Operations","Reserve summary is ready; check proposal downside against covered costs."],
-    ["Competition Operations","Safety & Compliance","The fictional competition checklist needs a policy review; no public launch is authorised."],
-    ["Marketing & Campaigns","Social Media Studio","Prepare channel-specific draft concepts from the fictional campaign brief."],
-    ["Social Media Studio","Safety & Compliance","Mock-platform drafts are ready for a claims and safeguarding check."],
-    ["Customer Support","Website Operations","A recurring fictional checkout question has been sent for journey review."],
-    ["Website Operations","Security & Reliability","Synthetic journey status and any exceptions have been sent for monitoring."],
-    ["Growth & Competitor Research","Marketing & Campaigns","Funnel findings and channel hypotheses are ready for campaign planning."],
-    ["Paw Fund & Partnerships","Finance & Reconciliation","Automatic and manual Paw Fund movements are ready for reconciliation."],
-    ["Customer Retention","Customer Support","Common support themes have been supplied for service-improvement ideas."],
-    ["Safety & Compliance","Business Director","Policy checklist flags and owner-approval requirements are summarised."]
-  ];
-  for(let i=0;i<handoffs.length;i++){
-    const [actor,target,msg]=handoffs[i];
-    await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
-  }
-  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued') AND robot NOT IN (SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?))").bind(nowIso(),nowIso()).run();
-  const work = [
-    ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
-    ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
-    ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; payment fees £"+fees.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve added £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+"; cumulative simulated prizes paid £"+Number(s.prizesPaid||0).toFixed(2)+". Manual top-ups to date £"+manualPaw+"."],
-    ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
-    ["social","Publish approved mock posts and report campaign results","completed","normal",socialClicks+" simulated clicks and £"+socialSpend.toFixed(2)+" fictional ad spend recorded. Approved posts appear only in the private mock feed; no social account or advertising platform is connected."],
-    ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
-    ["website","Check registration, pet-profile and checkout journeys","working","high","Review synthetic demo journeys and report broken steps. Payment success is never inferred from a browser screen; no live checkout is contacted."],
-    ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
-    ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
-    ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
-    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
-    ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
-    ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
-    ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
-    ["ticket_engine","Reconcile unique ticket allocation and remaining inventory","working","high","Check each fictional order against unique in-range ticket numbers; report duplicates, gaps and sold/remaining mismatches."],
-    ["instant_wins","Reconcile preallocated instant-win ticket register","working","high","Verify unique pre-publication winning numbers, animal prize markers, won status and prize commitment totals."],
-    ["draw_integrity","Check demo draw readiness and audit trail","completed","high","Verify the fictional eligible pool, excluded instant-win tickets, entry count and immutable draw evidence."],
-    ["member_onboarding","Review synthetic registration and welcome journey","completed","normal","Check fictional registration steps, age-gate messaging, privacy notice and welcome drafts; no external messages are sent."],
-    ["pet_profiles","Check companion profile persistence and controls","completed","normal","Review synthetic add/edit/hide/delete companion journeys and independent ON/OFF preferences."],
-    ["community","Prepare safe pet-community activity ideas","queued","normal","Draft fictional community prompts and moderation scenarios; sensitive reports are routed to Support and Compliance."],
-    ["seo_content","Audit pet-content metadata and internal links","completed","normal","Prepare original search-friendly content briefs and check headings, metadata and internal links."],
-    ["email_content","Prepare consent-aware message drafts","queued","normal","Draft fictional transactional and marketing messages separately; no message is sent and suppression checks remain mandatory."],
-    ["analytics","Reconcile visits, registrations, orders and conversion","completed","high","Check the cycle's synthetic funnel metrics and confirm demo labels, date range and metric definitions."],
-    ["partnerships","Research future pet-friendly partnership prospects","completed","normal","Prepare a non-binding prospect brief for pet shops, cafes, vets and welfare services; no contact or commitment is made."],
-    ["prize_fulfilment","Update fictional winner fulfilment checklist","queued","normal","Review mock winner verification, contact and delivery stages; no real winner is contacted and no item is ordered."],
-    ["payment_reconciliation","Match simulated orders, tickets and fee assumptions","completed","high","Reconcile order values against ticket quantities and assumed payment fees; flag mismatches without editing source records."],
-    ["refunds_disputes","Triage fictional refund and dispute scenarios","queued","normal","Prepare evidence checklists for synthetic cases; no payment reversal, refund or customer decision is made."],
-    ["privacy","Review data minimisation and retention controls","completed","high","Check documented demo/live boundaries, profile data minimisation and privacy escalation requirements."],
-    ["accessibility","Check mobile layout and accessible controls","completed","normal","Review mobile-first layouts, readable content, labels, keyboard access and tap-target issues."],
-    ["reporting","Prepare owner business summary and action list","working","normal","Summarise reconciled demo results, published-only competition performance, pending approvals and open exceptions."]
-  ];
-  const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
-  const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
-  for(const [robot,title,status,priority,details] of work){
-    if(pausedRobotIds.has(robot)) continue;
-    await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-      .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
-  }
-  // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
-  if(Number(s.operatingResult||0)<0){
-    const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
-    const financeAdvice="URGENT: Demo trading is £"+loss+" below break-even. Recovery plan: (1) increase qualified visits using approved organic pet-community content; (2) improve the visit-to-order conversion by checking the competition page, prize clarity and checkout journey; (3) direct attention to approved competitions with the strongest ticket sales; (4) compare each campaign's attributed clicks and ticket revenue, then recommend pausing any inefficient fictional campaign; (5) review operating cost assumptions and prize reserve before proposing new comps. Break-even requires additional contribution after prize reserve and costs. No prices, budgets, prizes or live settings are changed automatically; owner approval remains required.";
-    await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET status='working',priority='urgent',details=excluded.details,updated_at=excluded.updated_at")
-      .bind("finance-loss-recovery","finance","URGENT: Find a route back to profit","working","urgent",financeAdvice,nowIso(),nowIso()).run();
-    await event(db,"finance-loss-alert-day-"+s.day,"finance_alert","Finance & Reconciliation","Business Director","Negative simulated operating result detected: -£"+loss+". Finance has opened a recovery plan focused on more qualified visits, better conversion, competition sales performance and cost control.",{operatingResult:Number(s.operatingResult||0),loss:Number(loss),recommendations:["increase qualified organic traffic","improve visit-to-order conversion","prioritise best-selling approved competitions","review campaign efficiency","review operating costs and prize reserve"],demoOnly:true});
-  } else {
-    await db.prepare("UPDATE pp_demo_tasks SET status='completed',details='Trading is currently at or above simulated break-even. Continue monitoring sales conversion, campaign efficiency and operating costs.',updated_at=? WHERE task_key='finance-loss-recovery'").bind(nowIso()).run();
-  }
+      ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
+      ["Finance & Reconciliation","Competition Operations","Reserve summary is ready; check proposal downside against covered costs."],
+      ["Competition Operations","Safety & Compliance","The fictional competition checklist needs a policy review; no public launch is authorised."],
+      ["Marketing & Campaigns","Social Media Studio","Prepare channel-specific draft concepts from the fictional campaign brief."],
+      ["Social Media Studio","Safety & Compliance","Mock-platform drafts are ready for a claims and safeguarding check."],
+      ["Customer Support","Website Operations","A recurring fictional checkout question has been sent for journey review."],
+      ["Website Operations","Security & Reliability","Synthetic journey status and any exceptions have been sent for monitoring."],
+      ["Growth & Competitor Research","Marketing & Campaigns","Funnel findings and channel hypotheses are ready for campaign planning."],
+      ["Paw Fund & Partnerships","Finance & Reconciliation","Automatic and manual Paw Fund movements are ready for reconciliation."],
+      ["Customer Retention","Customer Support","Common support themes have been supplied for service-improvement ideas."],
+      ["Safety & Compliance","Business Director","Policy checklist flags and owner-approval requirements are summarised."]
+    ];
+    for(let i=0;i<handoffs.length;i++){
+      const [actor,target,msg]=handoffs[i];
+      await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
+    }
+    // Preserve one historical task per active robot and trading cycle; writes are batched below.
+    const work = [
+      ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
+      ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
+      ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; payment fees £"+fees.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve added £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+"; cumulative simulated prizes paid £"+Number(s.prizesPaid||0).toFixed(2)+". Manual top-ups to date £"+manualPaw+"."],
+      ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
+      ["social","Publish approved mock posts and report campaign results","completed","normal",socialClicks+" simulated clicks and £"+socialSpend.toFixed(2)+" fictional ad spend recorded. Approved posts appear only in the private mock feed; no social account or advertising platform is connected."],
+      ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
+      ["website","Check registration, pet-profile and checkout journeys","working","high","Review synthetic demo journeys and report broken steps. Payment success is never inferred from a browser screen; no live checkout is contacted."],
+      ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
+      ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
+      ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
+      ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
+      ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
+      ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
+      ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
+      ["ticket_engine","Reconcile unique ticket allocation and remaining inventory","working","high","Check each fictional order against unique in-range ticket numbers; report duplicates, gaps and sold/remaining mismatches."],
+      ["instant_wins","Reconcile preallocated instant-win ticket register","working","high","Verify unique pre-publication winning numbers, animal prize markers, won status and prize commitment totals."],
+      ["draw_integrity","Check demo draw readiness and audit trail","completed","high","Verify the fictional eligible pool, excluded instant-win tickets, entry count and immutable draw evidence."],
+      ["member_onboarding","Review synthetic registration and welcome journey","completed","normal","Check fictional registration steps, age-gate messaging, privacy notice and welcome drafts; no external messages are sent."],
+      ["pet_profiles","Check companion profile persistence and controls","completed","normal","Review synthetic add/edit/hide/delete companion journeys and independent ON/OFF preferences."],
+      ["community","Prepare safe pet-community activity ideas","queued","normal","Draft fictional community prompts and moderation scenarios; sensitive reports are routed to Support and Compliance."],
+      ["seo_content","Audit pet-content metadata and internal links","completed","normal","Prepare original search-friendly content briefs and check headings, metadata and internal links."],
+      ["email_content","Prepare consent-aware message drafts","queued","normal","Draft fictional transactional and marketing messages separately; no message is sent and suppression checks remain mandatory."],
+      ["analytics","Reconcile visits, registrations, orders and conversion","completed","high","Check the cycle's synthetic funnel metrics and confirm demo labels, date range and metric definitions."],
+      ["partnerships","Research future pet-friendly partnership prospects","completed","normal","Prepare a non-binding prospect brief for pet shops, cafes, vets and welfare services; no contact or commitment is made."],
+      ["prize_fulfilment","Update fictional winner fulfilment checklist","queued","normal","Review mock winner verification, contact and delivery stages; no real winner is contacted and no item is ordered."],
+      ["payment_reconciliation","Match simulated orders, tickets and fee assumptions","completed","high","Reconcile order values against ticket quantities and assumed payment fees; flag mismatches without editing source records."],
+      ["refunds_disputes","Triage fictional refund and dispute scenarios","queued","normal","Prepare evidence checklists for synthetic cases; no payment reversal, refund or customer decision is made."],
+      ["privacy","Review data minimisation and retention controls","completed","high","Check documented demo/live boundaries, profile data minimisation and privacy escalation requirements."],
+      ["accessibility","Check mobile layout and accessible controls","completed","normal","Review mobile-first layouts, readable content, labels, keyboard access and tap-target issues."],
+      ["reporting","Prepare owner business summary and action list","working","normal","Summarise reconciled demo results, published-only competition performance, pending approvals and open exceptions."]
+    ];
+    const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
+    const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
+    const taskTime=nowIso();
+    const taskWrites=work.filter(([robot])=>!pausedRobotIds.has(robot)).map(([robot,title,status,priority,details])=>
+      db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(key+":task:"+robot,robot,title,status,priority,details,taskTime,taskTime)
+    );
+    if(taskWrites.length) await db.batch(taskWrites);
+    // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
+    if(Number(s.operatingResult||0)<0){
+      const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
+      const financeAdvice="URGENT: Demo trading is £"+loss+" below break-even. Recovery plan: (1) increase qualified visits using approved organic pet-community content; (2) improve the visit-to-order conversion by checking the competition page, prize clarity and checkout journey; (3) direct attention to approved competitions with the strongest ticket sales; (4) compare each campaign's attributed clicks and ticket revenue, then recommend pausing any inefficient fictional campaign; (5) review operating cost assumptions and prize reserve before proposing new comps. Break-even requires additional contribution after prize reserve and costs. No prices, budgets, prizes or live settings are changed automatically; owner approval remains required.";
+      await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET status='working',priority='urgent',details=excluded.details,updated_at=excluded.updated_at")
+        .bind("finance-loss-recovery","finance","URGENT: Find a route back to profit","working","urgent",financeAdvice,nowIso(),nowIso()).run();
+      await event(db,"finance-loss-alert-day-"+s.day,"finance_alert","Finance & Reconciliation","Business Director","Negative simulated operating result detected: -£"+loss+". Finance has opened a recovery plan focused on more qualified visits, better conversion, competition sales performance and cost control.",{operatingResult:Number(s.operatingResult||0),loss:Number(loss),recommendations:["increase qualified organic traffic","improve visit-to-order conversion","prioritise best-selling approved competitions","review campaign efficiency","review operating costs and prize reserve"],demoOnly:true});
+    } else {
+      await db.prepare("UPDATE pp_demo_tasks SET status='completed',details='Trading is currently at or above simulated break-even. Continue monitoring sales conversion, campaign efficiency and operating costs.',updated_at=? WHERE task_key='finance-loss-recovery'").bind(nowIso()).run();
+    }
+  
+  s.robotWorkDay=Number(s.day||1);
+  await saveState(db,s);
   if(!s.competitionCreationPaused && Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
   return s;
 }
 export async function demoScheduledTick(db) {
-  await schema(db);
-  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
+  // Before the owner opens Demo HQ, the demo tables do not exist. Avoid running
+  // the full demo schema installer on every idle cron invocation.
+  let existing;
+  try {
+    existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  } catch (error) {
+    if (/no such table/i.test(error?.message || String(error))) return null;
+    throw error;
+  }
   if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
-  return await demoTick(db, "scheduled");
+  // Read the saved state once and pass it into the tick; don't immediately read it again.
+  const state=await getState(db,existing);
+  return await demoTick(db, "scheduled", state);
 }
 
 export async function demoPublicCompetitions(db) {
@@ -443,19 +525,29 @@ export async function demoPublicCompetitions(db) {
   }));
 }
 
+async function ensureInitialLaunchSet(db,s) {
+  if(!s.competitionCreationPaused&&!s.initialLaunchSetCreated){
+    await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
+    for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
+    s.initialLaunchSetCreated=true;
+    await saveState(db,s);
+  }
+  return s;
+}
+export async function demoEnsureLaunch(db) {
+  const s=await getState(db);
+  return await ensureInitialLaunchSet(db,s);
+}
 export async function demoSnapshot(db) {
   const s=await getState(db);
-  // Create the initial launch set only while competition creation is enabled.
-  if(!s.competitionCreationPaused){
-    await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
-    const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
-    for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
+  await ensureInitialLaunchSet(db,s);
+  // One-time repair for older demo records; normal approval flow handles new campaigns.
+  if(!s.legacyCampaignRepairDone){
+    const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
+    for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
+    s.legacyCampaignRepairDone=true;
+    await saveState(db,s);
   }
-  // Recover approved demo competitions whose campaign was left blocked by an earlier
-  // false-positive compliance result. The original approval is already final, so
-  // this repair belongs in the snapshot/reconciliation path, not the approval handler.
-  const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
-  for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
   const [events,tasks,approvals,competitions,campaigns,winners,posts,orders,instantWins,financeRows,withdrawals,robotControls]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 90").all(),
@@ -1285,7 +1377,7 @@ async function control(action,value){const button=action==="paw_contribution"?$(
 $("createTestWithdrawal").onclick=()=>{if(!confirm("Create a fictional £1,250 winner withdrawal request? This is a training scenario only."))return;control("withdrawal_request",{test:true});};
 $("toggleCompetitionCreation").onclick=()=>control("competition_creation",!(currentDemoData?.state?.competitionCreationPaused));
 $("addPaw").onclick=()=>{const amount=Number($("pawAmount").value);if(!Number.isFinite(amount)||amount<=0){alert("Enter an amount greater than £0.");return;}control("paw_contribution",amount).then(()=>{$("pawAmount").value="";});};
-$("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=async e=>{await control("scenario",e.target.value);await control("advance");};$("speed").onchange=async e=>{await control("speed",Number(e.target.value));await control("advance");};$("reset").onclick=async()=>{if(!confirm("Reset the entire fictional demo business and its history? This cannot be undone."))return;const button=$("reset");button.disabled=true;button.textContent="Resetting…";$("runStatus").textContent="● RESETTING DEMO";try{const result=await api("/api/admin/demo/control",{action:"reset"});render(result);$("runStatus").textContent="● RESET COMPLETE";button.textContent="Reset complete";alert("Demo reset successfully. Visitors, sales, members, competitions and demo finance are back to zero. Competition creation remains paused.");}catch(error){$("runStatus").textContent="● RESET FAILED";button.textContent="Try reset again";alert("The demo was NOT reset. "+(error?.message||"Please check your admin session and try again."));}finally{button.disabled=false;}};
+$("pause").onclick=()=>control("pause");$("resume").onclick=()=>control("resume");$("advance").onclick=()=>control("advance");$("scenario").onchange=async e=>{await control("scenario",e.target.value);await control("advance");};$("speed").onchange=async e=>{await control("speed",Number(e.target.value));await control("advance");};$("reset").onclick=async()=>{if(!confirm("Reset the entire fictional demo business and its history? This cannot be undone."))return;const button=$("reset");button.disabled=true;button.textContent="Resetting…";$("runStatus").textContent="● RESETTING DEMO";try{await api("/api/admin/demo/control",{action:"reset"});await refresh();$("runStatus").textContent="● RESET COMPLETE";button.textContent="Reset complete";alert("Demo reset successfully. Visitors, sales, members, competitions and demo finance are back to zero. Competition creation remains paused.");}catch(error){$("runStatus").textContent="● RESET FAILED";button.textContent="Try reset again";alert("The demo was NOT reset. "+(error?.message||"Please check your admin session and try again."));}finally{button.disabled=false;}};
 document.addEventListener("click",event=>{const button=event.target.closest(".app-tabs button[data-app-view]");if(!button)return;event.preventDefault();event.stopPropagation();const view=button.dataset.appView;if(!["home","team","competitions","performance","alerts","more"].includes(view))return;document.body.dataset.appView=view;document.querySelectorAll(".app-tabs button[data-app-view]").forEach(item=>{const active=item===button;item.classList.toggle("active",active);item.setAttribute("aria-current",active?"page":"false");});const wrap=document.querySelector(".wrap");if(wrap)wrap.scrollTo({top:0,behavior:"auto"});});refresh();
 </script></body></html>`;
 }

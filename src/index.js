@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoEnsureLaunch, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -17,6 +17,9 @@ const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store"
 };
+
+// D1 schema creation and compatibility checks run once per database per isolate.
+const schemaSetupByDatabase = new WeakMap();
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {
@@ -140,7 +143,15 @@ async function body(request) {
 }
 
 async function ensureTables(env) {
-  await env.DB.prepare(`
+  const db = env.DB;
+  if (!db) throw new Error("The Paws & Prizes database binding is unavailable.");
+
+  // Schema setup is shared by concurrent requests in this Worker isolate.
+  // Failed setup is cleared so a later request can retry safely.
+  const existingSetup = schemaSetupByDatabase.get(db);
+  if (existingSetup) return existingSetup;
+
+  const setup = (async () => {  await db.prepare(`
     CREATE TABLE IF NOT EXISTS finance_transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       type TEXT NOT NULL CHECK(type IN ('income','expense')),
@@ -153,7 +164,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS site_content (
       content_key TEXT PRIMARY KEY,
       content_value TEXT NOT NULL,
@@ -161,7 +172,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS fund_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       applicant_name TEXT NOT NULL,
@@ -177,10 +188,10 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
-  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  await db.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS site_metrics (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       page_path TEXT NOT NULL,
@@ -188,11 +199,11 @@ async function ensureTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE INDEX IF NOT EXISTS idx_site_metrics_created ON site_metrics(created_at)
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS activity_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       action TEXT NOT NULL,
@@ -201,7 +212,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS finance_pot_movements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       pot_key TEXT NOT NULL,
@@ -213,7 +224,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS customer_payouts (
       id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL,
       amount REAL NOT NULL CHECK(amount > 0), requested_date TEXT NOT NULL, payout_method TEXT NOT NULL DEFAULT '',
@@ -224,7 +235,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS paw_fund_payments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       application_id INTEGER NOT NULL,
@@ -236,10 +247,10 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       competition_id INTEGER NOT NULL,
@@ -256,7 +267,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS staff_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, role_title TEXT NOT NULL DEFAULT '',
       worker_type TEXT NOT NULL CHECK(worker_type IN ('employee','contractor')),
@@ -267,7 +278,7 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS payroll_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER NOT NULL, pay_period TEXT NOT NULL,
       payment_date TEXT NOT NULL, gross_amount REAL NOT NULL DEFAULT 0 CHECK(gross_amount >= 0),
@@ -278,7 +289,7 @@ async function ensureTables(env) {
     )
   `).run();
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS customer_orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_reference TEXT,
@@ -293,16 +304,16 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  const winnerColumns = await env.DB.prepare("PRAGMA table_info(competition_winners)").all();
+  const winnerColumns = await db.prepare("PRAGMA table_info(competition_winners)").all();
   const winnerColumnNames = new Set((winnerColumns.results || []).map(column => column.name));
-  if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await env.DB.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
-  const competitionColumns = await env.DB.prepare("PRAGMA table_info(competitions)").all();
+  if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await db.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
+  const competitionColumns = await db.prepare("PRAGMA table_info(competitions)").all();
   const competitionColumnNames = new Set((competitionColumns.results || []).map(column => column.name));
   if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
-    await env.DB.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
+    await db.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
   }
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL UNIQUE,
@@ -315,13 +326,13 @@ async function ensureTables(env) {
       last_login_at TEXT
     )
   `).run();
-  const testMemberColumns = await env.DB.prepare("PRAGMA table_info(test_members)").all();
+  const testMemberColumns = await db.prepare("PRAGMA table_info(test_members)").all();
   const testMemberColumnNames = new Set((testMemberColumns.results || []).map(column => column.name));
   if (testMemberColumnNames.size && !testMemberColumnNames.has("age_confirmed_at")) {
-    await env.DB.prepare("ALTER TABLE test_members ADD COLUMN age_confirmed_at TEXT").run();
+    await db.prepare("ALTER TABLE test_members ADD COLUMN age_confirmed_at TEXT").run();
   }
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -332,13 +343,13 @@ async function ensureTables(env) {
       UNIQUE(member_id, pet_type)
     )
   `).run();
-  const testPetColumns = await env.DB.prepare("PRAGMA table_info(test_pets)").all();
+  const testPetColumns = await db.prepare("PRAGMA table_info(test_pets)").all();
   const testPetColumnNames = new Set((testPetColumns.results || []).map(column => column.name));
   if (testPetColumnNames.size && !testPetColumnNames.has("is_active")) {
-    await env.DB.prepare("ALTER TABLE test_pets ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0").run();
+    await db.prepare("ALTER TABLE test_pets ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0").run();
   }
 
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_pet_profiles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -357,7 +368,7 @@ async function ensureTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     INSERT INTO test_pet_profiles(member_id,pet_type,pet_name,is_active)
     SELECT old.member_id,old.pet_type,old.pet_name,old.is_active
     FROM test_pets old
@@ -368,7 +379,7 @@ async function ensureTables(env) {
         AND current.pet_name=old.pet_name
     )
   `).run();
-  await env.DB.prepare(`
+  await db.prepare(`
     CREATE TABLE IF NOT EXISTS test_sessions (
       token_hash TEXT PRIMARY KEY,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -377,6 +388,15 @@ async function ensureTables(env) {
     )
   `).run();
 
+  })();
+  schemaSetupByDatabase.set(db, setup);
+
+  try {
+    await setup;
+  } catch (error) {
+    schemaSetupByDatabase.delete(db);
+    throw error;
+  }
 }
 
 
@@ -1457,12 +1477,37 @@ const num = value => Number(value)||0;
 let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
+// Short-lived in-memory GET cache: avoids repeating identical D1 reads during
+// dashboard refreshes while ensuring writes invalidate the affected records.
+const adminReadCache=new Map();
+const ADMIN_READ_CACHE_MS=30000;
+function invalidateAdminReads(path){
+ const base=path.split("?")[0];
+ const parts=base.split("/");
+ const collection=parts.length>=4?parts.slice(0,4).join("/") : base;
+ for(const key of adminReadCache.keys()){
+  const keyBase=key.split("?")[0];
+  if(keyBase===base||keyBase===collection||keyBase.startsWith(base+"/"))adminReadCache.delete(key);
+  // Demo control actions can affect several Robot HQ panels at once.
+  if(base.startsWith("/api/admin/demo/")&&keyBase.startsWith("/api/admin/demo/"))adminReadCache.delete(key);
+ }
+ // Ticket and draw changes also affect competition ticket totals/status.
+ if(collection==="/api/admin/tickets"||collection==="/api/admin/draws")adminReadCache.delete("/api/admin/competitions");
+}
 async function api(path, options={}) {
+ const method=String(options.method||"GET").toUpperCase();
+ const cacheKey=path;
+ if(method==="GET"){
+  const cached=adminReadCache.get(cacheKey);
+  if(cached&&Date.now()-cached.time<ADMIN_READ_CACHE_MS)return cached.data;
+  if(cached)adminReadCache.delete(cacheKey);
+ }else invalidateAdminReads(path);
  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
  let data;
  try{data=await response.json()}catch{data={error:"The server returned an unreadable response."}}
  if(response.status===401 && path!=="/api/admin/session"){location.replace("/admin/login");throw new Error("Please sign in again.")}
  if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+").");
+ if(method==="GET")adminReadCache.set(cacheKey,{time:Date.now(),data});
  return data;
 }
 function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=good?"good":"error"}
@@ -1969,7 +2014,7 @@ async function loadAll(){
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -2324,7 +2369,7 @@ async function logout(){
  try{await fetch("/api/admin/logout",{method:"POST"})}finally{location.replace("/admin/login")}
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
-$("refresh").addEventListener("click",loadAll);
+$("refresh").addEventListener("click",()=>{adminReadCache.clear();loadAll()});
 $("refreshHealth").addEventListener("click",()=>renderHealth());
 $("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
 $("exportFinance").addEventListener("click",()=>{
@@ -2356,6 +2401,7 @@ $("exportFinance").addEventListener("click",()=>{
       section.classList.add("hidden");
     });
     target.classList.remove("hidden");
+    if(name==="business-intelligence" && typeof window.loadBusinessIntelligence==="function") window.loadBusinessIntelligence();
     document.querySelectorAll(".nav[data-view]").forEach(function(button){
       var active=button.getAttribute("data-view")===name;
       button.classList.toggle("active",active);
@@ -2591,7 +2637,9 @@ export default {
         if (!data || typeof data.action !== "string") return json({ error: "Choose a valid demo control." }, 400);
         try {
           await demoControl(env.DB, data.action, data.value, data.requestId);
-          return json(await demoSnapshot(env.DB));
+          // The client performs one explicit state refresh after a successful action.
+          // Returning a full snapshot here caused a second identical 12-query read.
+          return json({ok:true});
         } catch (error) {
           return json({ error: error?.message || "Demo control failed." }, 400);
         }
@@ -2620,7 +2668,7 @@ export default {
         }
         let competition;
         if (isDemo) {
-          await demoSnapshot(env.DB);
+          await demoEnsureLaunch(env.DB);
           competition = await env.DB.prepare("SELECT id,title,status FROM pp_demo_competitions WHERE id=?").bind(demoCompetitionId).first();
           if (!competition) return json({ error: "Demo competition not found." }, 404);
           if (!["awaiting_owner_review","artwork_pending"].includes(competition.status)) {
@@ -3237,7 +3285,7 @@ export default {
         const assetResponse=await env.ASSETS.fetch(request);
         const contentType=assetResponse.headers.get("content-type")||"";
         if(method==="GET" && contentType.includes("text/html") && !path.startsWith("/admin")) {
-          const tracker=`<script>(function(){try{var u=new URL(location.href);var source=u.searchParams.get("utm_source")||u.searchParams.get("source");if(!source&&document.referrer){try{source=new URL(document.referrer).hostname}catch(e){source="referral"}}if(!source)source="direct";fetch("/api/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname,source:source.slice(0,100)}),keepalive:true}).catch(function(){});}catch(e){}})();</script>`;
+          const tracker=`<script>(function(){try{var key="pp_metrics_session_v1";if(sessionStorage.getItem(key))return;var u=new URL(location.href);var source=u.searchParams.get("utm_source")||u.searchParams.get("source");if(!source&&document.referrer){try{source=new URL(document.referrer).hostname}catch(e){source="referral"}}if(!source)source="direct";sessionStorage.setItem(key,"1");fetch("/api/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname,source:source.slice(0,100)}),keepalive:true}).catch(function(){sessionStorage.removeItem(key);});}catch(e){}})();</script>`;
           return new HTMLRewriter().on("body",{element(el){el.append(tracker,{html:true});}}).transform(assetResponse);
         }
         return assetResponse;
@@ -3250,6 +3298,16 @@ export default {
     }
   },
 
-  // Intentionally no background demo work: owner-triggered actions only.
-  async scheduled() {}
+  // Run the private simulator in measured five-minute steps. It only advances an
+  // already-started demo trial; it never creates live entries, spends real money,
+  // contacts customers, or publishes to external platforms.
+  async scheduled(controller, env) {
+    if (!env.DB) return;
+    try {
+      await demoScheduledTick(env.DB);
+    } catch (error) {
+      console.error("Paws & Prizes demo scheduled tick failed:", error?.message || String(error));
+      throw error;
+    }
+  }
 };
