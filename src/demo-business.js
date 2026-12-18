@@ -403,7 +403,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const autoPaw=paw.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
   // Robot task and hand-off summaries are daily snapshots, not hourly writes.
-  // The business_tick event above still records every simulated hour.
+  // The business_tick event records each scheduled trading cycle.
   const robotWorkDue=Number(s.robotWorkDay||0)!==Number(s.day||1);
   if(robotWorkDue){
     const handoffs=[
