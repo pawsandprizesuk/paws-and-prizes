@@ -1477,12 +1477,30 @@ const num = value => Number(value)||0;
 let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
+// Short-lived in-memory GET cache: avoids repeating identical D1 reads during
+// dashboard refreshes while ensuring writes invalidate the affected records.
+const adminReadCache=new Map();
+const ADMIN_READ_CACHE_MS=30000;
+function invalidateAdminReads(path){
+ const base=path.split("?")[0];
+ adminReadCache.delete(base);
+ // Ticket and draw changes also affect competition ticket totals/status.
+ if(base==="/api/admin/tickets"||base==="/api/admin/draws")adminReadCache.delete("/api/admin/competitions");
+}
 async function api(path, options={}) {
+ const method=String(options.method||"GET").toUpperCase();
+ const cacheKey=path.split("?")[0];
+ if(method==="GET"){
+  const cached=adminReadCache.get(cacheKey);
+  if(cached&&Date.now()-cached.time<ADMIN_READ_CACHE_MS)return cached.data;
+  if(cached)adminReadCache.delete(cacheKey);
+ }else invalidateAdminReads(path);
  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
  let data;
  try{data=await response.json()}catch{data={error:"The server returned an unreadable response."}}
  if(response.status===401 && path!=="/api/admin/session"){location.replace("/admin/login");throw new Error("Please sign in again.")}
  if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+").");
+ if(method==="GET")adminReadCache.set(cacheKey,{time:Date.now(),data});
  return data;
 }
 function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=good?"good":"error"}
@@ -2344,7 +2362,7 @@ async function logout(){
  try{await fetch("/api/admin/logout",{method:"POST"})}finally{location.replace("/admin/login")}
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
-$("refresh").addEventListener("click",loadAll);
+$("refresh").addEventListener("click",()=>{adminReadCache.clear();loadAll()});
 $("refreshHealth").addEventListener("click",()=>renderHealth());
 $("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
 $("exportFinance").addEventListener("click",()=>{
