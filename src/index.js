@@ -2781,12 +2781,11 @@ export default {
 
         if (adminMetrics) {
           if(method!=="GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
-          const totals=await env.DB.prepare("SELECT COUNT(*) AS page_views, SUM(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_7d, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS views_30d FROM site_metrics").first();
+          const totals=await env.DB.prepare("SELECT COUNT(*) AS page_views, SUM(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_7d, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS views_30d, (SELECT COUNT(*) FROM test_members) AS private_test_accounts, (SELECT SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) FROM test_members) AS test_accounts_30d FROM site_metrics").first();
           const pages=await env.DB.prepare("SELECT page_path,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY page_path ORDER BY views DESC LIMIT 8").all();
           const sources=await env.DB.prepare("SELECT traffic_source,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY traffic_source ORDER BY views DESC LIMIT 8").all();
           const daily=await env.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").all();
-          const signups=await env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS last_30d FROM test_members").first();
-          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages:pages.results||[],sources:sources.results||[],daily_views:daily.results||[],private_test_accounts:Number(signups?.total||0),test_accounts_30d:Number(signups?.last_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
+          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages:pages.results||[],sources:sources.results||[],daily_views:daily.results||[],private_test_accounts:Number(totals?.private_test_accounts||0),test_accounts_30d:Number(totals?.test_accounts_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
         }
 
         if (adminTestMembers) {
