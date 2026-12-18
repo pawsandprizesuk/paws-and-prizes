@@ -271,7 +271,7 @@ export async function demoTick(db, source="scheduled") {
           NULL AS status,NULL AS total_prize_value
         FROM pp_demo_entries e INNER JOIN pp_demo_competitions c ON c.competition_key=e.competition_key
         WHERE c.status IN ('owner_approved_demo','open_demo')
-        ORDER BY competition_key,ticket_number
+        ORDER BY 3,4
       `).all()
     : {results:[]};
   const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map(),occupiedTicketsByCompetition=new Map();
