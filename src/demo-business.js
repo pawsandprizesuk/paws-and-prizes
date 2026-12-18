@@ -464,19 +464,7 @@ export async function demoScheduledTick(db) {
 export async function demoPublicCompetitions(db) {
   await schema(db);
   // Restrict public-facing reads to competitions that are actually visible.
-  // Aggregate sold tickets once instead of running a correlated count per competition.
-  const result=await db.prepare(`
-    SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold
-    FROM pp_demo_competitions c
-    LEFT JOIN (
-      SELECT competition_key,COUNT(*) AS tickets_sold
-      FROM pp_demo_entries
-      WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
-      GROUP BY competition_key
-    ) e ON e.competition_key=c.competition_key
-    WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo')
-    ORDER BY c.id DESC
-  `).all();
+  const result=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY id DESC").all();
   const prizeRows=await db.prepare(`
     SELECT 'winner' AS kind,competition_key,ticket_number,customer_name,prize,drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
@@ -487,16 +475,19 @@ export async function demoPublicCompetitions(db) {
       prize_label,prize_value,emoji,status,winner_name,won_at
     FROM pp_demo_instant_wins
     WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    UNION ALL
+    SELECT 'entry' AS kind,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
+      NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
+    FROM pp_demo_entries
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
     ORDER BY competition_key,ticket_number
   `).all();
-  const winners=new Map(),instantWins=new Map();
+  const winners=new Map(),instantWins=new Map(),entriesByCompetition=new Map();
   for(const row of prizeRows.results||[]){
     if(row.kind==="winner"){if(!winners.has(row.competition_key))winners.set(row.competition_key,row);}
-    else{if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
+    else if(row.kind==="instant"){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
+    else{if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));}
   }
-  const entryRows=await db.prepare("SELECT competition_key,ticket_number FROM pp_demo_entries WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo')) ORDER BY competition_key,ticket_number").all();
-  const entriesByCompetition=new Map();
-  for(const row of entryRows.results||[]){if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));}
   return (result.results||[]).map(c=>({
     ticket_statuses:{
       sold:entriesByCompetition.get(c.competition_key)||[],
@@ -505,7 +496,7 @@ export async function demoPublicCompetitions(db) {
     },
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
-    ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:Number(c.tickets_sold||0),
+    ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:(entriesByCompetition.get(c.competition_key)||[]).length,
     tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),status:c.status,
     published_at:c.published_at||c.created_at,winner:winners.get(c.competition_key)||null,
     instant_wins:instantWins.get(c.competition_key)||[],financial:JSON.parse(c.financial_json||"{}"),demo_only:true
