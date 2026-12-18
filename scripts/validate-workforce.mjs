@@ -63,5 +63,7 @@ assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A 
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
+const demoControlRoute = workerSource.slice(workerSource.indexOf('if (path === "/api/admin/demo/control"'), workerSource.indexOf('if (path === "/admin/creative-studio"'));
+assert.ok(demoControlRoute.includes('return json({ok:true})') && !demoControlRoute.includes("demoSnapshot(env.DB)"), "Demo controls must not return a full snapshot that the client immediately fetches again.");
 
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
