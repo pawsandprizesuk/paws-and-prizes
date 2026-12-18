@@ -40,6 +40,9 @@ assert.ok(demoSource.includes("robotWorkDay") && demoSource.includes("if(robotWo
 assert.ok(demoSource.includes('"robot-task:"+robot') && demoSource.includes("ON CONFLICT(task_key) DO UPDATE"), "Robot HQ must reuse one persistent task record per robot instead of growing duplicate task rows.");
 assert.ok(demoSource.includes("demoTick(db, source=\"scheduled\", initialState=null)") && demoSource.includes('demoTick(db, "scheduled", state)'), "A scheduled demo tick must reuse its already-read state instead of querying it twice.");
 assert.ok(demoSource.includes("initialLaunchSetCreated") && demoSource.includes("legacyCampaignRepairDone"), "Demo launch preparation and legacy campaign repair must run once, not on every dashboard refresh.");
+assert.ok(demoSource.includes('if(s.hasPendingWinnerFulfilment!==false)') && demoSource.includes('s.hasPendingWinnerFulfilment=true'), "Winner fulfilment rows must only be scanned while work is outstanding, and new winners must re-enable the scan.");
+assert.ok(demoSource.includes('if(s.hasPendingInstantWinFulfilment!==false)') && demoSource.includes('s.hasPendingInstantWinFulfilment=true'), "Instant-win fulfilment rows must only be scanned while work is outstanding, and new wins must re-enable the scan.");
+assert.ok(demoSource.includes("s.hasPendingWinnerFulfilment=winnerFulfilmentStillPending") && demoSource.includes("s.hasPendingInstantWinFulfilment=instantFulfilmentStillPending"), "Fulfilment scan flags must clear when all mock payouts have completed.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
