@@ -216,7 +216,7 @@ export async function demoTick(db, source="scheduled") {
       postsByCampaign.get(row.campaign_key).push({id:row.post_id,post_key:row.post_key,platform:row.platform,status:row.post_status,reach:row.post_reach,clicks:row.post_clicks});
     }
   }
-  for(const campaign of activeCampaigns.results||[]){
+  for(const campaign of activeCampaigns){
     const campaignPosts=postsByCampaign.get(campaign.campaign_key)||[];
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
