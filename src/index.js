@@ -1726,9 +1726,13 @@ function renderMoneyPots(){
  const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
-async function loadBusinessIntelligence(){
+async let lastBusinessMetricsRefresh=0;
+function loadBusinessIntelligence(force=false){
+ const now=Date.now();
+ if(!force && now-lastBusinessMetricsRefresh<60000) return;
  try{
   const d=await api("/api/admin/metrics");
+  lastBusinessMetricsRefresh=Date.now();
   $("biViewsAll").textContent=Number(d.page_views||0).toLocaleString("en-GB");
   $("biViews7").textContent=Number(d.views_7d||0).toLocaleString("en-GB");
   $("biViews30").textContent=Number(d.views_30d||0).toLocaleString("en-GB");
