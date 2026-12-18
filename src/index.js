@@ -139,7 +139,23 @@ async function body(request) {
   }
 }
 
-async function ensureTables(env) {
+// D1 schema setup is process-local and shared by concurrent requests. Without this
+// guard every API request reruns CREATE IF NOT EXISTS and PRAGMA checks, adding
+// avoidable D1 operations to normal customer, admin and simulator traffic.
+let tablesReadyPromise = null;
+
+function ensureTables(env) {
+  if (!tablesReadyPromise) {
+    tablesReadyPromise = initializeTables(env).catch(error => {
+      // Permit a later request to retry if the first initialization failed.
+      tablesReadyPromise = null;
+      throw error;
+    });
+  }
+  return tablesReadyPromise;
+}
+
+async function initializeTables(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS finance_transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
