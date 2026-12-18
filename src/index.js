@@ -2782,10 +2782,17 @@ export default {
         if (adminMetrics) {
           if(method!=="GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
           const totals=await env.DB.prepare("SELECT COUNT(*) AS page_views, SUM(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_7d, SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS views_30d, (SELECT COUNT(*) FROM test_members) AS private_test_accounts, (SELECT SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) FROM test_members) AS test_accounts_30d FROM site_metrics").first();
-          const pages=await env.DB.prepare("SELECT page_path,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY page_path ORDER BY views DESC LIMIT 8").all();
-          const sources=await env.DB.prepare("SELECT traffic_source,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY traffic_source ORDER BY views DESC LIMIT 8").all();
-          const daily=await env.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-29 days') GROUP BY date(created_at) ORDER BY day ASC").all();
-          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages:pages.results||[],sources:sources.results||[],daily_views:daily.results||[],private_test_accounts:Number(totals?.private_test_accounts||0),test_accounts_30d:Number(totals?.test_accounts_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
+          const breakdown=await env.DB.prepare("SELECT 'page' AS kind,page_path AS label,NULL AS day,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY page_path UNION ALL SELECT 'source' AS kind,traffic_source AS label,NULL AS day,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-30 days') GROUP BY traffic_source UNION ALL SELECT 'daily' AS kind,NULL AS label,date(created_at) AS day,COUNT(*) AS views FROM site_metrics WHERE created_at >= datetime('now','-29 days') GROUP BY date(created_at)").all();
+          const top_pages=[],sources=[],daily_views=[];
+          for(const row of breakdown.results||[]){
+            if(row.kind==="page")top_pages.push({page_path:row.label,views:Number(row.views||0)});
+            else if(row.kind==="source")sources.push({traffic_source:row.label,views:Number(row.views||0)});
+            else if(row.kind==="daily")daily_views.push({day:row.day,views:Number(row.views||0)});
+          }
+          top_pages.sort((a,b)=>b.views-a.views);top_pages.splice(8);
+          sources.sort((a,b)=>b.views-a.views);sources.splice(8);
+          daily_views.sort((a,b)=>String(a.day).localeCompare(String(b.day)));
+          return json({page_views:Number(totals?.page_views||0),views_7d:Number(totals?.views_7d||0),views_30d:Number(totals?.views_30d||0),top_pages,sources,daily_views,private_test_accounts:Number(totals?.private_test_accounts||0),test_accounts_30d:Number(totals?.test_accounts_30d||0),note:"Page views are recorded without cookies or personal identifiers. They are not unique visitors. Registrations shown here are private test accounts only."});
         }
 
         if (adminTestMembers) {
