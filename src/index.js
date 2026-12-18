@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoEnsureLaunch } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoEnsureLaunch, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -3298,6 +3298,16 @@ export default {
     }
   },
 
-  // Intentionally no background demo work: owner-triggered actions only.
-  async scheduled() {}
+  // Run the private simulator in measured five-minute steps. It only advances an
+  // already-started demo trial; it never creates live entries, spends real money,
+  // contacts customers, or publishes to external platforms.
+  async scheduled(controller, env) {
+    if (!env.DB) return;
+    try {
+      await demoScheduledTick(env.DB);
+    } catch (error) {
+      console.error("Paws & Prizes demo scheduled tick failed:", error?.message || String(error));
+      throw error;
+    }
+  }
 };
