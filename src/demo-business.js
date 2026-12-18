@@ -516,7 +516,7 @@ export async function demoSnapshot(db) {
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
   const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
-  const [activityRows,competitionRows,campaigns,winners,posts,orders,instantWins,withdrawals,robotControls]=await Promise.all([
+  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,robotControls]=await Promise.all([
     db.prepare(`
       SELECT 'event' AS kind,id,event_type,actor,target,message,NULL AS robot,NULL AS title,NULL AS status,NULL AS priority,NULL AS details,NULL AS approval_key,NULL AS category,created_at,NULL AS updated_at
       FROM (SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25)
@@ -528,11 +528,25 @@ export async function demoSnapshot(db) {
       FROM (SELECT id,approval_key,category,title,details,status,created_at FROM pp_demo_approvals ORDER BY id DESC LIMIT 20)
     `).all(),
     db.prepare("WITH recent AS (SELECT * FROM pp_demo_competitions ORDER BY id DESC LIMIT 50), entry_totals AS (SELECT competition_key,COUNT(*) AS tickets_sold FROM pp_demo_entries WHERE competition_key IN (SELECT competition_key FROM recent) GROUP BY competition_key), order_totals AS (SELECT competition_key,COALESCE(SUM(amount),0) AS revenue,COUNT(*) AS order_count FROM pp_demo_orders WHERE competition_key IN (SELECT competition_key FROM recent) GROUP BY competition_key), campaign_totals AS (SELECT competition_key,COALESCE(SUM(spent_total),0) AS marketing_spend FROM pp_demo_campaigns WHERE competition_key IN (SELECT competition_key FROM recent) GROUP BY competition_key), instant_totals AS (SELECT competition_key,COALESCE(SUM(prize_value),0) AS instant_prize_cost,COALESCE(SUM(CASE WHEN fulfilment_status='mock_delivered' THEN prize_value ELSE 0 END),0) AS instant_prizes_paid FROM pp_demo_instant_wins WHERE competition_key IN (SELECT competition_key FROM recent) GROUP BY competition_key), winner_totals AS (SELECT competition_key,MAX(CASE WHEN fulfilment_status='mock_delivered' THEN 1 ELSE 0 END) AS main_prize_delivered FROM pp_demo_winners WHERE competition_key IN (SELECT competition_key FROM recent) GROUP BY competition_key) SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold,COALESCE(o.revenue,0) AS revenue,COALESCE(o.order_count,0) AS order_count,COALESCE(m.marketing_spend,0) AS marketing_spend,COALESCE(i.instant_prize_cost,0) AS instant_prize_cost,COALESCE(i.instant_prizes_paid,0) AS instant_prizes_paid,CASE WHEN COALESCE(w.main_prize_delivered,0)=1 THEN c.prize_value ELSE 0 END AS main_prize_paid FROM recent c LEFT JOIN entry_totals e ON e.competition_key=c.competition_key LEFT JOIN order_totals o ON o.competition_key=c.competition_key LEFT JOIN campaign_totals m ON m.competition_key=c.competition_key LEFT JOIN instant_totals i ON i.competition_key=c.competition_key LEFT JOIN winner_totals w ON w.competition_key=c.competition_key ORDER BY c.id DESC").all(),
-    db.prepare("SELECT * FROM pp_demo_campaigns ORDER BY id DESC LIMIT 20").all(),
-    db.prepare("SELECT * FROM pp_demo_winners ORDER BY id DESC LIMIT 20").all(),
-    db.prepare("SELECT * FROM pp_demo_posts ORDER BY id DESC LIMIT 20").all(),
+    db.prepare(`
+      SELECT 'campaign' AS kind,id,campaign_key,competition_key,name,daily_budget,status,spend_day,spent_today,spent_total,created_at,
+        NULL AS post_key,NULL AS platform,NULL AS caption,NULL AS creative_brief,NULL AS reach,NULL AS clicks,NULL AS updated_at
+      FROM (SELECT * FROM pp_demo_campaigns ORDER BY id DESC LIMIT 20)
+      UNION ALL
+      SELECT 'post' AS kind,id,campaign_key,NULL AS competition_key,NULL AS name,NULL AS daily_budget,status,NULL AS spend_day,NULL AS spent_today,NULL AS spent_total,created_at,
+        post_key,platform,caption,creative_brief,reach,clicks,updated_at
+      FROM (SELECT * FROM pp_demo_posts ORDER BY id DESC LIMIT 20)
+    `).all(),
+    db.prepare(`
+      SELECT 'winner' AS kind,id,competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,notified_at,fulfilment_status,drawn_sim_hours,
+        NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS winner_name,NULL AS winner_email,NULL AS won_at
+      FROM (SELECT * FROM pp_demo_winners ORDER BY id DESC LIMIT 20)
+      UNION ALL
+      SELECT 'instant' AS kind,id,competition_key,ticket_number,NULL AS customer_name,NULL AS customer_email,NULL AS prize,status,NULL AS drawn_at,NULL AS notified_at,fulfilment_status,won_sim_hours,
+        prize_label,prize_value,emoji,winner_name,winner_email,won_at
+      FROM pp_demo_instant_wins
+    `).all(),
     db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
-    db.prepare("SELECT competition_key,ticket_number,prize_label,prize_value,emoji,status,winner_name,won_at FROM pp_demo_instant_wins ORDER BY prize_value DESC,ticket_number").all(),
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
     db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
   ]);
@@ -542,8 +556,14 @@ export async function demoSnapshot(db) {
   const approvals={results:activity.filter(row=>row.kind==="approval").sort((a,b)=>b.id-a.id)};
   const financeRows=competitionRows;
   const competitions={results:(competitionRows.results||[]).slice(0,20)};
+  const marketing=marketingRows.results||[];
+  const campaigns={results:marketing.filter(row=>row.kind==="campaign").map(({kind,...row})=>row).sort((a,b)=>b.id-a.id)};
+  const posts={results:marketing.filter(row=>row.kind==="post").map(({kind,...row})=>row).sort((a,b)=>b.id-a.id)};
+  const prizeActivity=winnerRows.results||[];
+  const winners={results:prizeActivity.filter(row=>row.kind==="winner").map(({kind,prize_label,prize_value,emoji,winner_name,winner_email,won_at,...row})=>row).sort((a,b)=>b.id-a.id)};
+  const instantWins={results:prizeActivity.filter(row=>row.kind==="instant").map(({kind,customer_name,customer_email,prize,drawn_at,notified_at,drawn_sim_hours,...row})=>row).sort((a,b)=>Number(b.prize_value||0)-Number(a.prize_value||0)||Number(a.ticket_number)-Number(b.ticket_number))};
   const instantWinsByCompetition=new Map();
-  for(const row of instantWins.results||[]){if(!instantWinsByCompetition.has(row.competition_key))instantWinsByCompetition.set(row.competition_key,[]);instantWinsByCompetition.get(row.competition_key).push(row);}
+  for(const row of instantWins.results){if(!instantWinsByCompetition.has(row.competition_key))instantWinsByCompetition.set(row.competition_key,[]);instantWinsByCompetition.get(row.competition_key).push(row);}
   const competitionFinance=(financeRows.results||[]).map(row=>{
     const sold=Number(row.tickets_sold||0),revenue=Number(row.revenue||0),ordersCount=Number(row.order_count||0),fees=Number((revenue*.015+ordersCount*.20).toFixed(2));
     const totalPrize=Number(row.prize_value||0)+Number(row.instant_prize_cost||0),prizeCostRecognized=Number((Math.max(0,sold)/Math.max(1,Number(row.ticket_limit||1))*totalPrize).toFixed(2)),prizePaid=Number(row.instant_prizes_paid||0)+Number(row.main_prize_paid||0),reserve=Math.max(0,Number((prizeCostRecognized-prizePaid).toFixed(2)));
