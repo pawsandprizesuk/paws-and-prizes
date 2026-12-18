@@ -402,11 +402,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
-  // Robot task and hand-off summaries are daily snapshots, not hourly writes.
-  // The business_tick event records each scheduled trading cycle.
-  const robotWorkDue=Number(s.robotWorkDay||0)!==Number(s.day||1);
-  if(robotWorkDue){
-    const handoffs=[
+  // Keep robot collaboration and task history active on every simulator trading cycle.
+  // These are fictional records only; each cycle receives its own idempotent task keys.
+  const handoffs=[
       ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
       ["Finance & Reconciliation","Competition Operations","Reserve summary is ready; check proposal downside against covered costs."],
       ["Competition Operations","Safety & Compliance","The fictional competition checklist needs a policy review; no public launch is authorised."],
@@ -458,11 +456,12 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     ];
     const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
     const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
-    for(const [robot,title,status,priority,details] of work){
-      if(pausedRobotIds.has(robot)) continue;
-      await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET title=excluded.title,status=excluded.status,priority=excluded.priority,details=excluded.details,updated_at=excluded.updated_at")
-        .bind("robot-task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
-    }
+    const taskTime=nowIso();
+    const taskWrites=work.filter(([robot])=>!pausedRobotIds.has(robot)).map(([robot,title,status,priority,details])=>
+      db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(key+":task:"+robot,robot,title,status,priority,details,taskTime,taskTime)
+    );
+    if(taskWrites.length) await db.batch(taskWrites);
     // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
     if(Number(s.operatingResult||0)<0){
       const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
@@ -474,9 +473,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("UPDATE pp_demo_tasks SET status='completed',details='Trading is currently at or above simulated break-even. Continue monitoring sales conversion, campaign efficiency and operating costs.',updated_at=? WHERE task_key='finance-loss-recovery'").bind(nowIso()).run();
     }
   
-    s.robotWorkDay=Number(s.day||1);
-    await saveState(db,s);
-  }
+  s.robotWorkDay=Number(s.day||1);
+  await saveState(db,s);
   if(!s.competitionCreationPaused && Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
   return s;
 }
