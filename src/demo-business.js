@@ -471,15 +471,22 @@ export async function demoPublicCompetitions(db) {
   }));
 }
 
-export async function demoSnapshot(db) {
-  const s=await getState(db);
-  // Build the initial demo launch set once, not on every Robot HQ refresh.
+async function ensureInitialLaunchSet(db,s) {
   if(!s.competitionCreationPaused&&!s.initialLaunchSetCreated){
     await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
     for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
     s.initialLaunchSetCreated=true;
     await saveState(db,s);
   }
+  return s;
+}
+export async function demoEnsureLaunch(db) {
+  const s=await getState(db);
+  return await ensureInitialLaunchSet(db,s);
+}
+export async function demoSnapshot(db) {
+  const s=await getState(db);
+  await ensureInitialLaunchSet(db,s);
   // One-time repair for older demo records; normal approval flow handles new campaigns.
   if(!s.legacyCampaignRepairDone){
     const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
