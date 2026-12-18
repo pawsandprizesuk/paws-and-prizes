@@ -202,13 +202,19 @@ export async function demoTick(db, source="scheduled") {
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
-  const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
-  // Fetch eligible posts for all active campaigns in one read, not one read per campaign.
-  const activePosts=await db.prepare("SELECT p.* FROM pp_demo_posts p INNER JOIN pp_demo_campaigns c ON c.campaign_key=p.campaign_key WHERE c.status IN ('scheduled_demo','active') AND p.status IN ('approved_demo','published_demo') ORDER BY c.id,p.id").all();
-  const postsByCampaign=new Map();
-  for(const post of activePosts.results||[]){
-    if(!postsByCampaign.has(post.campaign_key))postsByCampaign.set(post.campaign_key,[]);
-    postsByCampaign.get(post.campaign_key).push(post);
+  // One LEFT JOIN loads active campaigns and their eligible posts together.
+  // LEFT JOIN preserves campaigns with no approved posts, so budget/status updates still run.
+  const campaignRows=await db.prepare("SELECT c.*,p.id AS post_id,p.post_key,p.platform,p.status AS post_status,p.reach AS post_reach,p.clicks AS post_clicks FROM pp_demo_campaigns c LEFT JOIN pp_demo_posts p ON p.campaign_key=c.campaign_key AND p.status IN ('approved_demo','published_demo') WHERE c.status IN ('scheduled_demo','active') ORDER BY c.id,p.id").all();
+  const activeCampaigns=[],postsByCampaign=new Map(),campaignsSeen=new Set();
+  for(const row of campaignRows.results||[]){
+    if(!campaignsSeen.has(row.id)){
+      campaignsSeen.add(row.id);
+      activeCampaigns.push(row);
+    }
+    if(row.post_id!==null && row.post_id!==undefined){
+      if(!postsByCampaign.has(row.campaign_key))postsByCampaign.set(row.campaign_key,[]);
+      postsByCampaign.get(row.campaign_key).push({id:row.post_id,post_key:row.post_key,platform:row.platform,status:row.post_status,reach:row.post_reach,clicks:row.post_clicks});
+    }
   }
   for(const campaign of activeCampaigns.results||[]){
     const campaignPosts=postsByCampaign.get(campaign.campaign_key)||[];
