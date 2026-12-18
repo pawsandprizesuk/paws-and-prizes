@@ -201,13 +201,23 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
-  const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
-  for(const campaign of activeCampaigns.results||[]){
-    const posts=await db.prepare("SELECT * FROM pp_demo_posts WHERE campaign_key=? AND status IN ('approved_demo','published_demo')").bind(campaign.campaign_key).all();
+  // Fetch active campaigns and their eligible posts together to avoid one
+  // additional D1 read for every campaign on every simulated tick.
+  const activeCampaignRows=await db.prepare("SELECT c.id AS campaign_id,c.campaign_key,c.daily_budget,c.status AS campaign_status,c.spend_day,c.spent_today,p.id AS post_id,p.post_key,p.platform FROM pp_demo_campaigns c LEFT JOIN pp_demo_posts p ON p.campaign_key=c.campaign_key AND p.status IN ('approved_demo','published_demo') WHERE c.status IN ('scheduled_demo','active') ORDER BY c.id,p.id").all();
+  const campaignMap=new Map();
+  for(const row of activeCampaignRows.results||[]){
+    let campaign=campaignMap.get(row.campaign_id);
+    if(!campaign){
+      campaign={id:row.campaign_id,campaign_key:row.campaign_key,daily_budget:row.daily_budget,status:row.campaign_status,spend_day:row.spend_day,spent_today:row.spent_today,posts:[]};
+      campaignMap.set(row.campaign_id,campaign);
+    }
+    if(row.post_id!==null)campaign.posts.push({id:row.post_id,post_key:row.post_key,platform:row.platform});
+  }
+  for(const campaign of campaignMap.values()){
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
-    for(const post of posts.results||[]){
+    for(const post of campaign.posts){
       const postRoll=roll(key+":"+post.post_key);
       const reach=Math.max(1,Math.round((22+postRoll*68)*campaignHours));
       const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
@@ -216,7 +226,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     }
     await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
     if(campaign.status==="scheduled_demo"){
-      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:(posts.results||[]).map(p=>p.platform),demoOnly:true});
+      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaign.posts.map(p=>p.platform),demoOnly:true});
       await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
     }
   }
