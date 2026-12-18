@@ -139,7 +139,7 @@ async function body(request) {
   }
 }
 
-async function ensureTables(env) {
+async function createTablesOnce(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS finance_transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -379,6 +379,22 @@ async function ensureTables(env) {
 
 }
 
+// D1 schema setup and legacy migrations run once per Worker isolate, not on
+// every API request. Failed setup is evicted so a later request can retry.
+const tableSetupPromises = new WeakMap();
+async function ensureTables(env) {
+  const db = env.DB;
+  if (!db) return;
+  let setup = tableSetupPromises.get(db);
+  if (!setup) {
+    setup = createTablesOnce(env);
+    tableSetupPromises.set(db, setup);
+    setup.catch(() => {
+      if (tableSetupPromises.get(db) === setup) tableSetupPromises.delete(db);
+    });
+  }
+  await setup;
+}
 
 const TEST_COOKIE = "pp_test_session";
 const TEST_SESSION_SECONDS = 60 * 60 * 24 * 7;
