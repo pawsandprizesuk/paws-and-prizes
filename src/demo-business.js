@@ -215,7 +215,7 @@ export async function demoTick(db, source="scheduled") {
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
-    for(const post of posts.results||[]){
+    for(const post of campaignPosts){
       const postRoll=roll(key+":"+post.post_key);
       const reach=Math.max(1,Math.round((22+postRoll*68)*campaignHours));
       const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
