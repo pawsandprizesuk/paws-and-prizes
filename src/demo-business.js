@@ -466,17 +466,17 @@ export async function demoPublicCompetitions(db) {
   // Restrict public-facing reads to competitions that are actually visible.
   const result=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY id DESC").all();
   const prizeRows=await db.prepare(`
-    SELECT 'winner' AS kind,competition_key,ticket_number,customer_name,prize,drawn_at,
+    SELECT 'winner' AS kind,id AS record_id,competition_key,ticket_number,customer_name,prize,drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
     FROM pp_demo_winners
     WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
     UNION ALL
-    SELECT 'instant' AS kind,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
+    SELECT 'instant' AS kind,id AS record_id,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
       prize_label,prize_value,emoji,status,winner_name,won_at
     FROM pp_demo_instant_wins
     WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
     UNION ALL
-    SELECT 'entry' AS kind,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
+    SELECT 'entry' AS kind,id AS record_id,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
     FROM pp_demo_entries
     WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
@@ -484,10 +484,11 @@ export async function demoPublicCompetitions(db) {
   `).all();
   const winners=new Map(),instantWins=new Map(),entriesByCompetition=new Map();
   for(const row of prizeRows.results||[]){
-    if(row.kind==="winner"){if(!winners.has(row.competition_key))winners.set(row.competition_key,row);}
+    if(row.kind==="winner"){const current=winners.get(row.competition_key);if(!current||Number(row.record_id)>Number(current.record_id))winners.set(row.competition_key,row);}
     else if(row.kind==="instant"){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
     else{if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));}
   }
+  for(const rows of instantWins.values())rows.sort((a,b)=>Number(b.prize_value||0)-Number(a.prize_value||0)||Number(a.ticket_number)-Number(b.ticket_number));
   return (result.results||[]).map(c=>({
     ticket_statuses:{
       sold:entriesByCompetition.get(c.competition_key)||[],
