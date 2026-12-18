@@ -2880,11 +2880,11 @@ export default {
           if(method==="POST"){
             const d=await body(request),cid=Number(d?.competition_id),nums=d?.ticket_numbers;
             if(!Number.isInteger(cid)||cid<1||!Array.isArray(nums)||!nums.length||nums.length>500||typeof d.customer_name!=="string"||!d.customer_name.trim()||typeof d.customer_email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.customer_email)||typeof d.order_reference!=="string"||typeof d.payment_reference!=="string")return json({error:"Check the customer, order and ticket details."},400);
-            const c=await env.DB.prepare("SELECT id,status,ticket_quantity,tickets_sold FROM competitions WHERE id=?").bind(cid).first();
+            const c=await env.DB.prepare("SELECT id,status,ticket_quantity,tickets_sold,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=competitions.id) AS draw_complete FROM competitions WHERE id=?").bind(cid).first();
             if(!c||!["live","closed"].includes(c.status))return json({error:"Tickets can only be recorded against a live or closed competition."},400);
             const list=nums.map(Number),unique=[...new Set(list)];
             if(unique.length!==list.length||unique.some(n=>!Number.isInteger(n)||n<1||n>Number(c.ticket_quantity)))return json({error:"Ticket numbers must be unique whole numbers within the competition range."},400);
-            if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"The draw is complete; entries are locked."},409);
+            if(c.draw_complete)return json({error:"The draw is complete; entries are locked."},409);
             const exists=await env.DB.prepare("SELECT id FROM competition_entries WHERE competition_id=? AND ticket_number IN ("+unique.map(()=>"?").join(",")+")").bind(cid,...unique).all();
             if((exists.results||[]).length)return json({error:"One or more ticket numbers are already assigned."},409);
             await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
@@ -2898,9 +2898,9 @@ export default {
         if(ticketMatch&&method==="PATCH"){
           const data=await body(request);
           if(!data||!["eligible","void","refunded"].includes(data.entry_status))return json({error:"Choose eligible, void or refunded."},400);
-          const entry=await env.DB.prepare("SELECT id,competition_id FROM competition_entries WHERE id=?").bind(Number(ticketMatch[1])).first();
+          const entry=await env.DB.prepare("SELECT e.id,e.competition_id,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=e.competition_id) AS draw_complete FROM competition_entries e WHERE e.id=?").bind(Number(ticketMatch[1])).first();
           if(!entry)return json({error:"Ticket entry not found."},404);
-          if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(entry.competition_id).first())return json({error:"The draw is complete. Ticket entries are locked."},409);
+          if(entry.draw_complete)return json({error:"The draw is complete. Ticket entries are locked."},409);
           await env.DB.prepare("UPDATE competition_entries SET entry_status=? WHERE id=?").bind(data.entry_status,entry.id).run();
           await env.DB.prepare("UPDATE competitions SET tickets_sold=(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible') WHERE id=?").bind(entry.competition_id,entry.competition_id).run();
           await logActivity(env,"Ticket entry status updated","Entry #"+entry.id+" · "+data.entry_status);
