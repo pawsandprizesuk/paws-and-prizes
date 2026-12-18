@@ -1726,8 +1726,8 @@ function renderMoneyPots(){
  const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
-async let lastBusinessMetricsRefresh=0;
-function loadBusinessIntelligence(force=false){
+let lastBusinessMetricsRefresh=0;
+async function loadBusinessIntelligence(force=false){
  const now=Date.now();
  if(!force && now-lastBusinessMetricsRefresh<60000) return;
  try{
