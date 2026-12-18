@@ -248,11 +248,13 @@ export async function demoTick(db, source="scheduled") {
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
-    const soldRow=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
-    const sold=Number(soldRow?.n||0),cap=Math.max(0,Number(comp.ticket_limit)-sold);
-    if(!cap)continue;
+    // One indexed read supplies both the sold count and occupied ticket numbers.
+    // The old COUNT(*) plus SELECT pair read the same competition entries twice.
     const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
-    const used=new Set((usedRows.results||[]).map(x=>Number(x.ticket_number)));
+    const occupiedTickets=usedRows.results||[];
+    const sold=occupiedTickets.length,cap=Math.max(0,Number(comp.ticket_limit)-sold);
+    if(!cap)continue;
+    const used=new Set(occupiedTickets.map(x=>Number(x.ticket_number)));
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
