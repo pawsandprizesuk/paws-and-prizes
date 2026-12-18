@@ -189,14 +189,21 @@ export async function demoTick(db, source="scheduled") {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
-  const minuteKey=new Date(now).toISOString().slice(0,16);
-  const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,16):"";
-  if(source==="scheduled" && minuteKey===lastKey) return s;
-  let hours=source==="manual"?Number(s.speed||1):1;
-  if(source==="scheduled") s.pendingCatchupHours=0;
-  const key=source==="scheduled"?"tick:"+minuteKey:"manual:"+now;
+  const scheduleSlot=new Date(now).toISOString().slice(0,13);
+  const lastScheduleSlot=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,13):"";
+  if(source==="scheduled" && scheduleSlot===lastScheduleSlot) return s;
+  let hours=Number(s.speed||1);
+  if(source==="scheduled") {
+    const lastTickMs=Date.parse(s.lastTickAt||"");
+    const elapsedHours=Number.isFinite(lastTickMs)?Math.max(1,Math.floor((now-lastTickMs)/3600000)):1;
+    const availableHours=elapsedHours+Math.max(0,Number(s.pendingCatchupHours||0));
+    // Bound each catch-up cycle so a delayed cron cannot create an unreasonably large D1 workload.
+    hours=Math.min(6,availableHours);
+    s.pendingCatchupHours=Math.max(0,availableHours-hours);
+  }
+  const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
-  const r=roll((source==="manual"?key:minuteKey)+scenario);
+  const r=roll((source==="manual"?key:scheduleSlot)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
   // Each scheduled hourly tick advances one simulated business hour: a 30-day run completes in 30 real days. Traffic rates below are per simulated hour.
   const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
