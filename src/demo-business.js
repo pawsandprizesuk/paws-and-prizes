@@ -421,7 +421,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const [actor,target,msg]=handoffs[i];
       await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
     }
-    // Individual robot rows are refreshed below; no table-wide task completion scan is needed.
+    // Preserve one historical task per active robot and trading cycle; writes are batched below.
     const work = [
       ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
       ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
