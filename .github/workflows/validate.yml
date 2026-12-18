@@ -6,6 +6,7 @@ on:
       - main
   push:
     branches:
+      - main
       - feature/ai-workforce-foundation
       - feature/iphone-hq-creative-studio
       - feature/robot-controls-winner-withdrawals
