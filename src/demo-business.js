@@ -278,6 +278,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
         if(instantWin){
           instantPrizeByTicket.delete(ticket);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
+          s.hasPendingInstantWinFulfilment=true;
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
@@ -293,6 +294,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const picked=pool[Math.floor(roll(key+comp.competition_key+":winner")*pool.length)];
       if(picked){
         await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
+        s.hasPendingWinnerFulfilment=true;
         await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
         await event(db,"winner-drawn:"+comp.competition_key,"demo_winner_drawn","Competition Operations","Customer Support & Prize Fulfilment","A fictional winner was selected for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"), prize "+comp.prize+" (£"+Number(comp.prize_value||0).toFixed(2)+").",{competitionKey:comp.competition_key,ticketNumber:picked.ticket_number,customerName:picked.customer_name,prize:comp.prize,prizeValue:Number(comp.prize_value||0),demoOnly:true});
       }
@@ -314,9 +316,16 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
-  const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
-  let prizePaymentsChanged=false;
-  for(const winner of pendingWinners.results||[]){
+  // Only scan fulfilment rows while the saved state says work is outstanding.
+  // A null flag triggers one compatibility check for demos created by older builds.
+  let pendingWinners=[];
+  if(s.hasPendingWinnerFulfilment!==false){
+    const pendingWinnerRows=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
+    pendingWinners=pendingWinnerRows.results||[];
+    s.hasPendingWinnerFulfilment=pendingWinners.length>0;
+  }
+  let prizePaymentsChanged=false,winnerFulfilmentStillPending=false;
+  for(const winner of pendingWinners){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
@@ -331,10 +340,18 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       }
       await event(db,"winner-fulfilment:"+winner.competition_key+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock winner workflow update for "+winner.customer_name+": "+next.replace("mock_","")+" for "+winner.prize+(paidAmount?". £"+paidAmount.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:winner.competition_key,customerName:winner.customer_name,fulfilmentStatus:next,prizePaid:paidAmount,demoOnly:true});
     }
+    if(next!=="mock_delivered") winnerFulfilmentStillPending=true;
   }
+  s.hasPendingWinnerFulfilment=winnerFulfilmentStillPending;
   if(prizePaymentsChanged) await saveState(db,s);
-  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
-  for(const win of pendingInstantWins.results||[]){
+  let pendingInstantWins=[];
+  if(s.hasPendingInstantWinFulfilment!==false){
+    const pendingInstantRows=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
+    pendingInstantWins=pendingInstantRows.results||[];
+    s.hasPendingInstantWinFulfilment=pendingInstantWins.length>0;
+  }
+  let instantFulfilmentStillPending=false;
+  for(const win of pendingInstantWins){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(win.won_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==win.fulfilment_status){
@@ -348,7 +365,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       }
       await event(db,"instant-win-fulfilment:"+win.id+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock instant-win fulfilment update for "+win.winner_name+": "+next.replace("mock_","")+" for "+win.prize_label+(paid?". £"+paid.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:win.competition_key,ticketNumber:win.ticket_number,winnerName:win.winner_name,prize:win.prize_label,fulfilmentStatus:next,prizePaid:paid,demoOnly:true});
     }
+    if(next!=="mock_delivered") instantFulfilmentStillPending=true;
   }
+  s.hasPendingInstantWinFulfilment=instantFulfilmentStillPending;
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
