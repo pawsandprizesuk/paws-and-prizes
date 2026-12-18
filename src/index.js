@@ -2863,12 +2863,11 @@ export default {
           if(method==="POST"){
             const data=await body(request),amount=Number(data?.amount);
             if(!data||!Number.isInteger(Number(data.application_id))||Number(data.application_id)<1||typeof data.payment_date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.payment_date)||!Number.isFinite(amount)||amount<=0||typeof data.payment_reference!=="string"||typeof data.notes!=="string")return json({error:"Check the payment date, amount and application."},400);
-            const application=await env.DB.prepare("SELECT id,award_amount,status,applicant_name FROM fund_applications WHERE id=?").bind(Number(data.application_id)).first();
+            const application=await env.DB.prepare("SELECT a.id,a.award_amount,a.status,a.applicant_name,(SELECT COALESCE(SUM(p.amount),0) FROM paw_fund_payments p WHERE p.application_id=a.id) AS paid_total FROM fund_applications a WHERE a.id=?").bind(Number(data.application_id)).first();
             if(!application||!["approved","paid"].includes(application.status)||Number(application.award_amount)<=0)return json({error:"Choose an application with an approved award amount."},400);
-            const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM paw_fund_payments WHERE application_id=?").bind(Number(data.application_id)).first();
-            if(amount>Math.max(0,Number(application.award_amount)-Number(paid?.total||0))+0.000001)return json({error:"This payment is greater than the remaining approved award balance."},400);
+            if(amount>Math.max(0,Number(application.award_amount)-Number(application.paid_total||0))+0.000001)return json({error:"This payment is greater than the remaining approved award balance."},400);
             const result=await env.DB.prepare("INSERT INTO paw_fund_payments (application_id,payment_date,amount,payment_reference,notes) VALUES (?,?,?,?,?)").bind(Number(data.application_id),data.payment_date,amount,data.payment_reference.trim().slice(0,200),data.notes.trim().slice(0,2000)).run();
-            const newPaid=Number(paid?.total||0)+amount;
+            const newPaid=Number(application.paid_total||0)+amount;
             if(newPaid+0.000001>=Number(application.award_amount))await env.DB.prepare("UPDATE fund_applications SET status='paid',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(Number(data.application_id)).run();
             await logActivity(env,"Paw Fund award payment recorded","Application #"+Number(data.application_id)+" · £"+amount.toFixed(2));
             return json({ok:true,id:result.meta?.last_row_id},201);
