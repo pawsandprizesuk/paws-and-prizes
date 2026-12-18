@@ -501,11 +501,19 @@ export async function demoPublicCompetitions(db) {
   `).all();
   const winners=new Map(),instantWins=new Map(),entriesByCompetition=new Map();
   for(const row of prizeRows.results||[]){
-    if(row.kind==="winner"){const current=winners.get(row.competition_key);if(!current||Number(row.record_id)>Number(current.record_id))winners.set(row.competition_key,row);}
-    else if(row.kind==="instant"){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
-    else{if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));}
+    if(row.kind==="winner"){
+      const current=winners.get(row.competition_key);
+      if(!current||Number(row.record_id)>Number(current.record_id))winners.set(row.competition_key,{record_id:Number(row.record_id),competition_key:row.competition_key,ticket_number:row.ticket_number,customer_name:row.customer_name,prize:row.prize,drawn_at:row.drawn_at});
+    } else if(row.kind==="instant"){
+      if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);
+      instantWins.get(row.competition_key).push({competition_key:row.competition_key,ticket_number:row.ticket_number,prize_label:row.prize_label,prize_value:Number(row.prize_value||0),emoji:row.emoji,status:row.status,winner_name:row.winner_name,won_at:row.won_at});
+    } else {
+      if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);
+      entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));
+    }
   }
   for(const rows of instantWins.values())rows.sort((a,b)=>Number(b.prize_value||0)-Number(a.prize_value||0)||Number(a.ticket_number)-Number(b.ticket_number));
+  for(const winner of winners.values())delete winner.record_id;
   return (result.results||[]).map(c=>({
     ticket_statuses:{
       sold:entriesByCompetition.get(c.competition_key)||[],
