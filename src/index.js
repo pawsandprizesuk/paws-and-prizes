@@ -969,6 +969,12 @@ th{background:#10243d;color:#91a9c3}
   <div class="field full"><label for="cDescription">Description</label><textarea id="cDescription"></textarea></div>
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
   <div class="field"><label for="cPrizeValue">Prize value (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0"></div>
+  <div class="field full"><h3>Ticket price &amp; profit calculator</h3><p class="small">Enter the full prize cost, any extra costs and your expected sales. This is a planning estimate, not a guarantee of profit.</p></div>
+  <div class="field"><label for="cExtraCosts">Other competition costs (£)</label><input id="cExtraCosts" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="cSellThrough">Expected tickets sold (%)</label><input id="cSellThrough" type="number" min="1" max="100" step="1" value="80"></div>
+  <div class="field"><label for="cFees">Payment / selling fees (%)</label><input id="cFees" type="number" min="0" max="99" step=".1" value="3"></div>
+  <div class="field"><label for="cMargin">Minimum target profit margin (%)</label><input id="cMargin" type="number" min="1" max="90" step="1" value="20"></div>
+  <div class="field full"><div class="notice" id="competitionCalculator" aria-live="polite">Enter your costs to calculate a suggested ticket price.</div><button class="btn" type="button" id="applyCalculatedPrice">Use suggested ticket price</button></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
@@ -1980,6 +1986,7 @@ function openComp(c,duplicate=false){
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ $("cExtraCosts").value="0";$("cSellThrough").value="80";$("cFees").value="3";$("cMargin").value="20";
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
@@ -1987,6 +1994,7 @@ function openComp(c,duplicate=false){
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
  $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
+ calculateCompetitionPrice();
 }
 window.openCompetitionForm = function(){ openComp(null); };
 function toDateInput(value){
@@ -2008,6 +2016,27 @@ function readPrizeIcons(){
  if(items.length>10)return {error:"You can add up to 10 prize icon markers."};
  return {items:items.sort((a,b)=>a.rank-b.rank)};
 }
+function calculateCompetitionPrice(){
+ const prize=Math.max(0,Number(value("cPrizeValue"))||0),extra=Math.max(0,Number(value("cExtraCosts"))||0);
+ const qty=Math.max(0,Number(value("cQuantity"))||0),sell=Math.min(100,Math.max(1,Number(value("cSellThrough"))||80))/100;
+ const fees=Math.min(99,Math.max(0,Number(value("cFees"))||0))/100,margin=Math.min(90,Math.max(1,Number(value("cMargin"))||1))/100;
+ const costs=prize+extra,expected=qty*sell,box=$("competitionCalculator"),apply=$("applyCalculatedPrice");
+ if(!costs||!qty||!expected||fees+margin>=1){box.textContent="Enter your prize and other costs, a ticket quantity, and check that fees plus target profit margin are below 100%.";apply.disabled=true;return null;}
+ const breakEven=costs/(expected*(1-fees));
+ const target=Math.ceil((costs/(expected*(1-fees-margin)))*100)/100;
+ const revenue=target*expected,feeCost=revenue*fees,profit=revenue-costs-feeCost;
+ const currentPrice=Math.max(0,Number(value("cPrice"))||0),currentRevenue=currentPrice*expected,currentProfit=currentRevenue-costs-(currentRevenue*fees);
+ box.innerHTML="<strong>Expected tickets sold:</strong> "+Math.floor(expected).toLocaleString("en-GB")+
+ "<br><strong>Break-even ticket price:</strong> "+money(breakEven)+
+ "<br><strong>Suggested price for at least "+(margin*100).toFixed(0)+"% profit margin:</strong> "+money(target)+
+ "<br><strong>Estimated profit at suggested price:</strong> "+money(profit)+
+ "<br><strong>Profit at your current ticket price ("+money(currentPrice)+"):</strong> "+money(currentProfit)+
+ (currentProfit>0?" — positive":" — not profitable at this sales estimate")+
+ "<br><span class=small>Based on "+(sell*100).toFixed(0)+"% sell-through and "+(fees*100).toFixed(1)+"% fees. Excludes any costs you have not entered.</span>";
+ apply.disabled=false;apply.dataset.price=target.toFixed(2);return target;
+}
+["cPrizeValue","cExtraCosts","cQuantity","cSellThrough","cFees","cMargin","cPrice"].forEach(id=>$(id).addEventListener("input",calculateCompetitionPrice));
+$("applyCalculatedPrice").addEventListener("click",()=>{const p=calculateCompetitionPrice();if(p!==null){$("cPrice").value=p.toFixed(2);$("compMessage").textContent="Suggested ticket price added. Review it before saving."; }});
 function competitionDraftFromForm(){
  const markers=readPrizeIcons();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
