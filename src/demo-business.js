@@ -324,17 +324,19 @@ export async function demoTick(db, source="scheduled") {
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
-  const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
+  // Only fetch winner records whose next simulated fulfilment stage is due.
+  // Join prize value once so delivery does not issue one lookup per winner.
+  const simulatedHours=Number(s.simulatedHours||0);
+  const pendingWinners=await db.prepare("SELECT w.*,c.prize_value AS competition_prize_value FROM pp_demo_winners w LEFT JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.fulfilment_status='winner_selected' OR (w.fulfilment_status='mock_notified' AND w.drawn_sim_hours<=?) OR (w.fulfilment_status='mock_dispatched' AND w.drawn_sim_hours<=?) ORDER BY w.id").bind(simulatedHours-1,simulatedHours-2).all();
   let prizePaymentsChanged=false;
   for(const winner of pendingWinners.results||[]){
-    const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
+    const ageHours=Math.max(0,simulatedHours-Number(winner.drawn_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
       let paidAmount=0;
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
       if(next==="mock_delivered"){
-        const comp=await db.prepare("SELECT prize_value FROM pp_demo_competitions WHERE competition_key=?").bind(winner.competition_key).first();
-        paidAmount=Number(comp?.prize_value||0);
+        paidAmount=Number(winner.competition_prize_value||0);
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paidAmount).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paidAmount).toFixed(2));
         prizePaymentsChanged=true;
@@ -343,9 +345,10 @@ export async function demoTick(db, source="scheduled") {
     }
   }
   if(prizePaymentsChanged) await saveState(db,s);
-  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
+  // Only read instant-win fulfilments when their next simulated stage is due.
+  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND (fulfilment_status='winner_selected' OR (fulfilment_status='mock_notified' AND won_sim_hours<=?) OR (fulfilment_status='mock_dispatched' AND won_sim_hours<=?))").bind(simulatedHours-1,simulatedHours-2).all();
   for(const win of pendingInstantWins.results||[]){
-    const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(win.won_sim_hours||0));
+    const ageHours=Math.max(0,simulatedHours-Number(win.won_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==win.fulfilment_status){
       let paid=0;
