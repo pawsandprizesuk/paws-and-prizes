@@ -484,7 +484,6 @@ export async function demoSnapshot(db) {
   // Create the initial launch set only while competition creation is enabled.
   if(!s.competitionCreationPaused){
     await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
-    const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
     for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
   }
   // Recover approved demo competitions whose campaign was left blocked by an earlier
