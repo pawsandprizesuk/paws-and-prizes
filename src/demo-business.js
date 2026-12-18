@@ -557,8 +557,8 @@ export async function demoSnapshot(db) {
   const financeRows=competitionRows;
   const competitions={results:(competitionRows.results||[]).slice(0,20)};
   const marketing=marketingRows.results||[];
-  const campaigns={results:marketing.filter(row=>row.kind==="campaign").map(({kind,...row})=>row).sort((a,b)=>b.id-a.id)};
-  const posts={results:marketing.filter(row=>row.kind==="post").map(({kind,...row})=>row).sort((a,b)=>b.id-a.id)};
+  const campaigns={results:marketing.filter(row=>row.kind==="campaign").map(row=>({id:row.id,campaign_key:row.campaign_key,competition_key:row.competition_key,name:row.name,daily_budget:row.daily_budget,status:row.status,spend_day:row.spend_day,spent_today:row.spent_today,spent_total:row.spent_total,created_at:row.created_at})).sort((a,b)=>b.id-a.id)};
+  const posts={results:marketing.filter(row=>row.kind==="post").map(row=>({id:row.id,post_key:row.post_key,campaign_key:row.campaign_key,platform:row.platform,caption:row.caption,creative_brief:row.creative_brief,status:row.status,reach:row.reach,clicks:row.clicks,created_at:row.created_at,updated_at:row.updated_at})).sort((a,b)=>b.id-a.id)};
   const prizeActivity=winnerRows.results||[];
   const winners={results:prizeActivity.filter(row=>row.kind==="winner").map(({kind,prize_label,prize_value,emoji,winner_name,winner_email,won_at,...row})=>row).sort((a,b)=>b.id-a.id)};
   const instantWins={results:prizeActivity.filter(row=>row.kind==="instant").map(({kind,customer_name,customer_email,prize,drawn_at,notified_at,drawn_sim_hours,...row})=>row).sort((a,b)=>Number(b.prize_value||0)-Number(a.prize_value||0)||Number(a.ticket_number)-Number(b.ticket_number))};
