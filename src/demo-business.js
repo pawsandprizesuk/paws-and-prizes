@@ -176,8 +176,8 @@ function roll(key) {
   let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967295;
 }
-export async function demoTick(db, source="scheduled") {
-  let s=await getState(db);
+export async function demoTick(db, source="scheduled", initialState=null) {
+  let s=initialState||await getState(db);
   const now=Date.now();
   if(s.status!=="running" || Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)) {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
@@ -433,9 +433,13 @@ export async function demoTick(db, source="scheduled") {
 }
 export async function demoScheduledTick(db) {
   await schema(db);
-  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
+  // Read the saved state once and pass it into the tick; don't immediately read it again.
+  const existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
-  return await demoTick(db, "scheduled");
+  let state;
+  try { state=JSON.parse(existing.state_json); }
+  catch { return null; }
+  return await demoTick(db, "scheduled", state);
 }
 
 export async function demoPublicCompetitions(db) {
