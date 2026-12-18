@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -3269,6 +3269,13 @@ export default {
     }
   },
 
-  // Intentionally no background demo work: owner-triggered actions only.
-  async scheduled() {}
+  // Advance the isolated fictional business once per real hour. This keeps the
+  // 30-day trial clock aligned with 30 real calendar days and does not touch live data.
+  async scheduled(controller, env, ctx) {
+    if (!env.DB) {
+      console.error("Paws & Prizes demo scheduler skipped: D1 binding is unavailable.");
+      return;
+    }
+    await demoTick(env.DB, "scheduled");
+  }
 };
