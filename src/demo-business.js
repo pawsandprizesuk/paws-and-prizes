@@ -203,8 +203,15 @@ export async function demoTick(db, source="scheduled") {
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   const activeCampaigns=await db.prepare("SELECT * FROM pp_demo_campaigns WHERE status IN ('scheduled_demo','active') ORDER BY id").all();
+  // Fetch eligible posts for all active campaigns in one read, not one read per campaign.
+  const activePosts=await db.prepare("SELECT p.* FROM pp_demo_posts p INNER JOIN pp_demo_campaigns c ON c.campaign_key=p.campaign_key WHERE c.status IN ('scheduled_demo','active') AND p.status IN ('approved_demo','published_demo') ORDER BY c.id,p.id").all();
+  const postsByCampaign=new Map();
+  for(const post of activePosts.results||[]){
+    if(!postsByCampaign.has(post.campaign_key))postsByCampaign.set(post.campaign_key,[]);
+    postsByCampaign.get(post.campaign_key).push(post);
+  }
   for(const campaign of activeCampaigns.results||[]){
-    const posts=await db.prepare("SELECT * FROM pp_demo_posts WHERE campaign_key=? AND status IN ('approved_demo','published_demo')").bind(campaign.campaign_key).all();
+    const campaignPosts=postsByCampaign.get(campaign.campaign_key)||[];
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
@@ -217,7 +224,7 @@ export async function demoTick(db, source="scheduled") {
     }
     await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
     if(campaign.status==="scheduled_demo"){
-      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:(posts.results||[]).map(p=>p.platform),demoOnly:true});
+      await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaignPosts.map(p=>p.platform),demoOnly:true});
       await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
     }
   }
