@@ -262,13 +262,20 @@ export async function demoTick(db, source="scheduled") {
     instantPrizeTotalsByCompetition.set(win.competition_key,Number(win.total_prize_value||0));
     if(win.status==="available")instantWinsByTicket.set(win.competition_key+":"+win.ticket_number,win);
   }
+  // Read occupied tickets for all open demo competitions in one indexed query.
+  // The ticket rows are still fully loaded so sold counts and unique allocation remain exact.
+  const occupiedTicketsByCompetition=new Map();
+  if(buyerBaskets.length && (openComps.results||[]).length){
+    const occupiedRows=await db.prepare("SELECT e.competition_key,e.ticket_number FROM pp_demo_entries e INNER JOIN pp_demo_competitions c ON c.competition_key=e.competition_key WHERE c.status IN ('owner_approved_demo','open_demo') ORDER BY e.competition_key,e.ticket_number").all();
+    for(const entry of occupiedRows.results||[]){
+      if(!occupiedTicketsByCompetition.has(entry.competition_key))occupiedTicketsByCompetition.set(entry.competition_key,[]);
+      occupiedTicketsByCompetition.get(entry.competition_key).push(entry);
+    }
+  }
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
-    // One indexed read supplies both the sold count and occupied ticket numbers.
-    // The old COUNT(*) plus SELECT pair read the same competition entries twice.
-    const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
-    const occupiedTickets=usedRows.results||[];
+    const occupiedTickets=occupiedTicketsByCompetition.get(comp.competition_key)||[];
     const sold=occupiedTickets.length,cap=Math.max(0,Number(comp.ticket_limit)-sold);
     if(!cap)continue;
     const used=new Set(occupiedTickets.map(x=>Number(x.ticket_number)));
