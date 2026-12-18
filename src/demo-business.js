@@ -65,7 +65,9 @@ const COMPETITION_IDEAS=[
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
   const competitionKey=options.competitionKey||"demo-competition-cycle-"+cycle;
-  const existing=await db.prepare("SELECT id FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
+  const existing=options.existingCompetitionKeys
+    ? (options.existingCompetitionKeys.has(competitionKey) ? {id:true} : null)
+    : await db.prepare("SELECT id FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
   if(existing)return null;
   const ideaIndex=Number.isInteger(options.ideaIndex)?options.ideaIndex%COMPETITION_IDEAS.length:(state.day-1)%COMPETITION_IDEAS.length;
   const idea=COMPETITION_IDEAS[ideaIndex];
@@ -533,8 +535,11 @@ export async function demoSnapshot(db, stateOverride=null) {
   const s=stateOverride||await getState(db);
   // Create the initial launch set only while competition creation is enabled.
   if(!s.competitionCreationPaused){
-    await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
-    for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
+    const initialKeys=["demo-competition-cycle-"+Math.floor(Number(s.simulatedHours||0)/6),...Array.from({length:4},(_,i)=>"demo-competition-launch-"+(i+2))];
+    const existingRows=await db.prepare("SELECT competition_key FROM pp_demo_competitions WHERE competition_key IN (?,?,?,?,?)").bind(...initialKeys).all();
+    const existingKeys=new Set((existingRows.results||[]).map(row=>row.competition_key));
+    await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0,existingCompetitionKeys:existingKeys});
+    for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i,existingCompetitionKeys:existingKeys});
   }
   // Recover approved demo competitions whose campaign was left blocked by an earlier
   // false-positive compliance result. The original approval is already final, so
