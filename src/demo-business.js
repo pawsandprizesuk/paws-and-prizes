@@ -557,9 +557,9 @@ export async function demoSnapshot(db) {
     db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
   ]);
   const activity=activityRows.results||[];
-  const events={results:activity.filter(row=>row.kind==="event").sort((a,b)=>b.id-a.id)};
-  const tasks={results:activity.filter(row=>row.kind==="task").sort((a,b)=>b.id-a.id)};
-  const approvals={results:activity.filter(row=>row.kind==="approval").sort((a,b)=>b.id-a.id)};
+  const events={results:activity.filter(row=>row.kind==="event").map(row=>({id:row.id,event_type:row.event_type,actor:row.actor,target:row.target,message:row.message,created_at:row.created_at})).sort((a,b)=>b.id-a.id)};
+  const tasks={results:activity.filter(row=>row.kind==="task").map(row=>({id:row.id,robot:row.robot,title:row.title,status:row.status,priority:row.priority,details:row.details,updated_at:row.updated_at})).sort((a,b)=>b.id-a.id)};
+  const approvals={results:activity.filter(row=>row.kind==="approval").map(row=>({id:row.id,approval_key:row.approval_key,category:row.category,title:row.title,details:row.details,status:row.status,created_at:row.created_at})).sort((a,b)=>b.id-a.id)};
   const financeRows=competitionRows;
   const competitions={results:(competitionRows.results||[]).slice(0,20)};
   const marketing=marketingRows.results||[];
