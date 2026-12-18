@@ -182,6 +182,17 @@ function roll(key) {
   let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967295;
 }
+export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now) {
+  const scheduleSlot=new Date(now).toISOString().slice(0,13);
+  const lastScheduleSlot=lastTickAt?new Date(lastTickAt).toISOString().slice(0,13):"";
+  if(scheduleSlot===lastScheduleSlot) return {scheduleSlot,duplicate:true,hours:0,pendingCatchupHours:Math.max(0,Number(pendingCatchupHours||0))};
+  const lastTickMs=Date.parse(lastTickAt||"");
+  const elapsedHours=Number.isFinite(lastTickMs)?Math.max(1,Math.floor((now-lastTickMs)/3600000)):1;
+  const availableHours=elapsedHours+Math.max(0,Number(pendingCatchupHours||0));
+  const hours=Math.min(6,availableHours);
+  return {scheduleSlot,duplicate:false,hours,pendingCatchupHours:Math.max(0,availableHours-hours)};
+}
+
 export async function demoTick(db, source="scheduled") {
   let s=await getState(db);
   const now=Date.now();
@@ -189,17 +200,13 @@ export async function demoTick(db, source="scheduled") {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
-  const scheduleSlot=new Date(now).toISOString().slice(0,13);
-  const lastScheduleSlot=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,13):"";
-  if(source==="scheduled" && scheduleSlot===lastScheduleSlot) return s;
+  const plan=scheduledTickPlan(s.lastTickAt,s.pendingCatchupHours,now);
+  const scheduleSlot=plan.scheduleSlot;
+  if(source==="scheduled" && plan.duplicate) return s;
   let hours=Number(s.speed||1);
   if(source==="scheduled") {
-    const lastTickMs=Date.parse(s.lastTickAt||"");
-    const elapsedHours=Number.isFinite(lastTickMs)?Math.max(1,Math.floor((now-lastTickMs)/3600000)):1;
-    const availableHours=elapsedHours+Math.max(0,Number(s.pendingCatchupHours||0));
-    // Bound each catch-up cycle so a delayed cron cannot create an unreasonably large D1 workload.
-    hours=Math.min(6,availableHours);
-    s.pendingCatchupHours=Math.max(0,availableHours-hours);
+    hours=plan.hours;
+    s.pendingCatchupHours=plan.pendingCatchupHours;
   }
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
