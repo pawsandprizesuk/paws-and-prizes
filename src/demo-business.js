@@ -234,6 +234,10 @@ export async function demoTick(db, source="scheduled") {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
+  // Load available instant-win tickets once for all open competitions. The old
+  // per-ticket lookup added one D1 read for every simulated ticket allocated.
+  const availableInstantWins=await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.status='available' AND c.status IN ('owner_approved_demo','open_demo')").all();
+  const instantWinsByTicket=new Map((availableInstantWins.results||[]).map(w=>[w.competition_key+":"+w.ticket_number,w]));
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
@@ -282,8 +286,10 @@ export async function demoTick(db, source="scheduled") {
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
-        const instantWin=await db.prepare("SELECT id,prize_label,prize_value FROM pp_demo_instant_wins WHERE competition_key=? AND ticket_number=? AND status='available'").bind(comp.competition_key,ticket).first();
+        const instantWinKey=comp.competition_key+":"+ticket;
+        const instantWin=instantWinsByTicket.get(instantWinKey);
         if(instantWin){
+          instantWinsByTicket.delete(instantWinKey);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
