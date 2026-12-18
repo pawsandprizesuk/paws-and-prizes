@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ROBOT_ROLES } from "../src/robot-registry.js";
+import { scheduledTickPlan } from "../src/demo-business.js";
 
 const expected = [
   "director", "competition", "finance", "marketing", "social", "support",
@@ -36,6 +37,15 @@ assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30 robots must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
+const firstCatchup = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.parse("2026-12-18T20:00:00.000Z"));
+assert.deepEqual(firstCatchup, { scheduleSlot: "2026-12-18T20", duplicate: false, hours: 6, pendingCatchupHours: 4 }, "A long outage must catch up in bounded six-hour batches.");
+const secondCatchup = scheduledTickPlan("2026-12-18T20:00:00.000Z", firstCatchup.pendingCatchupHours, Date.parse("2026-12-18T21:00:00.000Z"));
+assert.equal(secondCatchup.hours, 5, "The next scheduled run must include the remaining backlog plus the latest hour.");
+assert.equal(secondCatchup.pendingCatchupHours, 0, "Catch-up backlog must clear when fully processed.");
+const duplicateSlot = scheduledTickPlan("2026-12-18T21:05:00.000Z", 3, Date.parse("2026-12-18T21:55:00.000Z"));
+assert.equal(duplicateSlot.duplicate, true, "A retry within the same UTC hour must not plan a second tick.");
+assert.equal(duplicateSlot.hours, 0, "A duplicate hourly invocation must not advance simulation time.");
+assert.equal(scheduledTickPlan(null, 0, Date.parse("2026-12-18T22:00:00.000Z")).hours, 1, "A new trial must start with one simulated hour on its first scheduled tick.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
