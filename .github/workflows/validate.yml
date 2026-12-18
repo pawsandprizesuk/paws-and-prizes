@@ -9,6 +9,7 @@ on:
       - feature/ai-workforce-foundation
       - feature/iphone-hq-creative-studio
       - feature/robot-controls-winner-withdrawals
+      - work/admin-foundation-read-efficiency
 
 permissions:
   contents: read
