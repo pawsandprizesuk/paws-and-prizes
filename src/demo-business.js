@@ -234,16 +234,6 @@ export async function demoTick(db, source="scheduled") {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
-  // Load available instant-win tickets once for all open competitions. The old
-  // per-ticket lookup added one D1 read for every simulated ticket allocated.
-  const availableInstantWins=buyerBaskets.length&&(openComps.results||[]).length
-    ? await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.status,SUM(w.prize_value) OVER (PARTITION BY w.competition_key) AS total_prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE c.status IN ('owner_approved_demo','open_demo')").all()
-    : {results:[]};
-  const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map();
-  for(const win of availableInstantWins.results||[]){
-    instantPrizeTotalsByCompetition.set(win.competition_key,Number(win.total_prize_value||0));
-    if(win.status==="available")instantWinsByTicket.set(win.competition_key+":"+win.ticket_number,win);
-  }
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
@@ -262,6 +252,16 @@ export async function demoTick(db, source="scheduled") {
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
+  // Load available instant-win tickets once for all open competitions. The old
+  // per-ticket lookup added one D1 read for every simulated ticket allocated.
+  const availableInstantWins=buyerBaskets.length&&(openComps.results||[]).length
+    ? await db.prepare("SELECT w.id,w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.status,SUM(w.prize_value) OVER (PARTITION BY w.competition_key) AS total_prize_value FROM pp_demo_instant_wins w INNER JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE c.status IN ('owner_approved_demo','open_demo')").all()
+    : {results:[]};
+  const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map();
+  for(const win of availableInstantWins.results||[]){
+    instantPrizeTotalsByCompetition.set(win.competition_key,Number(win.total_prize_value||0));
+    if(win.status==="available")instantWinsByTicket.set(win.competition_key+":"+win.ticket_number,win);
+  }
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
