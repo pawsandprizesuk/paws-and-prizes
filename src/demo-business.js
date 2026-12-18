@@ -329,7 +329,8 @@ export async function demoTick(db, source="scheduled") {
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
-  const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
+  // Join prize values into this read instead of querying once per winner.
+  const pendingWinners=await db.prepare("SELECT w.*,c.prize_value AS competition_prize_value FROM pp_demo_winners w LEFT JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.fulfilment_status!='mock_delivered' ORDER BY w.id").all();
   let prizePaymentsChanged=false;
   for(const winner of pendingWinners.results||[]){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
@@ -338,8 +339,7 @@ export async function demoTick(db, source="scheduled") {
       let paidAmount=0;
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
       if(next==="mock_delivered"){
-        const comp=await db.prepare("SELECT prize_value FROM pp_demo_competitions WHERE competition_key=?").bind(winner.competition_key).first();
-        paidAmount=Number(comp?.prize_value||0);
+        paidAmount=Number(winner.competition_prize_value||0);
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paidAmount).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paidAmount).toFixed(2));
         prizePaymentsChanged=true;
