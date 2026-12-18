@@ -90,11 +90,14 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
-  const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
-  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
+  // Generate one cryptographically shuffled ticket order and persist it with the
+  // demo competition. The simulator can then allocate by sold-count position
+  // instead of re-reading and re-shuffling every previously sold ticket hourly.
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
   for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt,ticketOrder:pool};
+  const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
+  await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const statements=instantPrizes.map((prize,i)=>db.prepare("INSERT OR IGNORE INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(competitionKey,pool[i],prize.label,prize.value,prize.emoji));
   if(statements.length)await db.batch(statements);
   const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case against the 80% target profit margin. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
@@ -244,16 +247,30 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
-    // The ticket-number list already contains the sold count; avoid a separate COUNT query.
-    const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
-    const usedTickets=usedRows.results||[];
-    const sold=usedTickets.length,cap=Math.max(0,Number(comp.ticket_limit)-sold);
+    let financialPlan={};
+    try{financialPlan=JSON.parse(comp.financial_json||"{}");}catch{}
+    const storedOrder=Array.isArray(financialPlan.ticketOrder)&&financialPlan.ticketOrder.length===Number(comp.ticket_limit);
+    let sold=0,available=[];
+    if(storedOrder){
+      // Constant-size count read replaces loading every previously sold ticket number.
+      const soldRow=await db.prepare("SELECT COUNT(*) AS sold FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
+      sold=Number(soldRow?.sold||0);
+      available=financialPlan.ticketOrder.slice(sold);
+    }else{
+      // One-time compatibility path for competitions created before the saved random order.
+      const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
+      const usedTickets=usedRows.results||[];
+      sold=usedTickets.length;
+      const used=new Set(usedTickets.map(x=>Number(x.ticket_number)));
+      available=[];
+      for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
+      for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+      // Persist the migrated order so this full inventory read is never repeated.
+      financialPlan.ticketOrder=[...usedTickets.map(x=>Number(x.ticket_number)),...available];
+      await db.prepare("UPDATE pp_demo_competitions SET financial_json=? WHERE competition_key=?").bind(JSON.stringify(financialPlan),comp.competition_key).run();
+    }
+    const cap=Math.max(0,Number(comp.ticket_limit)-sold);
     if(!cap)continue;
-    const used=new Set(usedTickets.map(x=>Number(x.ticket_number)));
-    const available=[];
-    for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
-    // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
     // Load the instant-win register once per competition cycle. Looking up each
