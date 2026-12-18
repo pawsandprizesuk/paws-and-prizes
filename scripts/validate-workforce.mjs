@@ -46,6 +46,9 @@ const duplicateSlot = scheduledTickPlan("2026-12-18T21:05:00.000Z", 3, Date.pars
 assert.equal(duplicateSlot.duplicate, true, "A retry within the same UTC hour must not plan a second tick.");
 assert.equal(duplicateSlot.hours, 0, "A duplicate hourly invocation must not advance simulation time.");
 assert.equal(scheduledTickPlan(null, 0, Date.parse("2026-12-18T22:00:00.000Z")).hours, 1, "A new trial must start with one simulated hour on its first scheduled tick.");
+const finalTrialHours = scheduledTickPlan("2026-12-18T10:00:00.000Z", 5, Date.parse("2026-12-18T20:00:00.000Z"), 2);
+assert.equal(finalTrialHours.hours, 2, "Catch-up must never advance beyond the final two hours of the 720-hour trial.");
+assert.equal(finalTrialHours.pendingCatchupHours, 0, "No catch-up backlog should remain once the trial reaches its hard limit.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
