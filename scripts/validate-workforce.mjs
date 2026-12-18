@@ -43,6 +43,7 @@ assert.ok(demoSource.includes("initialLaunchSetCreated") && demoSource.includes(
 assert.ok(demoSource.includes('if(s.hasPendingWinnerFulfilment!==false)') && demoSource.includes('s.hasPendingWinnerFulfilment=true'), "Winner fulfilment rows must only be scanned while work is outstanding, and new winners must re-enable the scan.");
 assert.ok(demoSource.includes('if(s.hasPendingInstantWinFulfilment!==false)') && demoSource.includes('s.hasPendingInstantWinFulfilment=true'), "Instant-win fulfilment rows must only be scanned while work is outstanding, and new wins must re-enable the scan.");
 assert.ok(demoSource.includes("s.hasPendingWinnerFulfilment=winnerFulfilmentStillPending") && demoSource.includes("s.hasPendingInstantWinFulfilment=instantFulfilmentStillPending"), "Fulfilment scan flags must clear when all mock payouts have completed.");
+assert.ok(demoSource.includes("fulfilmentFlagsBefore.winner!==s.hasPendingWinnerFulfilment") && demoSource.includes("fulfilmentFlagsBefore.instant!==s.hasPendingInstantWinFulfilment"), "Changed fulfilment scan flags must be persisted so empty scans stay skipped on later ticks.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
