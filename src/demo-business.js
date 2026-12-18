@@ -356,7 +356,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   let prizePaymentsChanged=false,winnerFulfilmentStillPending=false;
   for(const winner of pendingWinners){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
-    const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
+    // Scheduled ticks advance five simulated hours, so keep each mock fulfilment stage visible for one full tick.
+    const next=ageHours>=10?"mock_delivered":ageHours>=5?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
       let paidAmount=0;
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
@@ -381,7 +382,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   let instantFulfilmentStillPending=false;
   for(const win of pendingInstantWins){
     const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(win.won_sim_hours||0));
-    const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
+    // Scheduled ticks advance five simulated hours, so keep each mock fulfilment stage visible for one full tick.
+    const next=ageHours>=10?"mock_delivered":ageHours>=5?"mock_dispatched":"mock_notified";
     if(next!==win.fulfilment_status){
       let paid=0;
       await db.prepare("UPDATE pp_demo_instant_wins SET fulfilment_status=? WHERE id=?").bind(next,win.id).run();
