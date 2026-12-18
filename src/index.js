@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoEnsureLaunch } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -2668,7 +2668,7 @@ export default {
         }
         let competition;
         if (isDemo) {
-          await demoSnapshot(env.DB);
+          await demoEnsureLaunch(env.DB);
           competition = await env.DB.prepare("SELECT id,title,status FROM pp_demo_competitions WHERE id=?").bind(demoCompetitionId).first();
           if (!competition) return json({ error: "Demo competition not found." }, 404);
           if (!["awaiting_owner_review","artwork_pending"].includes(competition.status)) {
