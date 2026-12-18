@@ -895,6 +895,13 @@ th{background:#10243d;color:#91a9c3}
  aside{padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
  aside>div{gap:4px}
  .nav{min-height:42px;padding:7px 9px;font-size:10px;border-radius:9px}
+ .owner-start-panel{border-color:#ead99f;background:linear-gradient(120deg,#fffaf0,#fff)}
+ .owner-start-list{display:grid;gap:10px}
+ .owner-start-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+ .owner-start-number{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff0bd;font-weight:800;color:#765800}
+ .owner-start-item p{margin:3px 0 0;color:var(--muted);font-size:12px}
+ .owner-start-note{margin:12px 0 0}
+ @media(max-width:700px){.owner-start-item{grid-template-columns:24px minmax(0,1fr);gap:8px}.owner-start-item .btn{grid-column:2;justify-self:start;padding:7px 10px}.owner-start-item p{font-size:11px}}
  .nav-more{margin-top:8px;border-top:1px solid #e7e1d5;padding-top:8px}
  .nav-more summary{list-style:none;cursor:pointer;padding:10px 9px;border-radius:9px;color:var(--muted);font-size:12px;font-weight:800}
  .nav-more summary::-webkit-details-marker{display:none}
@@ -951,6 +958,15 @@ th{background:#10243d;color:#91a9c3}
  <div class="pet-gallery" aria-label="Paws and Prizes pets"><div class="pet-tile"><img src="https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&amp;fit=crop&amp;w=480&amp;q=80" alt="Curious cat" loading="lazy"><span>For the cats</span></div><div class="pet-tile"><img src="https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&amp;fit=crop&amp;w=480&amp;q=80" alt="Happy dog" loading="lazy"><span>For the dogs</span></div><div class="pet-tile"><img src="https://images.unsplash.com/photo-1533738363-b7f9aef128ce?auto=format&amp;fit=crop&amp;w=480&amp;q=80" alt="Playful cat" loading="lazy"><span>For every paw</span></div></div>
  <h1>Business overview</h1><p class="sub">Your Paws &amp; Prizes control center.</p>
  <div id="loadMessage" class="notice">Loading your business records…</div>
+ <div class="panel owner-start-panel">
+  <div class="section-title"><div><h2>Start here — your launch priorities</h2><p class="sub">You do not need to manage every tool today. Work through these in order.</p></div><span class="pill draft">Preparation mode</span></div>
+  <div class="owner-start-list">
+   <div class="owner-start-item"><span class="owner-start-number">1</span><div><strong>Finish the launch checklist</strong><p>Work through the legal, payment, customer safety and technical checks before accepting real entries.</p></div><button class="btn" type="button" data-goto="business-plan">Open checklist</button></div>
+   <div class="owner-start-item"><span class="owner-start-number">2</span><div><strong>Prepare one competition</strong><p>Enter the prize and all costs, check the ticket price calculator, then save it as a draft.</p></div><button class="btn" type="button" data-goto="competitions">Open creator</button></div>
+   <div class="owner-start-item"><span class="owner-start-number">3</span><div><strong>Run a complete private test</strong><p>Check the customer journey, payment test mode, ticket allocation, draw records and prize process before launch.</p></div><button class="btn" type="button" data-goto="health">View checks</button></div>
+  </div>
+  <p class="small owner-start-note">The public launch is not authorised by this checklist alone. Keep real entries and payments closed until all required checks have been completed and you approve launch.</p>
+ </div>
  <div class="grid">
   <div class="card"><div class="metric-label">Estimated ticket turnover</div><div class="metric" id="mTurnover">£0.00</div><div class="small">Ticket price × recorded tickets sold</div></div>
   <div class="card"><div class="metric-label">Recorded income</div><div class="metric" id="mIncome">£0.00</div><div class="small">Finance ledger entries</div></div>
