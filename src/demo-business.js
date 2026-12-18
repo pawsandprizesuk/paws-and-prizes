@@ -353,72 +353,80 @@ export async function demoTick(db, source="scheduled") {
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
-  const handoffs=[
-    ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
-    ["Finance & Reconciliation","Competition Operations","Reserve summary is ready; check proposal downside against covered costs."],
-    ["Competition Operations","Safety & Compliance","The fictional competition checklist needs a policy review; no public launch is authorised."],
-    ["Marketing & Campaigns","Social Media Studio","Prepare channel-specific draft concepts from the fictional campaign brief."],
-    ["Social Media Studio","Safety & Compliance","Mock-platform drafts are ready for a claims and safeguarding check."],
-    ["Customer Support","Website Operations","A recurring fictional checkout question has been sent for journey review."],
-    ["Website Operations","Security & Reliability","Synthetic journey status and any exceptions have been sent for monitoring."],
-    ["Growth & Competitor Research","Marketing & Campaigns","Funnel findings and channel hypotheses are ready for campaign planning."],
-    ["Paw Fund & Partnerships","Finance & Reconciliation","Automatic and manual Paw Fund movements are ready for reconciliation."],
-    ["Customer Retention","Customer Support","Common support themes have been supplied for service-improvement ideas."],
-    ["Safety & Compliance","Business Director","Policy checklist flags and owner-approval requirements are summarised."]
-  ];
-  for(let i=0;i<handoffs.length;i++){
-    const [actor,target,msg]=handoffs[i];
-    await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
-  }
-  await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued') AND robot NOT IN (SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?))").bind(nowIso(),nowIso()).run();
-  const work = [
-    ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
-    ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
-    ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; payment fees £"+fees.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve added £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+"; cumulative simulated prizes paid £"+Number(s.prizesPaid||0).toFixed(2)+". Manual top-ups to date £"+manualPaw+"."],
-    ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
-    ["social","Publish approved mock posts and report campaign results","completed","normal",socialClicks+" simulated clicks and £"+socialSpend.toFixed(2)+" fictional ad spend recorded. Approved posts appear only in the private mock feed; no social account or advertising platform is connected."],
-    ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
-    ["website","Check registration, pet-profile and checkout journeys","working","high","Review synthetic demo journeys and report broken steps. Payment success is never inferred from a browser screen; no live checkout is contacted."],
-    ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
-    ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
-    ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
-    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
-    ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
-    ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
-    ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
-    ["ticket_engine","Reconcile unique ticket allocation and remaining inventory","working","high","Check each fictional order against unique in-range ticket numbers; report duplicates, gaps and sold/remaining mismatches."],
-    ["instant_wins","Reconcile preallocated instant-win ticket register","working","high","Verify unique pre-publication winning numbers, animal prize markers, won status and prize commitment totals."],
-    ["draw_integrity","Check demo draw readiness and audit trail","completed","high","Verify the fictional eligible pool, excluded instant-win tickets, entry count and immutable draw evidence."],
-    ["member_onboarding","Review synthetic registration and welcome journey","completed","normal","Check fictional registration steps, age-gate messaging, privacy notice and welcome drafts; no external messages are sent."],
-    ["pet_profiles","Check companion profile persistence and controls","completed","normal","Review synthetic add/edit/hide/delete companion journeys and independent ON/OFF preferences."],
-    ["community","Prepare safe pet-community activity ideas","queued","normal","Draft fictional community prompts and moderation scenarios; sensitive reports are routed to Support and Compliance."],
-    ["seo_content","Audit pet-content metadata and internal links","completed","normal","Prepare original search-friendly content briefs and check headings, metadata and internal links."],
-    ["email_content","Prepare consent-aware message drafts","queued","normal","Draft fictional transactional and marketing messages separately; no message is sent and suppression checks remain mandatory."],
-    ["analytics","Reconcile visits, registrations, orders and conversion","completed","high","Check the cycle's synthetic funnel metrics and confirm demo labels, date range and metric definitions."],
-    ["partnerships","Research future pet-friendly partnership prospects","completed","normal","Prepare a non-binding prospect brief for pet shops, cafes, vets and welfare services; no contact or commitment is made."],
-    ["prize_fulfilment","Update fictional winner fulfilment checklist","queued","normal","Review mock winner verification, contact and delivery stages; no real winner is contacted and no item is ordered."],
-    ["payment_reconciliation","Match simulated orders, tickets and fee assumptions","completed","high","Reconcile order values against ticket quantities and assumed payment fees; flag mismatches without editing source records."],
-    ["refunds_disputes","Triage fictional refund and dispute scenarios","queued","normal","Prepare evidence checklists for synthetic cases; no payment reversal, refund or customer decision is made."],
-    ["privacy","Review data minimisation and retention controls","completed","high","Check documented demo/live boundaries, profile data minimisation and privacy escalation requirements."],
-    ["accessibility","Check mobile layout and accessible controls","completed","normal","Review mobile-first layouts, readable content, labels, keyboard access and tap-target issues."],
-    ["reporting","Prepare owner business summary and action list","working","normal","Summarise reconciled demo results, published-only competition performance, pending approvals and open exceptions."]
-  ];
-  const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
-  const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
-  for(const [robot,title,status,priority,details] of work){
-    if(pausedRobotIds.has(robot)) continue;
-    await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-      .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
-  }
-  // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
-  if(Number(s.operatingResult||0)<0){
-    const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
-    const financeAdvice="URGENT: Demo trading is £"+loss+" below break-even. Recovery plan: (1) increase qualified visits using approved organic pet-community content; (2) improve the visit-to-order conversion by checking the competition page, prize clarity and checkout journey; (3) direct attention to approved competitions with the strongest ticket sales; (4) compare each campaign's attributed clicks and ticket revenue, then recommend pausing any inefficient fictional campaign; (5) review operating cost assumptions and prize reserve before proposing new comps. Break-even requires additional contribution after prize reserve and costs. No prices, budgets, prizes or live settings are changed automatically; owner approval remains required.";
-    await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET status='working',priority='urgent',details=excluded.details,updated_at=excluded.updated_at")
-      .bind("finance-loss-recovery","finance","URGENT: Find a route back to profit","working","urgent",financeAdvice,nowIso(),nowIso()).run();
-    await event(db,"finance-loss-alert-day-"+s.day,"finance_alert","Finance & Reconciliation","Business Director","Negative simulated operating result detected: -£"+loss+". Finance has opened a recovery plan focused on more qualified visits, better conversion, competition sales performance and cost control.",{operatingResult:Number(s.operatingResult||0),loss:Number(loss),recommendations:["increase qualified organic traffic","improve visit-to-order conversion","prioritise best-selling approved competitions","review campaign efficiency","review operating costs and prize reserve"],demoOnly:true});
-  } else {
-    await db.prepare("UPDATE pp_demo_tasks SET status='completed',details='Trading is currently at or above simulated break-even. Continue monitoring sales conversion, campaign efficiency and operating costs.',updated_at=? WHERE task_key='finance-loss-recovery'").bind(nowIso()).run();
+  // Robot task and hand-off summaries are daily snapshots, not hourly writes.
+  // The business_tick event above still records every simulated hour.
+  const robotWorkDue=Number(s.robotWorkDay||0)!==Number(s.day||1);
+  if(robotWorkDue){
+    const handoffs=[
+      ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
+      ["Finance & Reconciliation","Competition Operations","Reserve summary is ready; check proposal downside against covered costs."],
+      ["Competition Operations","Safety & Compliance","The fictional competition checklist needs a policy review; no public launch is authorised."],
+      ["Marketing & Campaigns","Social Media Studio","Prepare channel-specific draft concepts from the fictional campaign brief."],
+      ["Social Media Studio","Safety & Compliance","Mock-platform drafts are ready for a claims and safeguarding check."],
+      ["Customer Support","Website Operations","A recurring fictional checkout question has been sent for journey review."],
+      ["Website Operations","Security & Reliability","Synthetic journey status and any exceptions have been sent for monitoring."],
+      ["Growth & Competitor Research","Marketing & Campaigns","Funnel findings and channel hypotheses are ready for campaign planning."],
+      ["Paw Fund & Partnerships","Finance & Reconciliation","Automatic and manual Paw Fund movements are ready for reconciliation."],
+      ["Customer Retention","Customer Support","Common support themes have been supplied for service-improvement ideas."],
+      ["Safety & Compliance","Business Director","Policy checklist flags and owner-approval requirements are summarised."]
+    ];
+    for(let i=0;i<handoffs.length;i++){
+      const [actor,target,msg]=handoffs[i];
+      await event(db,key+":handoff:"+i,"robot_handoff",actor,target,msg,{demo:true,cycle:key});
+    }
+    await db.prepare("UPDATE pp_demo_tasks SET status='completed',updated_at=? WHERE status IN ('working','queued') AND robot NOT IN (SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?))").bind(nowIso(),nowIso()).run();
+    const work = [
+      ["director","Set priorities and coordinate department hand-offs","working","high",visits+" new fictional visits and "+orders+" pretend orders recorded; coordinating finance, competition, marketing and safety reviews."],
+      ["competition","Review prize-reserve cover and downside assumptions","completed","high","Simulated reserve movement this cycle: £"+prizes.toFixed(2)+". Check proposed prize costs against conservative sales assumptions; no competition is launched."],
+      ["finance","Reconcile this cycle's simulated trading figures","working","high","Sales £"+sales.toFixed(2)+"; payment fees £"+fees.toFixed(2)+"; advertising £"+ads.toFixed(2)+"; operating costs £"+ops.toFixed(2)+"; prize reserve added £"+prizes.toFixed(2)+"; automatic Paw Fund allocation £"+autoPaw+"; cumulative simulated prizes paid £"+Number(s.prizesPaid||0).toFixed(2)+". Manual top-ups to date £"+manualPaw+"."],
+      ["marketing","Review campaign efficiency and conversion","completed","normal","This cycle's simulated sales-to-ad-spend ratio is "+adReturn+"; visitor-to-order conversion is "+conversion+"%. Recommend review only; no budget or campaign changes are made."],
+      ["social","Publish approved mock posts and report campaign results","completed","normal",socialClicks+" simulated clicks and £"+socialSpend.toFixed(2)+" fictional ad spend recorded. Approved posts appear only in the private mock feed; no social account or advertising platform is connected."],
+      ["support","Triage fictional member questions and complaints","completed","normal","Review sample questions about entries, pet profiles and checkout. Sensitive, payment or safeguarding cases must be escalated; no real messages are sent."],
+      ["website","Check registration, pet-profile and checkout journeys","working","high","Review synthetic demo journeys and report broken steps. Payment success is never inferred from a browser screen; no live checkout is contacted."],
+      ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
+      ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
+      ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
+      ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
+      ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
+      ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
+      ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
+      ["ticket_engine","Reconcile unique ticket allocation and remaining inventory","working","high","Check each fictional order against unique in-range ticket numbers; report duplicates, gaps and sold/remaining mismatches."],
+      ["instant_wins","Reconcile preallocated instant-win ticket register","working","high","Verify unique pre-publication winning numbers, animal prize markers, won status and prize commitment totals."],
+      ["draw_integrity","Check demo draw readiness and audit trail","completed","high","Verify the fictional eligible pool, excluded instant-win tickets, entry count and immutable draw evidence."],
+      ["member_onboarding","Review synthetic registration and welcome journey","completed","normal","Check fictional registration steps, age-gate messaging, privacy notice and welcome drafts; no external messages are sent."],
+      ["pet_profiles","Check companion profile persistence and controls","completed","normal","Review synthetic add/edit/hide/delete companion journeys and independent ON/OFF preferences."],
+      ["community","Prepare safe pet-community activity ideas","queued","normal","Draft fictional community prompts and moderation scenarios; sensitive reports are routed to Support and Compliance."],
+      ["seo_content","Audit pet-content metadata and internal links","completed","normal","Prepare original search-friendly content briefs and check headings, metadata and internal links."],
+      ["email_content","Prepare consent-aware message drafts","queued","normal","Draft fictional transactional and marketing messages separately; no message is sent and suppression checks remain mandatory."],
+      ["analytics","Reconcile visits, registrations, orders and conversion","completed","high","Check the cycle's synthetic funnel metrics and confirm demo labels, date range and metric definitions."],
+      ["partnerships","Research future pet-friendly partnership prospects","completed","normal","Prepare a non-binding prospect brief for pet shops, cafes, vets and welfare services; no contact or commitment is made."],
+      ["prize_fulfilment","Update fictional winner fulfilment checklist","queued","normal","Review mock winner verification, contact and delivery stages; no real winner is contacted and no item is ordered."],
+      ["payment_reconciliation","Match simulated orders, tickets and fee assumptions","completed","high","Reconcile order values against ticket quantities and assumed payment fees; flag mismatches without editing source records."],
+      ["refunds_disputes","Triage fictional refund and dispute scenarios","queued","normal","Prepare evidence checklists for synthetic cases; no payment reversal, refund or customer decision is made."],
+      ["privacy","Review data minimisation and retention controls","completed","high","Check documented demo/live boundaries, profile data minimisation and privacy escalation requirements."],
+      ["accessibility","Check mobile layout and accessible controls","completed","normal","Review mobile-first layouts, readable content, labels, keyboard access and tap-target issues."],
+      ["reporting","Prepare owner business summary and action list","working","normal","Summarise reconciled demo results, published-only competition performance, pending approvals and open exceptions."]
+    ];
+    const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
+    const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
+    for(const [robot,title,status,priority,details] of work){
+      if(pausedRobotIds.has(robot)) continue;
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
+    }
+    // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
+    if(Number(s.operatingResult||0)<0){
+      const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
+      const financeAdvice="URGENT: Demo trading is £"+loss+" below break-even. Recovery plan: (1) increase qualified visits using approved organic pet-community content; (2) improve the visit-to-order conversion by checking the competition page, prize clarity and checkout journey; (3) direct attention to approved competitions with the strongest ticket sales; (4) compare each campaign's attributed clicks and ticket revenue, then recommend pausing any inefficient fictional campaign; (5) review operating cost assumptions and prize reserve before proposing new comps. Break-even requires additional contribution after prize reserve and costs. No prices, budgets, prizes or live settings are changed automatically; owner approval remains required.";
+      await db.prepare("INSERT INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(task_key) DO UPDATE SET status='working',priority='urgent',details=excluded.details,updated_at=excluded.updated_at")
+        .bind("finance-loss-recovery","finance","URGENT: Find a route back to profit","working","urgent",financeAdvice,nowIso(),nowIso()).run();
+      await event(db,"finance-loss-alert-day-"+s.day,"finance_alert","Finance & Reconciliation","Business Director","Negative simulated operating result detected: -£"+loss+". Finance has opened a recovery plan focused on more qualified visits, better conversion, competition sales performance and cost control.",{operatingResult:Number(s.operatingResult||0),loss:Number(loss),recommendations:["increase qualified organic traffic","improve visit-to-order conversion","prioritise best-selling approved competitions","review campaign efficiency","review operating costs and prize reserve"],demoOnly:true});
+    } else {
+      await db.prepare("UPDATE pp_demo_tasks SET status='completed',details='Trading is currently at or above simulated break-even. Continue monitoring sales conversion, campaign efficiency and operating costs.',updated_at=? WHERE task_key='finance-loss-recovery'").bind(nowIso()).run();
+    }
+  
+    s.robotWorkDay=Number(s.day||1);
+    await saveState(db,s);
   }
   if(!s.competitionCreationPaused && Math.floor(Number(s.simulatedHours||0)/6)>Math.floor(Math.max(0,Number(s.simulatedHours||0)-hours)/6)) await createCompetitionDraft(db,s,key);
   return s;
