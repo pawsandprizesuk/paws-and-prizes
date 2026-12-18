@@ -141,9 +141,9 @@ async function createSocialPack(db,competitionKey,createdAt){
   await event(db,"social-drafts:"+campaignKey,"robot_handoff","Social Media Studio","Safety & Compliance","Four platform-specific draft posts have passed the first-pass demo claims and labelling check and are ready for owner review.",{campaignKey,demoOnly:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("social-task:"+campaignKey,"social","Create four platform-specific competition posts","working","high","Facebook, Instagram, TikTok and YouTube drafts created. Awaiting owner approval; mock feed only.",createdAt,createdAt).run();
 }
-async function getState(db) {
+async function getState(db, initialRow=null) {
   await schema(db);
-  let row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  let row=initialRow||await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if(!row) {
     const s={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
     await db.prepare("INSERT OR IGNORE INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify(s),nowIso()).run();
@@ -436,9 +436,7 @@ export async function demoScheduledTick(db) {
   // Read the saved state once and pass it into the tick; don't immediately read it again.
   const existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
-  let state;
-  try { state=JSON.parse(existing.state_json); }
-  catch { return null; }
+  const state=await getState(db,existing);
   return await demoTick(db, "scheduled", state);
 }
 
