@@ -1483,13 +1483,20 @@ const adminReadCache=new Map();
 const ADMIN_READ_CACHE_MS=30000;
 function invalidateAdminReads(path){
  const base=path.split("?")[0];
- adminReadCache.delete(base);
+ const parts=base.split("/");
+ const collection=parts.length>=4?parts.slice(0,4).join("/") : base;
+ for(const key of adminReadCache.keys()){
+  const keyBase=key.split("?")[0];
+  if(keyBase===base||keyBase===collection||keyBase.startsWith(base+"/"))adminReadCache.delete(key);
+  // Demo control actions can affect several Robot HQ panels at once.
+  if(base.startsWith("/api/admin/demo/")&&keyBase.startsWith("/api/admin/demo/"))adminReadCache.delete(key);
+ }
  // Ticket and draw changes also affect competition ticket totals/status.
- if(base==="/api/admin/tickets"||base==="/api/admin/draws")adminReadCache.delete("/api/admin/competitions");
+ if(collection==="/api/admin/tickets"||collection==="/api/admin/draws")adminReadCache.delete("/api/admin/competitions");
 }
 async function api(path, options={}) {
  const method=String(options.method||"GET").toUpperCase();
- const cacheKey=path.split("?")[0];
+ const cacheKey=path;
  if(method==="GET"){
   const cached=adminReadCache.get(cacheKey);
   if(cached&&Date.now()-cached.time<ADMIN_READ_CACHE_MS)return cached.data;
