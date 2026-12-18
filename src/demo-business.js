@@ -529,8 +529,8 @@ export async function demoPublicCompetitions(db) {
   }));
 }
 
-export async function demoSnapshot(db) {
-  const s=await getState(db);
+export async function demoSnapshot(db, stateOverride=null) {
+  const s=stateOverride||await getState(db);
   // Create the initial launch set only while competition creation is enabled.
   if(!s.competitionCreationPaused){
     await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
