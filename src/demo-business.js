@@ -189,7 +189,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const minuteKey=new Date(now).toISOString().slice(0,16);
   const lastKey=s.lastTickAt?new Date(s.lastTickAt).toISOString().slice(0,16):"";
   if(source==="scheduled" && minuteKey===lastKey) return s;
-  let hours=source==="manual"?Number(s.speed||1):1;
+  // Cron runs every five real minutes, advancing five simulated business hours per cycle.
+  let hours=source==="manual"?Number(s.speed||1):5;
   if(source==="scheduled") s.pendingCatchupHours=0;
   const key=source==="scheduled"?"tick:"+minuteKey:"manual:"+now;
   const scenario=s.scenario||"balanced";
