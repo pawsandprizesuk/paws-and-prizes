@@ -182,15 +182,17 @@ function roll(key) {
   let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967295;
 }
-export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now) {
+export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHours=720) {
   const scheduleSlot=new Date(now).toISOString().slice(0,13);
   const lastScheduleSlot=lastTickAt?new Date(lastTickAt).toISOString().slice(0,13):"";
   if(scheduleSlot===lastScheduleSlot) return {scheduleSlot,duplicate:true,hours:0,pendingCatchupHours:Math.max(0,Number(pendingCatchupHours||0))};
   const lastTickMs=Date.parse(lastTickAt||"");
   const elapsedHours=Number.isFinite(lastTickMs)?Math.max(1,Math.floor((now-lastTickMs)/3600000)):1;
   const availableHours=elapsedHours+Math.max(0,Number(pendingCatchupHours||0));
-  const hours=Math.min(6,availableHours);
-  return {scheduleSlot,duplicate:false,hours,pendingCatchupHours:Math.max(0,availableHours-hours)};
+  const remaining=Math.max(0,Number(remainingHours)||0);
+  const hours=Math.min(6,availableHours,remaining);
+  const pending=hours>=remaining?0:Math.max(0,availableHours-hours);
+  return {scheduleSlot,duplicate:false,hours,pendingCatchupHours:pending};
 }
 
 export async function demoTick(db, source="scheduled") {
@@ -200,7 +202,8 @@ export async function demoTick(db, source="scheduled") {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
-  const plan=scheduledTickPlan(s.lastTickAt,s.pendingCatchupHours,now);
+  const remainingHours=Math.max(0,720-Number(s.simulatedHours||0));
+  const plan=scheduledTickPlan(s.lastTickAt,s.pendingCatchupHours,now,remainingHours);
   const scheduleSlot=plan.scheduleSlot;
   if(source==="scheduled" && plan.duplicate) return s;
   let hours=Number(s.speed||1);
@@ -208,6 +211,8 @@ export async function demoTick(db, source="scheduled") {
     hours=plan.hours;
     s.pendingCatchupHours=plan.pendingCatchupHours;
   }
+  hours=Math.min(hours,remainingHours);
+  if(Number(s.simulatedHours||0)+hours>=720) s.pendingCatchupHours=0;
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
