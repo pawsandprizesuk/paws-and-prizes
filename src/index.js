@@ -2735,10 +2735,8 @@ export default {
       // Public website can only retrieve published competitions after launch.
       if (path === "/api/competitions" && method === "GET") {
         await ensureTables(env);
-        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
-        if (mode?.setting_value !== "live") return json([]);
         const result = await env.DB.prepare(
-          "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE c.status='live' ORDER BY c.id DESC"
+          "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
         ).all();
         return json(result.results || []);
       }
