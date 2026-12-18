@@ -198,7 +198,7 @@ export async function demoTick(db, source="scheduled") {
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:minuteKey)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Each scheduled minute advances one simulated business hour: a 30-day run completes in 12 real hours. Traffic rates below are per simulated hour.
+  // Each scheduled hourly tick advances one simulated business hour: a 30-day run completes in 30 real days. Traffic rates below are per simulated hour.
   const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
   const expectedVisits=visitsPerHour*hours;
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
