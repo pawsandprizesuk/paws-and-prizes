@@ -10,7 +10,7 @@ const SEED = {
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
-async function schema(db) {
+async function createSchemaOnce(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_state (id INTEGER PRIMARY KEY CHECK(id=1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_events (id INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS pp_demo_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, task_key TEXT NOT NULL UNIQUE, robot TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal', details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`).run();
@@ -34,6 +34,23 @@ async function schema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
 }
+
+// Demo tables and compatibility migrations are prepared once per isolate.
+// This avoids replaying the full DDL/ALTER/legacy-copy sequence on every
+// Robot HQ refresh, simulator action and public demo-storefront request.
+const demoSchemaPromises = new WeakMap();
+async function schema(db) {
+  let setup = demoSchemaPromises.get(db);
+  if (!setup) {
+    setup = createSchemaOnce(db);
+    demoSchemaPromises.set(db, setup);
+    setup.catch(() => {
+      if (demoSchemaPromises.get(db) === setup) demoSchemaPromises.delete(db);
+    });
+  }
+  await setup;
+}
+
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
     .bind(key,type,actor,target,message,JSON.stringify(payload),nowIso()).run();
@@ -232,19 +249,29 @@ export async function demoTick(db, source="scheduled") {
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
-    const soldRow=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
-    const sold=Number(soldRow?.n||0),cap=Math.max(0,Number(comp.ticket_limit)-sold);
-    if(!cap)continue;
+    // The ticket-number query already returns every sold ticket, so derive the count
+    // from that result instead of issuing a separate COUNT(*) read.
     const usedRows=await db.prepare("SELECT ticket_number FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).all();
-    const used=new Set((usedRows.results||[]).map(x=>Number(x.ticket_number)));
+    const usedTickets=usedRows.results||[];
+    const sold=usedTickets.length,cap=Math.max(0,Number(comp.ticket_limit)-sold);
+    if(!cap)continue;
+    const used=new Set(usedTickets.map(x=>Number(x.ticket_number)));
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
     for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const instantPrizeTotalRow=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS total FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).first();
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalRow?.total||0);
+    // Load the instant-win register once per competition. Reuse it for both the
+    // prize commitment total and per-ticket wins instead of reading once per ticket.
+    const instantWinRows=await db.prepare("SELECT ticket_number,prize_label,prize_value,status FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).all();
+    const instantWinsByTicket=new Map();
+    let instantPrizeTotal=0;
+    for(const win of instantWinRows.results||[]){
+      instantPrizeTotal+=Number(win.prize_value||0);
+      if(win.status==="available") instantWinsByTicket.set(Number(win.ticket_number),win);
+    }
+    const totalPrizeCommitment=Number(comp.prize_value||0)+instantPrizeTotal;
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -257,9 +284,10 @@ export async function demoTick(db, source="scheduled") {
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
-        const instantWin=await db.prepare("SELECT id,prize_label,prize_value FROM pp_demo_instant_wins WHERE competition_key=? AND ticket_number=? AND status='available'").bind(comp.competition_key,ticket).first();
+        const instantWin=instantWinsByTicket.get(ticket);
         if(instantWin){
-          await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
+          instantWinsByTicket.delete(ticket);
+          await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE competition_key=? AND ticket_number=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),comp.competition_key,ticket).run();
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
@@ -296,17 +324,19 @@ export async function demoTick(db, source="scheduled") {
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
-  const pendingWinners=await db.prepare("SELECT * FROM pp_demo_winners WHERE fulfilment_status!='mock_delivered' ORDER BY id").all();
+  // Only fetch winner records whose next simulated fulfilment stage is due.
+  // Join prize value once so delivery does not issue one lookup per winner.
+  const simulatedHours=Number(s.simulatedHours||0);
+  const pendingWinners=await db.prepare("SELECT w.*,c.prize_value AS competition_prize_value FROM pp_demo_winners w LEFT JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.fulfilment_status='winner_selected' OR (w.fulfilment_status='mock_notified' AND w.drawn_sim_hours<=?) OR (w.fulfilment_status='mock_dispatched' AND w.drawn_sim_hours<=?) ORDER BY w.id").bind(simulatedHours-1,simulatedHours-2).all();
   let prizePaymentsChanged=false;
   for(const winner of pendingWinners.results||[]){
-    const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(winner.drawn_sim_hours||0));
+    const ageHours=Math.max(0,simulatedHours-Number(winner.drawn_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==winner.fulfilment_status){
       let paidAmount=0;
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
       if(next==="mock_delivered"){
-        const comp=await db.prepare("SELECT prize_value FROM pp_demo_competitions WHERE competition_key=?").bind(winner.competition_key).first();
-        paidAmount=Number(comp?.prize_value||0);
+        paidAmount=Number(winner.competition_prize_value||0);
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paidAmount).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paidAmount).toFixed(2));
         prizePaymentsChanged=true;
@@ -315,9 +345,10 @@ export async function demoTick(db, source="scheduled") {
     }
   }
   if(prizePaymentsChanged) await saveState(db,s);
-  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status!='mock_delivered'").all();
+  // Only read instant-win fulfilments when their next simulated stage is due.
+  const pendingInstantWins=await db.prepare("SELECT * FROM pp_demo_instant_wins WHERE status='won' AND (fulfilment_status='winner_selected' OR (fulfilment_status='mock_notified' AND won_sim_hours<=?) OR (fulfilment_status='mock_dispatched' AND won_sim_hours<=?))").bind(simulatedHours-1,simulatedHours-2).all();
   for(const win of pendingInstantWins.results||[]){
-    const ageHours=Math.max(0,Number(s.simulatedHours||0)-Number(win.won_sim_hours||0));
+    const ageHours=Math.max(0,simulatedHours-Number(win.won_sim_hours||0));
     const next=ageHours>=2?"mock_delivered":ageHours>=1?"mock_dispatched":"mock_notified";
     if(next!==win.fulfilment_status){
       let paid=0;

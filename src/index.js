@@ -139,7 +139,7 @@ async function body(request) {
   }
 }
 
-async function ensureTables(env) {
+async function createTablesOnce(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS finance_transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -379,6 +379,22 @@ async function ensureTables(env) {
 
 }
 
+// D1 schema setup and legacy migrations run once per Worker isolate, not on
+// every API request. Failed setup is evicted so a later request can retry.
+const tableSetupPromises = new WeakMap();
+async function ensureTables(env) {
+  const db = env.DB;
+  if (!db) return;
+  let setup = tableSetupPromises.get(db);
+  if (!setup) {
+    setup = createTablesOnce(env);
+    tableSetupPromises.set(db, setup);
+    setup.catch(() => {
+      if (tableSetupPromises.get(db) === setup) tableSetupPromises.delete(db);
+    });
+  }
+  await setup;
+}
 
 const TEST_COOKIE = "pp_test_session";
 const TEST_SESSION_SECONDS = 60 * 60 * 24 * 7;
@@ -1467,11 +1483,25 @@ async function api(path, options={}) {
 }
 function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=good?"good":"error"}
 function statusPill(status){return '<span class="pill '+esc(status)+'">'+esc(status||"draft")+'</span>'}
+let activityLoaded=false;
+let activityLoading=null;
+async function loadActivity(force=false){
+ if(activityLoaded && !force) return;
+ if(activityLoading) return activityLoading;
+ $("activityTable").textContent="Loading activity…";
+ activityLoading=(async()=>{
+  try{activity=await api("/api/admin/activity");activityLoaded=true;renderActivity()}
+  catch(err){$("activityTable").textContent=err.message}
+  finally{activityLoading=null}
+ })();
+ return activityLoading;
+}
 function showView(name){
  currentView=name;
  document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden"));
  $("view-"+name).classList.remove("hidden");
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
+ if(name==="activity") loadActivity();
 }
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.goto)));
@@ -1710,9 +1740,13 @@ function renderMoneyPots(){
  const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
-async function loadBusinessIntelligence(){
+let lastBusinessMetricsRefresh=0;
+async function loadBusinessIntelligence(force=false){
+ const now=Date.now();
+ if(!force && now-lastBusinessMetricsRefresh<60000) return;
  try{
   const d=await api("/api/admin/metrics");
+  lastBusinessMetricsRefresh=Date.now();
   $("biViewsAll").textContent=Number(d.page_views||0).toLocaleString("en-GB");
   $("biViews7").textContent=Number(d.views_7d||0).toLocaleString("en-GB");
   $("biViews30").textContent=Number(d.views_30d||0).toLocaleString("en-GB");
@@ -1967,9 +2001,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),Promise.resolve(null),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6]||[];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderHealth();$("activityTable").innerHTML='<div class="empty">Open Activity to load the latest records.</div>';
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -2326,7 +2360,7 @@ async function logout(){
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
 $("refresh").addEventListener("click",loadAll);
 $("refreshHealth").addEventListener("click",()=>renderHealth());
-$("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
+$("refreshActivity").addEventListener("click",()=>loadActivity(true));
 $("exportFinance").addEventListener("click",()=>{
  const rows=[["Date","Type","Category","Description","Amount","Competition ID"],
  ...transactions.map(t=>[t.transaction_date,t.type,t.category,t.description,t.amount,t.competition_id||""])];
