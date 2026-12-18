@@ -2738,7 +2738,7 @@ export default {
         const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
         if (mode?.setting_value !== "live") return json([]);
         const result = await env.DB.prepare(
-          "SELECT c.*, (SELECT COUNT(*) FROM competition_entries e WHERE e.competition_id=c.id AND e.entry_status='eligible') AS tickets_sold FROM competitions c WHERE c.status = 'live' ORDER BY c.id DESC"
+          "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE c.status='live' ORDER BY c.id DESC"
         ).all();
         return json(result.results || []);
       }
@@ -3112,7 +3112,7 @@ export default {
         if (adminCompetitionList) {
           if (method === "GET") {
             const result = await env.DB.prepare(
-              "SELECT c.*, (SELECT COUNT(*) FROM competition_entries e WHERE e.competition_id=c.id AND e.entry_status='eligible') AS tickets_sold FROM competitions c ORDER BY c.id DESC"
+              "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' GROUP BY competition_id) e ON e.competition_id=c.id ORDER BY c.id DESC"
             ).all();
             return json(result.results || []);
           }
