@@ -243,8 +243,12 @@ export async function demoTick(db, source="scheduled") {
     for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const instantPrizeTotalRow=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS total FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).first();
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalRow?.total||0);
+    // Load the instant-win register once per competition cycle. Looking up each
+    // allocated ticket separately multiplied D1 reads by the number of tickets sold.
+    const instantPrizeRows=await db.prepare("SELECT id,ticket_number,prize_label,prize_value,status FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).all();
+    const instantPrizeByTicket=new Map((instantPrizeRows.results||[]).filter(row=>row.status==="available").map(row=>[Number(row.ticket_number),row]));
+    const instantPrizeTotal=(instantPrizeRows.results||[]).reduce((sum,row)=>sum+Number(row.prize_value||0),0);
+    const totalPrizeCommitment=Number(comp.prize_value||0)+instantPrizeTotal;
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -257,8 +261,9 @@ export async function demoTick(db, source="scheduled") {
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
-        const instantWin=await db.prepare("SELECT id,prize_label,prize_value FROM pp_demo_instant_wins WHERE competition_key=? AND ticket_number=? AND status='available'").bind(comp.competition_key,ticket).first();
+        const instantWin=instantPrizeByTicket.get(ticket);
         if(instantWin){
+          instantPrizeByTicket.delete(ticket);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
