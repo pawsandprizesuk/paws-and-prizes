@@ -471,17 +471,20 @@ export async function demoPublicCompetitions(db) {
 
 export async function demoSnapshot(db) {
   const s=await getState(db);
-  // Create the initial launch set only while competition creation is enabled.
-  if(!s.competitionCreationPaused){
+  // Build the initial demo launch set once, not on every Robot HQ refresh.
+  if(!s.competitionCreationPaused&&!s.initialLaunchSetCreated){
     await createCompetitionDraft(db,s,"demo-initial",{ideaIndex:0});
-    const launchRows=await db.prepare("SELECT COUNT(*) AS n FROM pp_demo_competitions").first();
     for(let i=1;i<5;i++) await createCompetitionDraft(db,s,"demo-launch-"+i,{competitionKey:"demo-competition-launch-"+(i+1),ideaIndex:i});
+    s.initialLaunchSetCreated=true;
+    await saveState(db,s);
   }
-  // Recover approved demo competitions whose campaign was left blocked by an earlier
-  // false-positive compliance result. The original approval is already final, so
-  // this repair belongs in the snapshot/reconciliation path, not the approval handler.
-  const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
-  for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
+  // One-time repair for older demo records; normal approval flow handles new campaigns.
+  if(!s.legacyCampaignRepairDone){
+    const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
+    for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
+    s.legacyCampaignRepairDone=true;
+    await saveState(db,s);
+  }
   const [events,tasks,approvals,competitions,campaigns,winners,posts,orders,instantWins,financeRows,withdrawals,robotControls]=await Promise.all([
     db.prepare("SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25").all(),
     db.prepare("SELECT id,robot,title,status,priority,details,updated_at FROM pp_demo_tasks ORDER BY id DESC LIMIT 90").all(),
