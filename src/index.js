@@ -2021,7 +2021,7 @@ function calculateCompetitionPrice(){
  const qty=Math.max(0,Number(value("cQuantity"))||0),sell=Math.min(100,Math.max(1,Number(value("cSellThrough"))||80))/100;
  const fees=Math.min(99,Math.max(0,Number(value("cFees"))||0))/100,margin=Math.min(90,Math.max(1,Number(value("cMargin"))||1))/100;
  const costs=prize+extra,expected=qty*sell,box=$("competitionCalculator"),apply=$("applyCalculatedPrice");
- if(!qty||!expected||fees+margin>=1){box.textContent="Enter a ticket quantity and check that fees plus target profit margin are below 100%.";apply.disabled=true;return null;}
+ if(!costs||!qty||!expected||fees+margin>=1){box.textContent="Enter your prize and other costs, a ticket quantity, and check that fees plus target profit margin are below 100%.";apply.disabled=true;return null;}
  const breakEven=costs/(expected*(1-fees));
  const target=Math.ceil((costs/(expected*(1-fees-margin)))*100)/100;
  const revenue=target*expected,feeCost=revenue*fees,profit=revenue-costs-feeCost;
