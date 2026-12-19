@@ -2000,6 +2000,18 @@ async function refreshPotMovementViews(){
  renderGrowthPlanner();
  renderActivity();
 }
+async function refreshPeopleViews(){
+ const [people,payRecords,recentActivity]=await Promise.all([
+  api("/api/admin/staff"),
+  api("/api/admin/payroll"),
+  api("/api/admin/activity")
+ ]);
+ staffMembers=people;
+ payrollEntries=payRecords;
+ activity=recentActivity;
+ renderPeople();
+ renderActivity();
+}
 function value(id){return $(id).value}
 function openComp(c,duplicate=false){
  $("compForm").reset();
@@ -2320,16 +2332,16 @@ document.addEventListener("click",async e=>{
 });
 $("staffForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={full_name:value("staffName").trim(),role_title:value("staffRole").trim(),worker_type:value("staffType"),pay_basis:value("staffBasis"),rate_amount:Number(value("staffRate")),start_date:value("staffStart"),status:value("staffStatus"),notes:value("staffNotes").trim()};
- try{await api("/api/admin/staff",{method:"POST",body:JSON.stringify(data)});$("staffForm").reset();$("staffRate").value="0";setMessage("staffMessage","Person added.",true);await loadAll()}catch(err){setMessage("staffMessage",err.message)}
+ try{await api("/api/admin/staff",{method:"POST",body:JSON.stringify(data)});$("staffForm").reset();$("staffRate").value="0";await refreshPeopleViews();setMessage("staffMessage","Person added.",true)}catch(err){setMessage("staffMessage",err.message)}
 });
 $("payrollForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={staff_id:Number(value("payStaff")),pay_period:value("payPeriod").trim(),payment_date:value("payDate"),gross_amount:Number(value("payGross")),employer_cost:Number(value("payEmployer")),pension_amount:Number(value("payPension")),status:value("payStatus"),notes:value("payNotes").trim()};
- try{await api("/api/admin/payroll",{method:"POST",body:JSON.stringify(data)});$("payrollForm").reset();$("payDate").value=new Date().toISOString().slice(0,10);setMessage("payMessage","Pay record saved.",true);await loadAll()}catch(err){setMessage("payMessage",err.message)}
+ try{await api("/api/admin/payroll",{method:"POST",body:JSON.stringify(data)});$("payrollForm").reset();$("payDate").value=new Date().toISOString().slice(0,10);await refreshPeopleViews();setMessage("payMessage","Pay record saved.",true)}catch(err){setMessage("payMessage",err.message)}
 });
 document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-staff-save]");if(!b)return;
  const id=b.dataset.staffSave,status=document.querySelector('[data-staff-status="'+id+'"]').value;
- try{await api("/api/admin/staff/"+id,{method:"PATCH",body:JSON.stringify({status})});await loadAll()}catch(err){alert(err.message)}
+ try{await api("/api/admin/staff/"+id,{method:"PATCH",body:JSON.stringify({status})});await refreshPeopleViews()}catch(err){alert(err.message)}
 });
 $("potMovementForm").addEventListener("submit",async e=>{
  e.preventDefault();
