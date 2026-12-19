@@ -50,7 +50,7 @@ const after720Hours = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.pars
 assert.equal(after720Hours.hours, 6, "The demo must keep its bounded catch-up working after 720 simulated hours until the real 30-day deadline.");
 assert.equal(after720Hours.pendingCatchupHours, 4, "The demo must retain catch-up backlog after 720 simulated hours.");
 assert.ok(!demoSource.includes('Number(s.simulatedHours||0)>=720'), "Simulated hours must not expire the demo before its 30-calendar-day deadline.");
-assert.ok(demoSource.includes("now>=Date.parse(s.trialEndsAt||0)"), "The real trial deadline remains the expiry guard.");
+assert.ok(demoSource.includes("now>=Date.parse(s.trialEndsAt)"), "The real trial deadline remains the expiry guard.");
 assert.ok(demoSource.includes("db.batch(taskWrites)") && demoSource.includes("pausedRobotIds.has(robot)"), "Robot task writes must be batched without bypassing owner pause controls.");
 assert.ok(demoSource.includes("async function getState(db, initialRow=null)") && demoSource.includes("let row=initialRow||await db.prepare"), "The scheduler must reuse its already-read state row.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
