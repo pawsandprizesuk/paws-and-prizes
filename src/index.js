@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoTick } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -3276,6 +3276,6 @@ export default {
       console.error("Paws & Prizes demo scheduler skipped: D1 binding is unavailable.");
       return;
     }
-    await demoTick(env.DB, "scheduled");
+    await demoScheduledTick(env.DB);
   }
 };
