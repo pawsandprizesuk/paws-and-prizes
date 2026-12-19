@@ -1003,6 +1003,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cPrizeValue">Prize value (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0"></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
+  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
@@ -2152,6 +2153,31 @@ async function buildGrowthCompetitionDraft(){
 }
 $("buildGrowthDraft").addEventListener("click",buildGrowthCompetitionDraft);
 $("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$("gpBuildMessage").textContent="Growth calculations refreshed from the records currently saved in Admin.";});
+function updateCompetitionPricingAdvice(){
+ const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
+ const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0));
+ const marketing=84,operating=84,feeRate=.015,orderFee=.20,averagePerOrder=2,pawRate=.05;
+ const panel=$("competitionPricingAdvice");if(!panel)return;
+ if(quantity<1||mainPrize<=0){panel.innerHTML="<strong>Pricing adviser</strong><p>Enter a ticket quantity greater than zero and a main prize value to calculate recommendations.</p>";return;}
+ const prizeCost=mainPrize+extraPrize;
+ function forecast(price,ratio){
+  const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
+  const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
+  const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
+  const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
+  const profit=Number((beforePaw-paw).toFixed(2));
+  return {sold,revenue,fees,paw,profit};
+ }
+ let recommended=0;
+ for(let cents=1;cents<=100000;cents++){const f=forecast(cents/100,.70);if(f.profit>0&&f.profit/Math.max(1,f.revenue)>=.80){recommended=cents/100;break;}}
+ const chosen=Number(value("cPrice")||0),scenarios=[.5,.7,.8,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td>"+fmt(x.profit)+"</td></tr>").join("");
+ const advice=recommended?"At 70% sold, the indicative price to target an 80% profit margin is "+fmt(recommended)+".":"No viable price found below £1,000 per ticket. Reduce costs or revise the prize package.";
+ panel.innerHTML="<strong>Pricing adviser · estimate only</strong><p>"+advice+"</p><p>At your current price "+fmt(chosen)+", maximum turnover is "+fmt(quantity*chosen)+".</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sold</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Profit</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Assumptions: prize costs "+fmt(prizeCost)+", marketing £84, operating £84, payment fees 1.5% + £0.20/order, 2 tickets/order, Paw Fund 5% of positive surplus. VAT, tax, free-entry route costs and legal requirements need separate review. Not guaranteed profit or provider quotes.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
+}
+["cQuantity","cPrizeValue","cPrice"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
@@ -2169,6 +2195,7 @@ function previewCompetition(){
  $("compPreview").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 $("previewComp").addEventListener("click",previewCompetition);
+updateCompetitionPricingAdvice();
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const id=value("compId");
