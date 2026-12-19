@@ -76,5 +76,6 @@ assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && work
 assert.ok(/else\s*\{[\s\S]*?adminReadCache\.clear\(\)/.test(workerSource), "Every Admin HQ write must invalidate the shared read cache so dependent panels cannot display stale data.");
 const demoControlRoute = workerSource.slice(workerSource.indexOf('if (path === "/api/admin/demo/control"'), workerSource.indexOf('if (path === "/admin/creative-studio"'));
 assert.ok(demoControlRoute.includes('return json({ok:true})') && !demoControlRoute.includes("demoSnapshot(env.DB)"), "Demo controls must not return a full snapshot that the client immediately fetches again.");
+assert.ok(workerSource.includes("await load()}catch(e){$(\"competitionCreationStatus\").textContent=e.message}"), "Robot HQ must refresh its state after a successful control update when the API returns only an acknowledgement.");
 
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
