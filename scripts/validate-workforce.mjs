@@ -76,6 +76,14 @@ assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && work
 assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick }'), "The Worker must import the guarded demo scheduler.");
 assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoScheduledTick\(env\.DB\)/, "The background scheduler must use the guarded idempotent tick path.");
 assert.match(demoSource, /export async function demoScheduledTick\(db\)\s*\{[\s\S]*?SELECT id FROM pp_demo_state WHERE id=1[\s\S]*?if \(!existing\) return null[\s\S]*?demoTick\(db, "scheduled"\)/, "The hourly scheduler must not create or start a trial before the owner opens Demo HQ.");
+const scheduledSource = demoSource.match(/export async function demoScheduledTick\\(db\\)\\s*\\{[\\s\\S]*?\\n\\}/)?.[0] || "";
+assert.ok(!/action===["']reset["']|DELETE FROM pp_demo_/.test(scheduledSource), "The hourly scheduler must never reset or delete simulation history.");
+const resetBranch = demoSource.match(/else if\\(action===["']reset["']\\)\\s*\\{[\\s\\S]*?\\n\\s*\\}/)?.[0] || "";
+assert.ok(resetBranch.includes('DELETE FROM pp_demo_state') && resetBranch.includes('DELETE FROM pp_demo_events'), "Only the explicit owner reset action may clear simulation state and history.");
+const handoffBlock = demoSource.match(/const handoffs=\\[([\\s\\S]*?)\\n\\s*\\];/)?.[1] || "";
+assert.equal(Array.from(handoffBlock.matchAll(/\\["[^"]+","[^"]+","/g)).length, 11, "All 11 cross-team handovers must remain in every simulation cycle.");
+assert.match(demoSource, /for\\(let i=0;i<handoffs.length;i\\+\\+\\)\\s*\\{[\\s\\S]*?event\\(db,key\+":handoff:"\\+i,"robot_handoff"/, "Every handover must continue to be written to the persistent activity history.");
+
 const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 assert.deepEqual(wrangler.triggers?.crons, ["0 * * * *"], "The demo must advance hourly so its 30-day clock spans 30 real calendar days.");
 
