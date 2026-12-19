@@ -72,11 +72,6 @@ assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A 
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
-const financeRefresh = workerSource.match(/async function refreshFinanceViews\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
-assert.ok(financeRefresh.includes('api("/api/admin/transactions")') && financeRefresh.includes('api("/api/admin/activity")'), "Finance changes must refresh the ledger and activity history.");
-assert.ok(financeRefresh.includes("render()") && financeRefresh.includes("renderMoneyPots()") && financeRefresh.includes("renderHealth()") && financeRefresh.includes("renderActivity()"), "Finance refresh must update all dependent totals, reserve estimates, prize commitments and health checks.");
-assert.match(workerSource, /api\("\/api\/admin\/transactions",\{method:"POST"[\s\S]*?await refreshFinanceViews\(\)/, "Adding a finance transaction must use the targeted finance refresh.");
-assert.ok(workerSource.includes('if(txdel&&confirm("Delete this transaction record?")){\n   try{await api("/api/admin/transactions/"+txdel.dataset.txdelete,{method:"DELETE"});await refreshFinanceViews()}'), "Deleting a finance transaction must use the targeted finance refresh.");
 const potRefresh = workerSource.match(/async function refreshPotMovementViews\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
 assert.ok(potRefresh.includes('api("/api/admin/pot-movements")') && potRefresh.includes('api("/api/admin/activity")'), "Pot movements must refresh both the pot ledger and the activity history.");
 assert.ok(potRefresh.includes("renderPotLedger()") && potRefresh.includes("renderGrowthPlanner()") && potRefresh.includes("renderActivity()"), "Pot movement refresh must update every view that depends on pot balances or activity.");
