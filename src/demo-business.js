@@ -511,7 +511,7 @@ export async function demoPublicCompetitions(db) {
   `).all();
   const winnerRows=await db.prepare("SELECT competition_key,ticket_number,customer_name,prize,drawn_at FROM pp_demo_winners ORDER BY id DESC").all();
   const winners=new Map((winnerRows.results||[]).map(w=>[w.competition_key,w]));
-  const instantRows=await db.prepare("SELECT competition_key,ticket_number,prize_label,prize_value,emoji,status,winner_name,won_at FROM pp_demo_instant_wins ORDER BY prize_value DESC,ticket_number").all();
+  const instantRows=await db.prepare("SELECT w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.emoji,w.status,w.winner_name,w.won_at FROM pp_demo_instant_wins w JOIN (SELECT competition_key FROM pp_demo_competitions ORDER BY id DESC LIMIT 50) recent ON recent.competition_key=w.competition_key ORDER BY w.prize_value DESC,w.ticket_number").all();
   const instantWins=new Map();
   for(const row of instantRows.results||[]){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
   const entryRows=await db.prepare("SELECT competition_key,ticket_number FROM pp_demo_entries ORDER BY competition_key,ticket_number").all();
