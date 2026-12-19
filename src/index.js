@@ -1,5 +1,5 @@
 import { workforceDemoPage } from "./workforce-demo.js";
-import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoTick } from "./demo-business.js";
+import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -392,6 +392,21 @@ async function initializeTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+
+  // Targeted indexes reduce unrelated-row scans in common dashboard and account lookups.
+  await env.DB.batch([
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_comp_entries_comp_status_ticket ON competition_entries(competition_id,entry_status,ticket_number)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_comp_entries_admin_order ON competition_entries(competition_id DESC,ticket_number ASC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_pet_profiles_member ON test_pet_profiles(member_id,id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_pets_member ON test_pets(member_id,id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_application ON paw_fund_payments(application_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_date ON paw_fund_payments(payment_date DESC,id DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_pot_type ON finance_pot_movements(pot_key,movement_type)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_date ON finance_pot_movements(movement_date DESC,id DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payroll_entries_payment_date ON payroll_entries(payment_date DESC,id DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_winners_draw_date ON competition_winners(draw_date DESC,id DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date ON finance_transactions(transaction_date DESC,id DESC)")
+  ]);
 
 }
 
@@ -3276,6 +3291,6 @@ export default {
       console.error("Paws & Prizes demo scheduler skipped: D1 binding is unavailable.");
       return;
     }
-    await demoTick(env.DB, "scheduled");
+    await demoScheduledTick(env.DB);
   }
 };

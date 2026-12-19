@@ -37,6 +37,8 @@ assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30 robots must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
+assert.ok(demoSource.includes('key+":handoff:"+i') && demoSource.includes('key+":task:"+robot'), "Every simulator cycle must retain robot hand-offs and role-specific task history.");
+assert.ok(demoSource.includes("db.batch(taskWrites)") && demoSource.includes("pausedRobotIds.has(robot)"), "Robot task writes must be batched without bypassing owner pause controls.");
 const firstCatchup = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.parse("2026-12-18T20:00:00.000Z"));
 assert.deepEqual(firstCatchup, { scheduleSlot: "2026-12-18T20", duplicate: false, hours: 6, pendingCatchupHours: 4 }, "A long outage must catch up in bounded six-hour batches.");
 const secondCatchup = scheduledTickPlan("2026-12-18T20:00:00.000Z", firstCatchup.pendingCatchupHours, Date.parse("2026-12-18T21:00:00.000Z"));
@@ -73,8 +75,9 @@ assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includ
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 
-assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoTick }'), "The Worker must import the isolated demo tick handler.");
-assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoTick\(env\.DB, "scheduled"\)/, "The background scheduler must advance the demo through the same idempotent scheduled tick path.");
+assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick }'), "The Worker must import the isolated demo scheduled tick handler.");
+assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoScheduledTick\(env\.DB\)/, "The background scheduler must advance the demo through the same idempotent scheduled tick path.");
+assert.ok(demoSource.includes("async function getState(db, initialRow=null)") && demoSource.includes("let row=initialRow||await db.prepare") && demoSource.includes('demoTick(db,"scheduled",state)'), "The scheduled tick must reuse the already-read state row instead of querying it twice.");
 const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 assert.deepEqual(wrangler.triggers?.crons, ["0 * * * *"], "The demo must advance hourly so its 30-day clock spans 30 real calendar days.");
 
