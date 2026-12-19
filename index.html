@@ -193,6 +193,41 @@
       .hero-photo{inset:auto;height:390px}
       .floating-card,.floating-card.top,.floating-card.bottom{position:relative;inset:auto;max-width:calc(100% - 8px)}
     }
+
+    /* Approved Paws & Prizes reference layout — desktop and phone adaptations */
+    .announcement{background:#173f38;color:#fff9ec}
+    .site-header{background:#fff9ec;border-bottom:2px solid #d6b15c}
+    .brand-mark{background:transparent;color:#173f38;box-shadow:none}
+    .brand-mark svg{color:#173f38}
+    .brand-name{color:#173f38;font-family:Georgia,serif;letter-spacing:-.06em}
+    .brand-name span{color:#245b50}
+    .nav-links{gap:clamp(12px,2vw,25px);font-size:.82rem}
+    .button-gold{background:linear-gradient(110deg,#f4d27d,#c79a39);color:#173f38;border:1px solid #a98235;box-shadow:0 5px 13px #a9823528}
+    .hero{background:linear-gradient(180deg,#fff9ec 0%,#f4ead6 100%);padding:34px 0 48px;overflow:hidden}
+    .hero-grid{grid-template-columns:.9fr 1.1fr;gap:26px}
+    .hero-grid>div:first-child{position:relative;z-index:3;padding:25px 0 20px}
+    .hero h1{font-family:Georgia,serif;font-style:italic;font-size:clamp(3.1rem,5.6vw,5.5rem);line-height:.96;letter-spacing:-.06em;color:#fff9ec;text-shadow:0 3px 14px #102d29;max-width:500px}
+    .hero h1 em{color:#f0cb69}
+    .hero-copy{color:#fff9ec;background:#173f38d9;padding:14px 17px;border-radius:16px;max-width:440px;font-weight:650}
+    .hero-art{min-height:470px}
+    .hero-photo{inset:0 0 10px;border:3px solid #d6b15c;border-radius:24px;box-shadow:0 14px 32px #173f3825}
+    .hero-photo>img:first-child{object-position:center 38%}
+    .hero-cat-photo{position:absolute;right:2%;bottom:5%;width:36%!important;height:54%!important;object-fit:cover;border-radius:48% 48% 42% 42%;border:4px solid #fff9ec;box-shadow:0 8px 24px #102d2940;z-index:2}
+    .hero-photo:after{inset:35% 0 0;background:linear-gradient(90deg,#102d2999,transparent 75%),linear-gradient(transparent,#102d2966)}
+    .hero-actions{margin-top:20px}
+    .trust-strip{background:#173f38;color:#fff9ec;border-block:3px solid #d6b15c}
+    .trust-item strong,.trust-item small{color:#fff9ec}
+    .purpose{background:#fff9ec}
+    @media(max-width:760px){
+      .hero{padding:20px 0 30px}
+      .hero-grid{grid-template-columns:1fr;gap:18px}
+      .hero-grid>div:first-child{padding:8px 4px 0}
+      .hero h1{font-size:clamp(3.2rem,14vw,5rem);margin:12px 0}
+      .hero-copy{font-size:1rem;margin-bottom:14px}
+      .hero-art{min-height:410px}
+      .hero-photo{inset:0 0 10px}
+      .hero-cat-photo{width:39%!important;height:52%!important}
+    }
 </style>
 </head>
 <body>
@@ -203,14 +238,15 @@
         <span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M31.8 34.4c-8.2 0-18.8 8.5-18.8 16.1 0 5.1 4.4 7.2 9.2 6.2 3.4-.7 6.3-2.1 9.6-2.1s6.2 1.4 9.6 2.1c4.8 1 9.2-1.1 9.2-6.2 0-7.6-10.6-16.1-18.8-16.1Z" fill="currentColor"/><ellipse cx="13.5" cy="25" rx="6.7" ry="9" transform="rotate(-22 13.5 25)" fill="currentColor"/><ellipse cx="27" cy="15.5" rx="6.7" ry="9" transform="rotate(-7 27 15.5)" fill="currentColor"/><ellipse cx="42" cy="16.5" rx="6.7" ry="9" transform="rotate(10 42 16.5)" fill="currentColor"/><ellipse cx="54" cy="27" rx="6.7" ry="9" transform="rotate(25 54 27)" fill="currentColor"/></svg></span><span class="brand-name">PAWS <span>&amp;</span> PRIZES</span>
       </a>
       <nav class="nav-links" id="siteNav" aria-label="Main navigation">
+        <a href="/">Home</a>
         <a href="#competitions">Competitions</a>
-        <a href="#how-it-works">How it works</a>
-        <a href="/paw-fund.html">The Paw Fund</a>
-        <a href="#faqs">FAQs</a>
-        <a class="button button-dark button-small" href="#competitions">Explore prizes <span aria-hidden="true">→</span></a>
+        <a href="/paw-fund.html">Paw Fund</a>
+        <a href="/community.html">Community</a>
+        <a href="/account.html">Account</a>
+        <a class="button button-gold button-small" href="#competitions">Join Now <span aria-hidden="true">→</span></a>
       </nav>
       <div class="nav-actions">
-        <a class="button button-dark button-small" href="#competitions">Explore prizes <span aria-hidden="true">→</span></a>
+        <a class="button button-dark button-small" href="#competitions">Join Now <span aria-hidden="true">→</span></a>
         <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="siteNav">☰</button>
       </div>
     </div>
@@ -220,22 +256,20 @@
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <div class="eyebrow">🐾 Made for people who love pets</div>
-          <h1>Big prizes.<br><em>More hope.</em></h1>
-          <p class="hero-copy">A fresh take on prize competitions, bringing a little fun to your day and a little more support to the animals who need it.</p>
+          <div class="eyebrow">🐾 Play, Win, Help Pets!</div>
+          <h1>Play, Win,<br><em>Help Pets!</em> <span aria-hidden="true">♡</span></h1>
+          <p class="hero-copy">Exciting prize competitions with a portion of profits going to our Mission Paw Fund.</p>
           <div class="hero-actions">
-            <a class="button button-gold" href="#competitions">Discover the competitions <span aria-hidden="true">→</span></a>
-            <a class="button button-light" href="/paw-fund.html">Meet the Paw Fund</a>
+            <a class="button button-gold" href="#competitions">Enter Now <span aria-hidden="true">🐾</span></a>
           </div>
-          <div class="hero-note"><span class="avatar-paws" aria-hidden="true"><span>🐶</span><span>🐱</span><span>🐾</span></span><span>Good things are better when they do good.</span></div>
+          
         </div>
         <div class="hero-art">
           <div class="hero-photo">
-            <img id="homepageHeroPhoto" src="https://cdn.wenderpets.com/images/breeds/webp/goldendoodle.webp" alt="Lucky, an apricot Goldendoodle sitting for a professional portrait" fetchpriority="high">
-            <div class="photo-label"><small>Meet Lucky</small><strong>A Little Luck. A Lot of Love.</strong></div>
+            <img id="homepageHeroPhoto" src="https://images.unsplash.com/photo-1552053831-71594a27632d?w=1200&h=1000&fit=crop&crop=faces&q=88" alt="Golden retriever with a friendly expression" fetchpriority="high"><img class="hero-cat-photo" src="https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=720&h=900&fit=crop&crop=faces&q=88" alt="Tabby cat looking directly at the camera" fetchpriority="high">
+            
           </div>
-          <div class="floating-card top"><div class="float-icon">✨</div><strong>A feel-good kind of prize</strong><small>Fun with a purpose</small></div>
-          <div class="floating-card bottom"><div class="float-icon">🐾</div><div><strong>More hope for pets</strong><small>Meet our Paw Fund mission</small></div></div>
+          
         </div>
       </div>
     </section>
