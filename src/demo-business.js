@@ -38,6 +38,13 @@ async function initializeDemoSchema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_instant_wins (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, prize_label TEXT NOT NULL, prize_value REAL NOT NULL DEFAULT 0, emoji TEXT NOT NULL DEFAULT '🐾', status TEXT NOT NULL DEFAULT 'available', winner_name TEXT, winner_email TEXT, won_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected', won_sim_hours REAL NOT NULL DEFAULT 0, UNIQUE(competition_key,ticket_number))").run();
   for(const [col,def] of [["fulfilment_status","TEXT NOT NULL DEFAULT 'winner_selected'"],["won_sim_hours","REAL NOT NULL DEFAULT 0"]]){try{await db.prepare("ALTER TABLE pp_demo_instant_wins ADD COLUMN "+col+" "+def).run();}catch{}}
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_wins_comp_idx ON pp_demo_instant_wins(competition_key,status,prize_value DESC)").run();
+  // Target the hot simulator filters/joins so D1 can seek matching rows instead of scanning whole tables.
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_competitions_status_id_idx ON pp_demo_competitions(status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_status_id_idx ON pp_demo_campaigns(status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_competition_idx ON pp_demo_campaigns(competition_key)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_id_idx ON pp_demo_posts(campaign_key,status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_competition_idx ON pp_demo_orders(competition_key)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_robot_status_idx ON pp_demo_tasks(robot,status)").run();
   for(const [col,def] of [["description","TEXT NOT NULL DEFAULT ''"],["image_url","TEXT NOT NULL DEFAULT ''"],["closing_date","TEXT NOT NULL DEFAULT ''"],["rules","TEXT NOT NULL DEFAULT ''"]]){try{await db.prepare("ALTER TABLE pp_demo_competitions ADD COLUMN "+col+" "+def).run();}catch{}}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_customers (customer_key TEXT PRIMARY KEY, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, order_count INTEGER NOT NULL DEFAULT 0, ticket_count INTEGER NOT NULL DEFAULT 0, total_spend REAL NOT NULL DEFAULT 0)").run();
