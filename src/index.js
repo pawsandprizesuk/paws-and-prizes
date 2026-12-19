@@ -1981,13 +1981,12 @@ document.addEventListener("click",function(event){
  if(event.target.closest("#refreshDemoApprovals")){event.preventDefault();refreshDemoApprovalQueue();}
 });
 async function loadAll(){
- loadLaunchControl();
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();loadBusinessIntelligence();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 function value(id){return $(id).value}
@@ -2342,7 +2341,7 @@ async function logout(){
  try{await fetch("/api/admin/logout",{method:"POST"})}finally{location.replace("/admin/login")}
 }
 $("logout").addEventListener("click",logout);$("settingsLogout").addEventListener("click",logout);
-$("refresh").addEventListener("click",loadAll);
+$("refresh").addEventListener("click",()=>{loadAll();loadLaunchControl();loadBusinessIntelligence()});
 $("refreshHealth").addEventListener("click",()=>renderHealth());
 $("refreshActivity").addEventListener("click",async()=>{try{activity=await api("/api/admin/activity");renderActivity()}catch(err){$("activityTable").textContent=err.message}});
 $("exportFinance").addEventListener("click",()=>{
@@ -2360,6 +2359,8 @@ $("exportFinance").addEventListener("click",()=>{
   if(!response.ok){location.replace("/admin/login");return}
   $("fDate").value=new Date().toISOString().slice(0,10);$("potDate").value=new Date().toISOString().slice(0,10);$("payDate").value=new Date().toISOString().slice(0,10);
   await loadAll();
+   loadLaunchControl();
+   loadBusinessIntelligence();
  }catch(e){$("loadMessage").textContent="Unable to check your session. Please sign in again."}
 })();
 </script>
