@@ -169,14 +169,7 @@ async function getState(db, initialRow=null) {
   try {
     const saved=JSON.parse(row.state_json);
     if(typeof saved.competitionCreationPaused!=="boolean") saved.competitionCreationPaused=false;
-    // One-time migration from the former pre-filled showcase figures to a genuine zero-start trial.
-    if(Number(saved.visits||0)>=18420 && Number(saved.sales||0)>=6840 && Number(saved.customers||0)>=2450){
-      for(const table of ["pp_demo_winners","pp_demo_orders","pp_demo_customers","pp_demo_entries","pp_demo_posts","pp_demo_campaigns","pp_demo_competitions","pp_demo_approvals","pp_demo_tasks","pp_demo_events"]) await db.prepare("DELETE FROM "+table).run();
-      const fresh={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
-      await saveState(db,fresh);
-      await event(db,"seed:zero-start","system","Business Director","All departments","The 30-day training business has been reset to zero. Departments will build fictional customers, visits, entries and turnover gradually from the first day.",{demo:true,zeroStart:true});
-      return fresh;
-    }
+    // Preserve all existing demo records. Only the owner's explicit reset action may clear trial data.
     return saved;
   } catch { return {...SEED,status:"paused"}; }
 }
@@ -188,7 +181,7 @@ function roll(key) {
   let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967295;
 }
-export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHours=720) {
+export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHours=Number.POSITIVE_INFINITY) {
   const scheduleSlot=new Date(now).toISOString().slice(0,13);
   const lastScheduleSlot=lastTickAt?new Date(lastTickAt).toISOString().slice(0,13):"";
   if(scheduleSlot===lastScheduleSlot) return {scheduleSlot,duplicate:true,hours:0,pendingCatchupHours:Math.max(0,Number(pendingCatchupHours||0))};
@@ -204,11 +197,11 @@ export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHo
 export async function demoTick(db, source="scheduled", initialState=null) {
   let s=initialState||await getState(db);
   const now=Date.now();
-  if(s.status!=="running" || Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)) {
-    if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
+  if(s.status!=="running" || now>=Date.parse(s.trialEndsAt||0)) {
+    if(now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
-  const remainingHours=Math.max(0,720-Number(s.simulatedHours||0));
+  const remainingHours=Number.POSITIVE_INFINITY;
   const plan=scheduledTickPlan(s.lastTickAt,s.pendingCatchupHours,now,remainingHours);
   const scheduleSlot=plan.scheduleSlot;
   if(source==="scheduled" && plan.duplicate) return s;
@@ -218,7 +211,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     s.pendingCatchupHours=plan.pendingCatchupHours;
   }
   hours=Math.min(hours,remainingHours);
-  if(Number(s.simulatedHours||0)+hours>=720) s.pendingCatchupHours=0;
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
@@ -1332,7 +1324,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
 <p class="fine">This screen reads the same fictional competition records as Mission Control and refreshes with the robot workflow. It is private and isolated: it does not add anything to the public competitions page, live customer records or real sales.</p>
 </section>
 
-<div class="cols app-more-screen"><section class="panel workforce-detail-panel"><h2>🤖 Your 12-robot workforce</h2><div id="robots"></div></section><section class="panel" id="business-controls"><h2>Business controls &amp; scenarios</h2><p class="fine" id="scenario-controls-panel">Business conditions and simulation speed are now available at the top of your main HQ screen.</p><div id="paw-fund-panel"><h2 id="paw-fund" style="margin-top:20px">Mission Paw Fund · Owner contribution</h2><div class="muted" style="font-size:11px;margin-bottom:8px">Automatic demo allocation: 5% of positive operating surplus. You can add more from available simulated profit whenever you choose.</div><div class="list">Automatic + manual Paw Fund total: <b id="pawtotal">—</b></div><div class="list">Manual contributions from profit: <b id="pawmanual">—</b></div><div class="controls"><label for="pawAmount">Add from available profit (£)</label><input id="pawAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 25.00" style="width:125px;background:#0d2a47;border:1px solid #28618c;color:#edf6ff;padding:9px;border-radius:9px"><button class="btn primary" id="addPaw">Add to Paw Fund</button></div><p class="fine">This moves fictional profit into the fictional Paw Fund pot. It does not move real money.</p></div><div id="owner-approval-panel"><h2 id="owner-approvals" style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></div></section></div>
+<div class="cols app-more-screen"><section class="panel workforce-detail-panel"><h2>🤖 Your 30-robot workforce</h2><div id="robots"></div></section><section class="panel" id="business-controls"><h2>Business controls &amp; scenarios</h2><p class="fine" id="scenario-controls-panel">Business conditions and simulation speed are now available at the top of your main HQ screen.</p><div id="paw-fund-panel"><h2 id="paw-fund" style="margin-top:20px">Mission Paw Fund · Owner contribution</h2><div class="muted" style="font-size:11px;margin-bottom:8px">Automatic demo allocation: 5% of positive operating surplus. You can add more from available simulated profit whenever you choose.</div><div class="list">Automatic + manual Paw Fund total: <b id="pawtotal">—</b></div><div class="list">Manual contributions from profit: <b id="pawmanual">—</b></div><div class="controls"><label for="pawAmount">Add from available profit (£)</label><input id="pawAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 25.00" style="width:125px;background:#0d2a47;border:1px solid #28618c;color:#edf6ff;padding:9px;border-radius:9px"><button class="btn primary" id="addPaw">Add to Paw Fund</button></div><p class="fine">This moves fictional profit into the fictional Paw Fund pot. It does not move real money.</p></div><div id="owner-approval-panel"><h2 id="owner-approvals" style="margin-top:20px">Owner approval queue</h2><div id="approvals" class="muted">No pending demo approvals.</div><p class="fine">The robots can research, calculate, draft, monitor and coordinate. High-impact actions remain approval-gated. No real-world action is available here.</p></div></section></div>
 <section class="panel app-more-screen" id="competition-performance-screen" style="margin-top:12px"><div class="network-head"><div><div class="eyebrow">LIVE DEMO SALES · SHARED TICKET RECORDS</div><h2 style="margin:4px 0">🏆 Competition, winners &amp; withdrawals</h2><div class="fine">Sales and ticket totals from the same fictional entries used by the demo storefront.</div></div><span class="pill">● LIVE DEMO DATA</span></div><div id="competitionPerformance"><div class="site-preview-empty">Loading competition results…</div></div><h3 style="margin:18px 0 8px">Recent simulated customer orders</h3><div id="demoOrders" class="feed"><div class="site-preview-empty">Waiting for the first pretend sale…</div></div><div class="withdrawal-desk" style="margin-top:18px;padding-top:14px;border-top:1px solid #285274"><div class="between"><div><h3 style="margin:0">💷 Winner withdrawal desk</h3><div class="fine">Fictional winner requests. Requests over £1,000 always require your manual approval before they can be marked paid.</div></div><button class="btn primary" id="createTestWithdrawal">Create £1,250 test request</button></div><div id="withdrawalDesk" class="feed" style="margin-top:10px"><div class="site-preview-empty">No withdrawal requests yet.</div></div><p class="fine">The £1,250 test request is a separate training scenario, not a real customer, competition win or payment. Approved/paid withdrawals are mirrored into Manual Admin finance as demo-only figures, never into your real ledger.</p></div></section>
 <section class="panel app-more-screen" id="social-studio-screen" style="margin-top:12px"><h2>📣 Social Media Studio · Competition-to-campaign pipeline</h2><p class="fine">DEMO ONLY · The Competition robot creates a proposal, Marketing passes the facts to Social Media, Compliance checks the content, and you approve the mock campaign. No real account, post or advert is connected.</p><div id="campaignPipeline" class="feed">Waiting for the first competition proposal…</div><div id="socialStudio" class="cols" style="margin-top:10px"></div></section>
 <section class="panel app-more-screen" id="activity-screen" style="margin-top:12px"><h2>Live robot activity &amp; hand-offs</h2><div id="feed" class="feed"><div class="event">Connecting to the isolated demo engine…</div></div></section>
