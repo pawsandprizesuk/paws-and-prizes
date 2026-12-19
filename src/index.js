@@ -2026,6 +2026,16 @@ async function refreshPeopleViews(){
  renderPeople();
  renderActivity();
 }
+async function refreshPayoutViews(){
+ const [records,recentActivity]=await Promise.all([
+  api("/api/admin/payouts"),
+  api("/api/admin/activity")
+ ]);
+ payouts=records;
+ activity=recentActivity;
+ renderPayouts();
+ renderActivity();
+}
 function value(id){return $(id).value}
 function openComp(c,duplicate=false){
  $("compForm").reset();
@@ -2310,12 +2320,12 @@ $("websiteForm").addEventListener("submit",async e=>{
 });
 $("payoutForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={customer_name:value("poName").trim(),customer_email:value("poEmail").trim(),amount:Number(value("poAmount")),requested_date:value("poDate"),payout_method:value("poMethod").trim(),admin_notes:value("poNotes").trim()};
- try{const result=await api("/api/admin/payouts",{method:"POST",body:JSON.stringify(data)});$("payoutForm").reset();setMessage("payoutMessage",result.status==="manual_review"?"Request recorded and held for manual review (> £1,000).":"Request recorded in the automatic queue (≤ £1,000). Automatic transfers are not connected yet.",true);await loadAll()}catch(err){setMessage("payoutMessage",err.message)}
+ try{const result=await api("/api/admin/payouts",{method:"POST",body:JSON.stringify(data)});$("payoutForm").reset();setMessage("payoutMessage",result.status==="manual_review"?"Request recorded and held for manual review (> £1,000).":"Request recorded in the automatic queue (≤ £1,000). Automatic transfers are not connected yet.",true);await refreshPayoutViews()}catch(err){setMessage("payoutMessage",err.message)}
 });
 document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-payout-save]");if(!b)return;const id=b.dataset.payoutSave;
  const data={status:document.querySelector('[data-payout-status="'+id+'"]').value,payment_reference:document.querySelector('[data-payout-ref="'+id+'"]').value,admin_notes:document.querySelector('[data-payout-notes="'+id+'"]').value};
- try{await api("/api/admin/payouts/"+id,{method:"PATCH",body:JSON.stringify(data)});await loadAll()}catch(err){alert(err.message)}
+ try{await api("/api/admin/payouts/"+id,{method:"PATCH",body:JSON.stringify(data)});await refreshPayoutViews()}catch(err){alert(err.message)}
 });
 $("fundPaymentForm").addEventListener("submit",async e=>{
  e.preventDefault();const data={application_id:Number(value("fpApplication")),payment_date:value("fpDate"),amount:Number(value("fpAmount")),payment_reference:value("fpReference").trim(),notes:value("fpNotes").trim()};
