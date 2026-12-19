@@ -1989,6 +1989,17 @@ async function loadAll(){
   competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
+async function refreshPotMovementViews(){
+ const [movements,recentActivity]=await Promise.all([
+  api("/api/admin/pot-movements"),
+  api("/api/admin/activity")
+ ]);
+ potMovements=movements;
+ activity=recentActivity;
+ renderPotLedger();
+ renderGrowthPlanner();
+ renderActivity();
+}
 function value(id){return $(id).value}
 function openComp(c,duplicate=false){
  $("compForm").reset();
@@ -2323,7 +2334,7 @@ document.addEventListener("click",async e=>{
 $("potMovementForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={pot_key:value("potName"),movement_type:value("potAction"),amount:Number(value("potAmount")),movement_date:value("potDate"),note:value("potNote").trim()};
- try{await api("/api/admin/pot-movements",{method:"POST",body:JSON.stringify(data)});$("potMovementForm").reset();$("potDate").value=new Date().toISOString().slice(0,10);setMessage("potMessage","Pot movement recorded.",true);await loadAll()}
+ try{await api("/api/admin/pot-movements",{method:"POST",body:JSON.stringify(data)});$("potMovementForm").reset();$("potDate").value=new Date().toISOString().slice(0,10);await refreshPotMovementViews();setMessage("potMessage","Pot movement recorded.",true)}
  catch(err){setMessage("potMessage",err.message)}
 });
 $("financeForm").addEventListener("submit",async e=>{
