@@ -493,15 +493,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   return s;
 }
 export async function demoScheduledTick(db) {
-  await schema(db);
-  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
-  if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
-  return await demoTick(db, "scheduled");
-}
-
-export async function demoScheduledTick(db) {
-  // The owner starts the trial by opening Demo HQ. Avoid a duplicate state read
-  // when the hourly scheduler advances an already-started trial.
+  // The owner starts the trial by opening Demo HQ. Avoid installing the demo
+  // schema while idle and reuse the state row rather than reading it twice.
   let existing;
   try {
     existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
