@@ -147,9 +147,9 @@ async function createSocialPack(db,competitionKey,createdAt){
   await event(db,"social-drafts:"+campaignKey,"robot_handoff","Social Media Studio","Safety & Compliance","Four platform-specific draft posts have passed the first-pass demo claims and labelling check and are ready for owner review.",{campaignKey,demoOnly:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("social-task:"+campaignKey,"social","Create four platform-specific competition posts","working","high","Facebook, Instagram, TikTok and YouTube drafts created. Awaiting owner approval; mock feed only.",createdAt,createdAt).run();
 }
-async function getState(db) {
+async function getState(db, initialRow=null) {
   await schema(db);
-  let row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  let row=initialRow||await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if(!row) {
     const s={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
     await db.prepare("INSERT OR IGNORE INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify(s),nowIso()).run();
@@ -195,8 +195,8 @@ export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHo
   return {scheduleSlot,duplicate:false,hours,pendingCatchupHours:pending};
 }
 
-export async function demoTick(db, source="scheduled") {
-  let s=await getState(db);
+export async function demoTick(db, source="scheduled", initialState=null) {
+  let s=initialState||await getState(db);
   const now=Date.now();
   if(s.status!=="running" || Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)) {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
@@ -497,6 +497,21 @@ export async function demoScheduledTick(db) {
   const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
   if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
   return await demoTick(db, "scheduled");
+}
+
+export async function demoScheduledTick(db) {
+  // The owner starts the trial by opening Demo HQ. Avoid a duplicate state read
+  // when the hourly scheduler advances an already-started trial.
+  let existing;
+  try {
+    existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  } catch (error) {
+    if (/no such table/i.test(error?.message || String(error))) return null;
+    throw error;
+  }
+  if (!existing) return null;
+  const state=await getState(db,existing);
+  return await demoTick(db,"scheduled",state);
 }
 
 export async function demoPublicCompetitions(db) {
