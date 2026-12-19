@@ -1000,7 +1000,8 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cTheme">Theme</label><input id="cTheme" placeholder="Pets, cars, tech…"></div>
   <div class="field full"><label for="cDescription">Description</label><textarea id="cDescription"></textarea></div>
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
-  <div class="field"><label for="cPrizeValue">Prize value (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="cPrizeValue">Main prize value (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="cExtraPrizeCost">Other prize costs (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Add the combined cost of instant-win and runner-up prizes.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
@@ -2173,11 +2174,15 @@ function updateCompetitionPricingAdvice(){
  const chosen=Number(value("cPrice")||0),scenarios=[.5,.7,.8,1].map(r=>({ratio:r,...forecast(chosen,r)}));
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td>"+fmt(x.profit)+"</td></tr>").join("");
+ const suggestedGross=recommended?forecast(recommended,.70).revenue:0;
+ const suggestedFees=suggestedGross*feeRate+Math.ceil(Math.floor(quantity*.70)/averagePerOrder)*orderFee;
+ const maxPrizeBudget=Math.max(0,suggestedGross-suggestedFees-marketing-operating-(suggestedGross*.80/(1-pawRate)));
+ const remainingPrizeBudget=Math.max(0,maxPrizeBudget-mainPrize);
  const advice=recommended?"At 70% sold, the indicative price to target an 80% profit margin is "+fmt(recommended)+".":"No viable price found below £1,000 per ticket. Reduce costs or revise the prize package.";
- panel.innerHTML="<strong>Pricing adviser · estimate only</strong><p>"+advice+"</p><p>At your current price "+fmt(chosen)+", maximum turnover is "+fmt(quantity*chosen)+".</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sold</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Profit</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Assumptions: prize costs "+fmt(prizeCost)+", marketing £84, operating £84, payment fees 1.5% + £0.20/order, 2 tickets/order, Paw Fund 5% of positive surplus. VAT, tax, free-entry route costs and legal requirements need separate review. Not guaranteed profit or provider quotes.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Pricing adviser · estimate only</strong><p>"+advice+"</p><p>At your current price "+fmt(chosen)+", maximum turnover is "+fmt(quantity*chosen)+".</p><p><strong>Prize package guide:</strong> At the suggested price, the combined main + instant-win prize budget would need to stay around "+fmt(maxPrizeBudget)+" to target that margin. After your main prize value, that leaves "+fmt(remainingPrizeBudget)+" for additional prizes. Your entered prize costs total "+fmt(prizeCost)+".</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sold</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Profit</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Assumptions: prize costs "+fmt(prizeCost)+", marketing £84, operating £84, payment fees 1.5% + £0.20/order, 2 tickets/order, Paw Fund 5% of positive surplus. VAT, tax, free-entry route costs and legal requirements need separate review. Not guaranteed profit or provider quotes.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
-["cQuantity","cPrizeValue","cPrice"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
