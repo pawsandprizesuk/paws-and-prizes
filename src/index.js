@@ -397,6 +397,7 @@ async function initializeTables(env) {
   // Keep them after table creation so a fresh database can initialise safely.
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date_id ON finance_transactions(transaction_date DESC,id DESC)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_date_id ON finance_pot_movements(movement_date DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_pot_key ON finance_pot_movements(pot_key)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payroll_entries_date_id ON payroll_entries(payment_date DESC,id DESC)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_date_id ON paw_fund_payments(payment_date DESC,id DESC)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_staff_members_status_name ON staff_members(status ASC,full_name COLLATE NOCASE)").run();
