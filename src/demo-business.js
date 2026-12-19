@@ -480,11 +480,14 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   ];
   const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
   const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
-  for(const [robot,title,status,priority,details] of work){
-    if(pausedRobotIds.has(robot)) continue;
-    await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-      .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
-  }
+  // Keep the same per-robot task records and pause rules, but send the
+  // independent inserts as one D1 batch instead of one round trip per robot.
+  const taskTime=nowIso();
+  const taskWrites=work.filter(([robot])=>!pausedRobotIds.has(robot)).map(([robot,title,status,priority,details])=>
+    db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(key+":task:"+robot,robot,title,status,priority,details,taskTime,taskTime)
+  );
+  if(taskWrites.length) await db.batch(taskWrites);
   // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
   if(Number(s.operatingResult||0)<0){
     const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
