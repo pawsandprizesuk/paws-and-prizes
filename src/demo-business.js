@@ -206,6 +206,18 @@ export async function demoTick(db, source="scheduled") {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
     return s;
   }
+  // A one-minute owner pause expires automatically. Clear its control and re-queue
+  // the robot's paused tasks; indefinite pauses have paused_until=NULL and remain.
+  const expiredRobotPauses=await db.prepare(
+    "SELECT robot_id,paused_until FROM pp_demo_robot_controls WHERE is_paused=1 AND paused_until IS NOT NULL AND paused_until<=?"
+  ).bind(nowIso()).all();
+  for(const control of expiredRobotPauses.results||[]) {
+    await db.prepare("DELETE FROM pp_demo_robot_controls WHERE robot_id=? AND is_paused=1 AND paused_until=?")
+      .bind(control.robot_id,control.paused_until).run();
+    await db.prepare("UPDATE pp_demo_tasks SET status='queued',details=details||' · Timed owner pause expired; robot re-queued.',updated_at=? WHERE robot=? AND status='paused'")
+      .bind(nowIso(),control.robot_id).run();
+    await event(db,"robot-control-expired:"+control.robot_id+":"+control.paused_until,"robot_pause_expired","System",control.robot_id,"The one-minute owner pause expired and the robot was returned to the queue.",{robotId:control.robot_id,pausedUntil:control.paused_until,demoOnly:true});
+  }
   const remainingHours=Math.max(0,720-Number(s.simulatedHours||0));
   const plan=scheduledTickPlan(s.lastTickAt,s.pendingCatchupHours,now,remainingHours);
   const scheduleSlot=plan.scheduleSlot;
