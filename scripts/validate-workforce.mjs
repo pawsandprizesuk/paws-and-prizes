@@ -66,6 +66,9 @@ assert.ok(demoSource.includes("socialClicks") && demoSource.includes("socialSpen
 
 assert.ok(demoSource.includes("pp_demo_robot_controls") && demoSource.includes('action==="robot_control"'), "Each robot must support owner pause and resume controls.");
 assert.ok(demoSource.includes('["pause_1m","pause","resume"]'), "Robot controls must support a one-minute pause, indefinite pause and resume.");
+assert.ok(demoSource.includes('paused_until<=?') && demoSource.includes('SELECT robot_id,paused_until FROM pp_demo_robot_controls'), "Timed robot pauses must be detected after their expiry.");
+assert.ok(demoSource.includes("UPDATE pp_demo_tasks SET status='queued'") && demoSource.includes("WHERE robot=? AND status='paused'"), "Tasks must be re-queued when a timed owner pause expires.");
+assert.ok(demoSource.includes('robot-control-expired:') && demoSource.includes('robot_pause_expired'), "Timed pause expiry must be recorded in the persistent robot activity history.");
 assert.ok(demoSource.includes("pp_demo_withdrawals") && demoSource.includes('action==="withdrawal_request"') && demoSource.includes('action==="withdrawal_decision"'), "Demo winner withdrawals must have their own persistent request and decision workflow.");
 assert.ok(demoSource.includes('amount>1000?"manual_review":"auto_queue"'), "Withdrawals above £1,000 must enter manual review.");
 assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A withdrawal cannot be marked paid before approval.");
