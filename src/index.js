@@ -599,7 +599,7 @@ document.getElementById("login").addEventListener("submit",async function(e){
 }
 
 function maintenancePage() {
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw">🐾</div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw" aria-hidden="true"><svg viewBox="0 0 64 64" width="32" height="32"><path d="M32 34c-9 0-19 8-19 16 0 5 4 7 9 6 4-1 7-2 10-2s6 1 10 2c5 1 9-1 9-6 0-8-10-16-19-16Z" fill="currentColor"/><ellipse cx="13" cy="24" rx="6" ry="9" fill="currentColor"/><ellipse cx="27" cy="14" rx="6" ry="9" fill="currentColor"/><ellipse cx="42" cy="15" rx="6" ry="9" fill="currentColor"/><ellipse cx="54" cy="25" rx="6" ry="9" fill="currentColor"/></svg></div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
 }
 
 function adminHubPage() { return `<!doctype html>
@@ -608,19 +608,22 @@ function adminHubPage() { return `<!doctype html>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -12%,#214c70 0,#173F38 43%,#102D29 100%);color:#FFF9EC;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;padding:clamp(14px,3vw,30px)}
 a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}.wrap{max-width:1180px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:2px 0 34px}.brand{display:flex;align-items:center;gap:12px}.paw{width:48px;height:48px;border:1px solid #b58b48;border-radius:15px;display:grid;place-items:center;font-size:25px;background:linear-gradient(145deg,#263d59,#122239);box-shadow:0 8px 24px #0004}.brand strong{display:block;letter-spacing:.8px}.brand small{color:#f4c86a;font-size:10px;letter-spacing:1.5px}.out{border:1px solid #3b5873;background:#205249;color:#E4F0E9;border-radius:11px;padding:10px 14px;font-weight:750}.eyebrow{color:#f4c86a;font-size:11px;font-weight:850;letter-spacing:1.9px}.hero h1{font-size:clamp(31px,5vw,49px);line-height:1.05;letter-spacing:-1.2px;margin:9px 0 10px}.intro{color:#D2DFD5;max-width:720px;margin:0 0 23px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{display:flex;flex-direction:column;min-height:315px;padding:24px;border:1px solid #294966;border-radius:21px;background:linear-gradient(145deg,#245B50,#205249);box-shadow:0 18px 42px #0003;overflow:hidden;position:relative}.card:after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;right:-85px;top:-90px;background:#d9ae6010;pointer-events:none}.card.robot{border-color:#19777b;background:linear-gradient(145deg,#103b4c,#173F38)}.card-head{display:flex;align-items:center;gap:13px}.icon{width:55px;height:55px;border-radius:16px;display:grid;place-items:center;font-size:30px;background:#28645A;border:1px solid #4F9487}.robot .icon{background:#28645A;border-color:#4F9487}.tag{display:inline-flex;border:1px solid #41617d;color:#c1d9ed;border-radius:99px;padding:5px 10px;font-size:10px;font-weight:850;letter-spacing:1px}.robot .tag{border-color:#4F9487;color:#8df0df}.card h2{font-size:25px;margin:16px 0 7px;letter-spacing:-.4px}.card p{color:#D2DFD5;margin:0 0 14px;max-width:490px}.points{color:#FFF9EC;font-size:13px;line-height:1.85;padding-left:19px;margin:0 0 20px}.open{display:block;text-align:center;margin-top:auto;padding:14px 16px;border-radius:12px;background:linear-gradient(90deg,#e5bd68,#A98235);color:#173F38;font-weight:900;box-shadow:0 7px 18px #0002}.robot .open{background:linear-gradient(90deg,#B9DCD1,#70B7AA);color:#173F38}.card-shortcut{margin:10px 0 0;text-align:center;font-size:12px;color:#9fc5da}.card-shortcut a{text-decoration:underline;text-underline-offset:3px}.how{margin-top:16px;border:1px solid #2c4964;border-radius:18px;padding:19px 20px;background:#173F38}.how h2{font-size:16px;margin:0 0 13px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.step{display:flex;gap:10px;color:#D2DFD5;font-size:12px}.num{flex:0 0 25px;height:25px;border-radius:8px;display:grid;place-items:center;background:#1d3853;color:#f4c86a;font-weight:900}.step b{display:block;color:#FFF9EC;font-size:13px;margin-bottom:2px}.note{margin-top:14px;border:1px solid #4a493b;border-radius:14px;padding:13px 16px;color:#b6c4d0;background:#171d26;font-size:12px}.note strong{color:#f4c86a}
 @media(max-width:700px){.top{margin-bottom:22px}.grid{grid-template-columns:1fr}.card{min-height:0;padding:18px}.card .open{margin-top:8px}.steps{grid-template-columns:1fr;gap:11px}.how{padding:16px}.hero h1{font-size:34px}}
-<style>
-body{background:radial-gradient(ellipse at 50% -12%,#563366 0,#21132b 43%,#100a16 100%);color:#FFF9EC}
-.paw,.icon{background:linear-gradient(145deg,#315F56,#2b1937);border-color:#4F9487;color:#FFF9EC}
-.brand small,.eyebrow,.num{color:#D6B15C}
-.out{border-color:#397D72;background:#382342;color:#FFF9EC}
-.card,.how{border-color:#315F56;background:linear-gradient(145deg,#35203f,#21132b)}
-.card.robot{border-color:#4F9487;background:linear-gradient(145deg,#245B50,#251630)}
-.card.robot .icon{background:#50305f;border-color:#4F9487}
-.tag,.robot .tag{border-color:#397D72;color:#E4F0E9}
-.open{background:linear-gradient(90deg,#E8D29A,#A98235);color:#173F38}
-.robot .open{background:linear-gradient(90deg,#B9DCD1,#70B7AA);color:#251630}
-.note{border-color:#397D72;background:#205249;color:#d8c8e2}
-</style></style></head><body><div class="wrap">
+body{background:radial-gradient(ellipse at 50% -12%,#245b50 0,#173f38 48%,#102d29 100%);color:#fff9ec}
+.paw,.icon{background:linear-gradient(145deg,#245b50,#12342f);border-color:#d6b15c;color:#fff9ec}
+.brand small,.eyebrow,.num{color:#e5c36f}
+.out{border-color:#d6b15c;background:#245b50;color:#fff9ec}
+.card,.how{border-color:#d6b15c;background:linear-gradient(145deg,#fffdf7,#fff4df);color:#173f38;box-shadow:0 18px 42px #0002}
+.card p,.intro,.step{color:#53665d}
+.card h2,.how h2,.step b{color:#173f38}
+.card.robot{border-color:#4f9487;background:linear-gradient(145deg,#e8f1e9,#fff9ec)}
+.card.robot .icon{background:#245b50;border-color:#d6b15c}
+.tag,.robot .tag{border-color:#b99a52;color:#77591a}
+.open{background:linear-gradient(90deg,#e8c979,#c49a42);color:#173f38}
+.robot .open{background:linear-gradient(90deg,#b8d9cc,#70b7aa);color:#173f38}
+.note{border-color:#d6b15c;background:#fff4df;color:#53665d}
+.pp-admin-brandline{height:7px;border-radius:999px;background:linear-gradient(90deg,#d6b15c,#fff0c8,#245b50);margin:-12px 0 22px}
+@media(max-width:700px){body{padding:12px}.top{padding:12px;border:1px solid #d6b15c;border-radius:18px;background:#fff9ec;color:#173f38}.top .out{color:#fff9ec}}
+</style></head><body><div class="wrap">
 <header class="top"><div class="brand"><div class="paw">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout">Sign out</button></header>
 <section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Two simple workspaces. Manual Admin is where you manage the business; Robot HQ is where you supervise the automated workforce and its simulator.</p></section>
 <section class="grid">
