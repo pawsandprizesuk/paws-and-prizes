@@ -46,9 +46,13 @@ const duplicateSlot = scheduledTickPlan("2026-12-18T21:05:00.000Z", 3, Date.pars
 assert.equal(duplicateSlot.duplicate, true, "A retry within the same UTC hour must not plan a second tick.");
 assert.equal(duplicateSlot.hours, 0, "A duplicate hourly invocation must not advance simulation time.");
 assert.equal(scheduledTickPlan(null, 0, Date.parse("2026-12-18T22:00:00.000Z")).hours, 1, "A new trial must start with one simulated hour on its first scheduled tick.");
-const finalTrialHours = scheduledTickPlan("2026-12-18T10:00:00.000Z", 5, Date.parse("2026-12-18T20:00:00.000Z"), 2);
-assert.equal(finalTrialHours.hours, 2, "Catch-up must never advance beyond the final two hours of the 720-hour trial.");
-assert.equal(finalTrialHours.pendingCatchupHours, 0, "No catch-up backlog should remain once the trial reaches its hard limit.");
+const after720Hours = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.parse("2026-12-18T20:00:00.000Z"));
+assert.equal(after720Hours.hours, 6, "The demo must keep its bounded catch-up working after 720 simulated hours until the real 30-day deadline.");
+assert.equal(after720Hours.pendingCatchupHours, 4, "The demo must retain catch-up backlog after 720 simulated hours.");
+assert.ok(!demoSource.includes('Number(s.simulatedHours||0)>=720'), "Simulated hours must not expire the demo before its 30-calendar-day deadline.");
+assert.ok(demoSource.includes("now>=Date.parse(s.trialEndsAt)"), "The real trial deadline remains the expiry guard.");
+assert.ok(demoSource.includes("db.batch(taskWrites)") && demoSource.includes("pausedRobotIds.has(robot)"), "Robot task writes must be batched without bypassing owner pause controls.");
+assert.ok(demoSource.includes("async function getState(db, initialRow=null)") && demoSource.includes("let row=initialRow||await db.prepare"), "The scheduler must reuse its already-read state row.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
@@ -73,6 +77,9 @@ assert.ok(demoSource.includes("pp_demo_withdrawals") && demoSource.includes('act
 assert.ok(demoSource.includes('amount>1000?"manual_review":"auto_queue"'), "Withdrawals above £1,000 must enter manual review.");
 assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A withdrawal cannot be marked paid before approval.");
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
+for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfilment_idx","pp_demo_instant_wins_fulfilment_idx"]) {
+  assert.ok(demoSource.includes(indexName), "The demo schema must create supporting index " + indexName + ".");
+}
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 for (const indexName of [
   "idx_finance_transactions_date_id",
@@ -90,6 +97,9 @@ for (const indexName of [
   assert.ok(workerSource.includes(indexName), "The main schema must create supporting index " + indexName + ".");
 }
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
+assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
+assert.ok(workerSource.includes("adminWritesInFlight===0") && workerSource.includes("requestEpoch===adminCacheEpoch"), "Admin cache must bypass writes and discard stale in-flight reads.");
+assert.ok(workerSource.includes("const ADMIN_READ_CACHE_MS=30000") && workerSource.includes("const adminReadCache=new Map()"), "Admin HQ must reuse short-lived reads.");
 const potRefresh = workerSource.match(/async function refreshPotMovementViews\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
 assert.ok(potRefresh.includes('api("/api/admin/pot-movements")') && potRefresh.includes('api("/api/admin/activity")'), "Pot movements must refresh both the pot ledger and the activity history.");
 assert.ok(potRefresh.includes("renderPotLedger()") && potRefresh.includes("renderGrowthPlanner()") && potRefresh.includes("renderActivity()"), "Pot movement refresh must update every view that depends on pot balances or activity.");
@@ -102,7 +112,7 @@ assert.match(workerSource, /api\("\/api\/admin\/payroll",\{method:"POST"[\s\S]*?
 
 assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick }'), "The Worker must import the guarded demo scheduler.");
 assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoScheduledTick\(env\.DB\)/, "The background scheduler must use the guarded idempotent tick path.");
-assert.match(demoSource, /export async function demoScheduledTick\(db\)\s*\{[\s\S]*?SELECT id FROM pp_demo_state WHERE id=1[\s\S]*?if \(!existing\) return null[\s\S]*?demoTick\(db, "scheduled"\)/, "The hourly scheduler must not create or start a trial before the owner opens Demo HQ.");
+assert.match(demoSource, /export async function demoScheduledTick\(db\)\s*\{[\s\S]*?SELECT state_json FROM pp_demo_state WHERE id=1[\s\S]*?if \(!existing\) return null[\s\S]*?demoTick\(db,"scheduled",state\)/, "The hourly scheduler must not create or start a trial before the owner opens Demo HQ.");
 const scheduledSource = demoSource.match(/export async function demoScheduledTick\(db\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
 assert.ok(!/action===["']reset["']|DELETE FROM pp_demo_/.test(scheduledSource), "The hourly scheduler must never reset or delete simulation history.");
 const resetBranch = demoSource.match(/else if\(action===["']reset["']\)\s*\{[\s\S]*?\n\s*\}/)?.[0] || "";

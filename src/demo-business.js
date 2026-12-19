@@ -60,6 +60,10 @@ async function initializeDemoSchema(db) {
   // The simulator's recent-orders panel sorts by creation time; this lets D1 stop after the newest 30.
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_created_idx ON pp_demo_orders(created_at DESC,order_key)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_robot_status_idx ON pp_demo_tasks(robot,status)").run();
+  // The hourly workflow filters outstanding tasks and undelivered prizes by status.
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_status_robot_idx ON pp_demo_tasks(status,robot)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_winners_fulfilment_idx ON pp_demo_winners(fulfilment_status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_wins_fulfilment_idx ON pp_demo_instant_wins(status,fulfilment_status,id)").run();
 }
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
@@ -169,9 +173,9 @@ async function ensureNextCompetitionDraft(db,state,manual=false){
   const created=await createCompetitionDraft(db,state,key,{competitionKey:key,ideaIndex:(sequence-1)%COMPETITION_IDEAS.length});
   return created?key:null;
 }
-async function getState(db) {
+async function getState(db, initialRow=null) {
   await schema(db);
-  let row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  let row=initialRow||await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if(!row) {
     const s={...SEED};
     await db.prepare("INSERT OR IGNORE INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify(s),nowIso()).run();
@@ -203,7 +207,7 @@ function roll(key) {
   let h=2166136261; for(let i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967295;
 }
-export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHours=720) {
+export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHours=Number.POSITIVE_INFINITY) {
   const scheduleSlot=new Date(now).toISOString().slice(0,13);
   const lastScheduleSlot=lastTickAt?new Date(lastTickAt).toISOString().slice(0,13):"";
   if(scheduleSlot===lastScheduleSlot) return {scheduleSlot,duplicate:true,hours:0,pendingCatchupHours:Math.max(0,Number(pendingCatchupHours||0))};
@@ -216,12 +220,12 @@ export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHo
   return {scheduleSlot,duplicate:false,hours,pendingCatchupHours:pending};
 }
 
-export async function demoTick(db, source="scheduled") {
-  let s=await getState(db);
+export async function demoTick(db, source="scheduled", initialState=null) {
+  let s=initialState||await getState(db);
   const now=Date.now();
   const trialExpired=!!s.trialEndsAt && now>=Date.parse(s.trialEndsAt);
-  if(!s.ownerStarted || s.status!=="running" || Number(s.simulatedHours||0)>=720 || trialExpired) {
-    if(s.ownerStarted && (Number(s.simulatedHours||0)>=720 || trialExpired)){s.status="expired";await saveState(db,s);}
+  if(!s.ownerStarted || s.status!=="running" || trialExpired) {
+    if(s.ownerStarted && trialExpired){s.status="expired";await saveState(db,s);}
     return s;
   }
   // A one-minute owner pause expires automatically. Clear its control and re-queue
@@ -236,7 +240,7 @@ export async function demoTick(db, source="scheduled") {
       .bind(nowIso(),control.robot_id).run();
     await event(db,"robot-control-expired:"+control.robot_id+":"+control.paused_until,"robot_pause_expired","System",control.robot_id,"The one-minute owner pause expired and the robot was returned to the queue.",{robotId:control.robot_id,pausedUntil:control.paused_until,demoOnly:true});
   }
-  const remainingHours=Math.max(0,720-Number(s.simulatedHours||0));
+  const remainingHours=Number.POSITIVE_INFINITY;
   const plan=scheduledTickPlan(s.lastTickAt,s.pendingCatchupHours,now,remainingHours);
   const scheduleSlot=plan.scheduleSlot;
   if(source==="scheduled" && plan.duplicate) return s;
@@ -246,7 +250,6 @@ export async function demoTick(db, source="scheduled") {
     s.pendingCatchupHours=plan.pendingCatchupHours;
   }
   hours=Math.min(hours,remainingHours);
-  if(Number(s.simulatedHours||0)+hours>=720) s.pendingCatchupHours=0;
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
@@ -508,11 +511,13 @@ export async function demoTick(db, source="scheduled") {
   ];
   const pausedRobotsResult=await db.prepare("SELECT robot_id FROM pp_demo_robot_controls WHERE is_paused=1 AND (paused_until IS NULL OR paused_until>?)").bind(nowIso()).all();
   const pausedRobotIds=new Set((pausedRobotsResult.results||[]).map(row=>row.robot_id));
-  for(const [robot,title,status,priority,details] of work){
-    if(pausedRobotIds.has(robot)) continue;
-    await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-      .bind(key+":task:"+robot,robot,title,status,priority,details,nowIso(),nowIso()).run();
-  }
+  // Preserve each robot's own task record and pause control while batching independent D1 writes.
+  const taskTime=nowIso();
+  const taskWrites=work.filter(([robot])=>!pausedRobotIds.has(robot)).map(([robot,title,status,priority,details])=>
+    db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(key+":task:"+robot,robot,title,status,priority,details,taskTime,taskTime)
+  );
+  if(taskWrites.length) await db.batch(taskWrites);
   // Finance actively flags a cumulative loss and gives the owner a practical recovery plan.
   if(Number(s.operatingResult||0)<0){
     const loss=Math.abs(Number(s.operatingResult||0)).toFixed(2);
@@ -526,10 +531,17 @@ export async function demoTick(db, source="scheduled") {
   return s;
 }
 export async function demoScheduledTick(db) {
-  await schema(db);
-  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
-  if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
-  return await demoTick(db, "scheduled");
+  // Do not create the full demo schema on every hourly wake-up while the demo is idle.
+  let existing;
+  try {
+    existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  } catch (error) {
+    if (/no such table/i.test(error?.message || String(error))) return null;
+    throw error;
+  }
+  if (!existing) return null; // The owner starts the trial by opening Demo HQ.
+  const state=await getState(db,existing);
+  return await demoTick(db,"scheduled",state);
 }
 
 export async function demoPublicCompetitions(db) {
