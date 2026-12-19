@@ -513,12 +513,12 @@ export async function demoPublicCompetitions(db) {
     WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo')
     ORDER BY c.id DESC
   `).all();
-  const winnerRows=await db.prepare("SELECT competition_key,ticket_number,customer_name,prize,drawn_at FROM pp_demo_winners ORDER BY id DESC").all();
+  const winnerRows=await db.prepare("SELECT w.competition_key,w.ticket_number,w.customer_name,w.prize,w.drawn_at FROM pp_demo_winners w JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY w.id DESC").all();
   const winners=new Map((winnerRows.results||[]).map(w=>[w.competition_key,w]));
   const instantRows=await db.prepare("SELECT w.competition_key,w.ticket_number,w.prize_label,w.prize_value,w.emoji,w.status,w.winner_name,w.won_at FROM pp_demo_instant_wins w JOIN (SELECT competition_key FROM pp_demo_competitions ORDER BY id DESC LIMIT 50) recent ON recent.competition_key=w.competition_key ORDER BY w.prize_value DESC,w.ticket_number").all();
   const instantWins=new Map();
   for(const row of instantRows.results||[]){if(!instantWins.has(row.competition_key))instantWins.set(row.competition_key,[]);instantWins.get(row.competition_key).push({...row,prize_value:Number(row.prize_value||0)});}
-  const entryRows=await db.prepare("SELECT competition_key,ticket_number FROM pp_demo_entries ORDER BY competition_key,ticket_number").all();
+  const entryRows=await db.prepare("SELECT e.competition_key,e.ticket_number FROM pp_demo_entries e JOIN pp_demo_competitions c ON c.competition_key=e.competition_key WHERE c.status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY e.competition_key,e.ticket_number").all();
   const entriesByCompetition=new Map();
   for(const row of entryRows.results||[]){if(!entriesByCompetition.has(row.competition_key))entriesByCompetition.set(row.competition_key,[]);entriesByCompetition.get(row.competition_key).push(Number(row.ticket_number));}
   return (result.results||[]).map(c=>({
