@@ -43,6 +43,11 @@ async function initializeDemoSchema(db) {
   try { await db.prepare("ALTER TABLE pp_demo_entries ADD COLUMN order_key TEXT NOT NULL DEFAULT ''").run(); } catch {}
   await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS pp_demo_ticket_unique ON pp_demo_entries(competition_key,ticket_number)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_entries_order_idx ON pp_demo_entries(order_key)").run();
+  await db.batch([
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_comp_idx ON pp_demo_orders(competition_key)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_comp_idx ON pp_demo_campaigns(competition_key)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_idx ON pp_demo_posts(campaign_key,status)")
+  ]);
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_winners (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize TEXT NOT NULL, status TEXT NOT NULL, drawn_at TEXT NOT NULL, notified_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected', drawn_sim_hours REAL NOT NULL DEFAULT 0)").run();
   try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
