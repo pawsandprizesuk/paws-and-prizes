@@ -9,16 +9,23 @@ const items=[["/","Home",iconHome],["/competitions.html","Competitions",iconComp
 const path=location.pathname,active=path==="/"||path==="/index.html"?"/":path;
 const style=document.createElement("style");
 style.textContent=`
-.pp-bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:8px max(8px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));background:rgba(255,254,250,.97);backdrop-filter:blur(18px);border-top:1px solid #e9e2d2;box-shadow:0 -8px 30px #171b1810}
+.pp-mission-strip{position:fixed;z-index:999;left:0;right:0;bottom:calc(73px + env(safe-area-inset-bottom));min-height:66px;display:flex;align-items:center;justify-content:center;gap:12px;padding:7px 14px;background:linear-gradient(105deg,#fff7e8 0%,#fffdf5 48%,#f4e6c8 100%);border-top:2px solid #d6b15c;border-bottom:2px solid #d6b15c;box-shadow:0 -5px 20px #173f3812;color:#173f38;text-decoration:none;overflow:hidden}
+.pp-mission-strip:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#d6b15c12,transparent);pointer-events:none}
+.pp-mission-copy{font-family:Georgia,serif;font-style:italic;font-size:clamp(15px,3.5vw,21px);line-height:1.05;text-align:center}
+.pp-mission-copy strong{color:#a98235;font-size:1.08em}
+.pp-mission-paw{font-size:27px;color:#245b50}
+.pp-mission-badge{width:54px;height:54px;flex:0 0 54px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 25%,#28665c,#123b35 72%);border:2px solid #d6b15c;box-shadow:0 2px 7px #173f3830;color:#fff9ec;font-size:9px;line-height:1.05}
+.pp-mission-badge b{font-family:Georgia,serif;font-size:10px}.pp-mission-badge i{font-size:11px;color:#e7c36f;font-style:normal}
+.pp-bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:8px max(8px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));background:rgba(255,249,236,.98);backdrop-filter:blur(18px);border-top:1px solid #d6b15c;box-shadow:0 -8px 30px #171b1810}
 .pp-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:#747a70;font-size:10px;font-weight:850;text-decoration:none;padding:3px 1px;border-radius:12px;white-space:nowrap}
 .pp-nav-photo-wrap{position:relative;width:42px;height:42px;display:block;flex:0 0 42px;transition:transform .2s}
 .pp-nav-photo{width:42px;height:42px;display:block;object-fit:cover;object-position:center;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #171b1826}
 .pp-nav-trophy{position:absolute;right:-5px;bottom:-4px;width:17px;height:17px;display:grid;place-items:center;background:#fff4ce;border:1px solid #e4c46d;border-radius:50%;font-size:10px;line-height:1}
 .pp-bottom-nav a[aria-current=page] .pp-nav-photo-wrap{transform:translateY(-2px) scale(1.05)}
-.pp-bottom-nav a[aria-current=page]{color:#80600b;background:#fff4ce}
+.pp-bottom-nav a[aria-current=page]{color:#173f38;background:#e8d5a8}
 
 .pp-bottom-nav a:focus-visible{outline:3px solid #b58b16;outline-offset:2px}
-body{padding-bottom:calc(88px + env(safe-area-inset-bottom))!important}
+body{padding-bottom:calc(148px + env(safe-area-inset-bottom))!important}
 .pp-mascot-wrap{position:fixed;z-index:990;right:13px;bottom:calc(94px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:8px;pointer-events:none}
 .pp-mascot-tip{max-width:155px;padding:9px 12px;background:#fffefa;border:1px solid #eadfbf;border-radius:15px 15px 4px 15px;box-shadow:0 8px 24px #171b181c;color:#33392f;font-size:11px;font-weight:750;line-height:1.35;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}
 .pp-mascot-wrap.show-tip .pp-mascot-tip{opacity:1;transform:translateY(0)}
@@ -45,6 +52,12 @@ document.head.appendChild(style);
 const nav=document.createElement("nav");nav.className="pp-bottom-nav";nav.setAttribute("aria-label","Main navigation");
 nav.innerHTML=items.map(([href,label,icon])=>'<a href="'+href+'" '+(active===href?'aria-current="page"':'')+'><span aria-hidden="true">'+icon+'</span><span>'+label+'</span></a>').join("");
 document.body.appendChild(nav);
+const mission=document.createElement("a");
+mission.className="pp-mission-strip";
+mission.href="/paw-fund.html";
+mission.setAttribute("aria-label","Together we make a difference — discover the Mission Paw Fund");
+mission.innerHTML='<span class="pp-mission-copy">Together we can<br><strong>make a difference</strong></span><span class="pp-mission-paw" aria-hidden="true">🐾</span><span class="pp-mission-badge"><strong>Mission</strong><b>Paw Fund</b><i>♡</i></span>';
+document.body.appendChild(mission);
 function petEmojiArt(emoji){const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="#f5edda"/><text x="120" y="158" text-anchor="middle" font-size="132">'+emoji+'</text></svg>';return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)}
 const petPhotos={"dog":"https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces","mainecoon":"https://images.unsplash.com/photo-1558391656-72115af13d76?w=600&h=600&fit=crop&crop=faces&q=85","cat":"https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&h=600&fit=crop&crop=faces","rabbit":"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces","hamster":"https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces","guineapig":petEmojiArt("🐹"),"rat":petEmojiArt("🐭"),"mouse":petEmojiArt("🐭"),"ferret":"https://blog-imgs-174.fc2.com/h/i/g/higopet15/20241006121010975.jpeg","chinchilla":petEmojiArt("🐭"),"hedgehog":petEmojiArt("🦔"),"parrot":"https://images.unsplash.com/photo-1588398456836-0fce67467a23?fit=crop&crop=faces&w=600&q=85","budgie":petEmojiArt("🐦"),"cockatiel":petEmojiArt("🐤"),"beardeddragon":"https://images.unsplash.com/photo-1530525393181-2483a388767e?fit=crop&crop=faces&w=600&q=85","gecko":petEmojiArt("🦎"),"tortoise":petEmojiArt("🐢"),"snake":petEmojiArt("🐍")};
 let selectedPet="dog",selectedPetName="";try{const saved=localStorage.getItem("pp_profile_pet_v1");if(petPhotos[saved])selectedPet=saved;selectedPetName=localStorage.getItem("pp_profile_pet_name_v1")||""}catch(e){}
