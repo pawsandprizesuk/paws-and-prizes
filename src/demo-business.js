@@ -60,6 +60,10 @@ async function initializeDemoSchema(db) {
   // The simulator's recent-orders panel sorts by creation time; this lets D1 stop after the newest 30.
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_created_idx ON pp_demo_orders(created_at DESC,order_key)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_robot_status_idx ON pp_demo_tasks(robot,status)").run();
+  // The hourly workflow filters outstanding tasks and undelivered prizes by status.
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_status_robot_idx ON pp_demo_tasks(status,robot)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_winners_fulfilment_idx ON pp_demo_winners(fulfilment_status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_wins_fulfilment_idx ON pp_demo_instant_wins(status,fulfilment_status,id)").run();
 }
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
