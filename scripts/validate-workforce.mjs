@@ -71,6 +71,17 @@ assert.ok(demoSource.includes('amount>1000?"manual_review":"auto_queue"'), "With
 assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A withdrawal cannot be marked paid before approval.");
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+for (const indexName of [
+  "idx_finance_transactions_date_id",
+  "idx_finance_pot_movements_date_id",
+  "idx_payroll_entries_date_id",
+  "idx_paw_fund_payments_date_id",
+  "idx_staff_members_status_name",
+  "idx_competition_entries_status_comp_ticket",
+  "idx_test_pet_profiles_member_id"
+]) {
+  assert.ok(workerSource.includes(indexName), "The main schema must create supporting index " + indexName + ".");
+}
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 const potRefresh = workerSource.match(/async function refreshPotMovementViews\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
 assert.ok(potRefresh.includes('api("/api/admin/pot-movements")') && potRefresh.includes('api("/api/admin/activity")'), "Pot movements must refresh both the pot ledger and the activity history.");
