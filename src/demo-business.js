@@ -43,17 +43,18 @@ async function initializeDemoSchema(db) {
   try { await db.prepare("ALTER TABLE pp_demo_entries ADD COLUMN order_key TEXT NOT NULL DEFAULT ''").run(); } catch {}
   await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS pp_demo_ticket_unique ON pp_demo_entries(competition_key,ticket_number)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_entries_order_idx ON pp_demo_entries(order_key)").run();
-  await db.batch([
-    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_comp_idx ON pp_demo_orders(competition_key)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_comp_idx ON pp_demo_campaigns(competition_key)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_idx ON pp_demo_posts(campaign_key,status)")
-  ]);
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_winners (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_key TEXT NOT NULL UNIQUE, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize TEXT NOT NULL, status TEXT NOT NULL, drawn_at TEXT NOT NULL, notified_at TEXT, fulfilment_status TEXT NOT NULL DEFAULT 'winner_selected', drawn_sim_hours REAL NOT NULL DEFAULT 0)").run();
   try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
+  // These indexes are created only after all of their target tables exist.
+  await db.batch([
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_comp_idx ON pp_demo_orders(competition_key)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_comp_idx ON pp_demo_campaigns(competition_key)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_idx ON pp_demo_posts(campaign_key,status)")
+  ]);
 }
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
