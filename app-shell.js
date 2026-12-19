@@ -1,17 +1,17 @@
 (()=>{
 const photo=(src,alt,extra="")=>'<span class="pp-nav-photo-wrap '+extra+'"><img class="pp-nav-photo" src="'+src+'" alt="'+alt+'" loading="lazy" />'+(extra==="pp-nav-trophy"?'<span class="pp-nav-trophy" aria-hidden="true">🏆</span>':"")+'</span>';
-const iconHome=photo("https://images.pexels.com/photos/15488735/pexels-photo-15488735.jpeg?auto=compress&cs=tinysrgb&w=480&h=480&fit=crop","Goldendoodle");
-const iconCompetition=photo("https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=480&h=480&fit=crop&crop=faces&q=90","Cat");
-const iconCommunity=photo("https://www.publicdomainpictures.net/pictures/770000/velka/dog-and-cat-peeking-17730444098V6.jpg","Dog and cat together");
-const iconBasket=photo("https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=240&h=240&fit=crop&crop=faces&q=90","Rabbit");
-const iconAccount=photo("https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=480&h=480&fit=crop&crop=faces&q=90","Hamster");
+const iconHome=photo("/assets/brand/IMG_4766.jpeg","Goldendoodle");
+const iconCompetition=photo("/assets/brand/IMG_4760.jpeg","Cat");
+const iconCommunity=photo("/assets/brand/IMG_4758.jpeg","Dog and cat together");
+const iconBasket=photo("/assets/brand/IMG_4763.jpeg","Rabbit");
+const iconAccount=photo("/assets/brand/IMG_4765.jpeg","Hamster");
 const items=[["/","Home",iconHome],["/competitions.html","Competitions",iconCompetition],["/community.html","Community",iconCommunity],["/basket.html","Basket",iconBasket],["/account.html","Account",iconAccount]];
 const path=location.pathname,active=path==="/"||path==="/index.html"?"/":path;
 const style=document.createElement("style");
 style.textContent=`
-.pp-mission-strip{position:fixed;z-index:999;left:0;right:0;bottom:calc(73px + env(safe-area-inset-bottom));min-height:66px;display:flex;align-items:center;justify-content:center;gap:12px;padding:7px 14px;background:linear-gradient(105deg,#fff7e8 0%,#fffdf5 48%,#f4e6c8 100%);border-top:2px solid #d6b15c;border-bottom:2px solid #d6b15c;box-shadow:0 -5px 20px #173f3812;color:#173f38;text-decoration:none;overflow:hidden}
+.pp-mission-strip{position:fixed;z-index:999;left:0;right:0;bottom:calc(73px + env(safe-area-inset-bottom));height:72px;min-height:66px;display:flex;align-items:center;justify-content:center;gap:0;padding:0;background:linear-gradient(105deg,#fff7e8 0%,#fffdf5 48%,#f4e6c8 100%);border-top:2px solid #d6b15c;border-bottom:2px solid #d6b15c;box-shadow:0 -5px 20px #173f3812;color:#173f38;text-decoration:none;overflow:hidden}
 .pp-mission-strip:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#d6b15c12,transparent);pointer-events:none}
-.pp-mission-copy{font-family:Georgia,serif;font-style:italic;font-size:clamp(15px,3.5vw,21px);line-height:1.05;text-align:center}
+.pp-mission-art{display:block;width:min(100%,920px);height:100%;object-fit:contain;object-position:center}
 .pp-mission-copy strong{color:#a98235;font-size:1.08em}
 .pp-mission-paw{font-size:27px;color:#245b50}
 .pp-mission-badge{width:54px;height:54px;flex:0 0 54px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 25%,#28665c,#123b35 72%);border:2px solid #d6b15c;box-shadow:0 2px 7px #173f3830;color:#fff9ec;font-size:9px;line-height:1.05}
@@ -56,7 +56,7 @@ const mission=document.createElement("a");
 mission.className="pp-mission-strip";
 mission.href="/paw-fund.html";
 mission.setAttribute("aria-label","Together we make a difference — discover the Mission Paw Fund");
-mission.innerHTML='<span class="pp-mission-copy">Together we can<br><strong>make a difference</strong></span><span class="pp-mission-paw" aria-hidden="true">🐾</span><span class="pp-mission-badge"><strong>Mission</strong><b>Paw Fund</b><i>♡</i></span>';
+mission.innerHTML='<img class="pp-mission-art" src="/assets/brand/IMG_4767.jpeg" alt="Together we can make a difference — Mission Paw Fund, with our six featured pets">';
 document.body.appendChild(mission);
 function petEmojiArt(emoji){const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="#f5edda"/><text x="120" y="158" text-anchor="middle" font-size="132">'+emoji+'</text></svg>';return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)}
 const petPhotos={"dog":"https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=360&h=440&fit=crop&crop=faces","mainecoon":"https://images.unsplash.com/photo-1558391656-72115af13d76?w=600&h=600&fit=crop&crop=faces&q=85","cat":"https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&h=600&fit=crop&crop=faces","rabbit":"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces","hamster":"https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces","guineapig":petEmojiArt("🐹"),"rat":petEmojiArt("🐭"),"mouse":petEmojiArt("🐭"),"ferret":"https://blog-imgs-174.fc2.com/h/i/g/higopet15/20241006121010975.jpeg","chinchilla":petEmojiArt("🐭"),"hedgehog":petEmojiArt("🦔"),"parrot":"https://images.unsplash.com/photo-1588398456836-0fce67467a23?fit=crop&crop=faces&w=600&q=85","budgie":petEmojiArt("🐦"),"cockatiel":petEmojiArt("🐤"),"beardeddragon":"https://images.unsplash.com/photo-1530525393181-2483a388767e?fit=crop&crop=faces&w=600&q=85","gecko":petEmojiArt("🦎"),"tortoise":petEmojiArt("🐢"),"snake":petEmojiArt("🐍")};
