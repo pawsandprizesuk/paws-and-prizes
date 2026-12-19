@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://images.stockcake.com">
   <style>
     :root{
-      --ink:#173F38;--ink-soft:#28564D;--muted:#66766F;--cream:#FBF7ED;
-      --paper:#FFF9EC;--gold:#D6B15C;--gold-deep:#A98235;--gold-pale:#E4F0E9;
-      --line:#DCE7DD;--green:#245B50;--white:#fff;
+      --ink:#171b18;--ink-soft:#252c26;--muted:#687168;--cream:#fbf8ef;
+      --paper:#fffefa;--gold:#f4c84b;--gold-deep:#d5a91e;--gold-pale:#fff2c2;
+      --line:#e9e2d2;--green:#536c50;--white:#fff;
       --shadow:0 22px 60px rgba(23,27,24,.11);--radius:26px;
       --width:1180px;
     }
@@ -41,7 +41,7 @@
     .button-light{background:var(--paper);border-color:var(--line);color:var(--ink)}
     .button-small{min-height:42px;padding-inline:17px}
     .hero{padding:68px 0 84px;overflow:hidden;position:relative}
-    .hero:before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:#D6B15C24;right:-230px;top:-180px;pointer-events:none}
+    .hero:before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:#f4c84b24;right:-230px;top:-180px;pointer-events:none}
     .hero-grid{display:grid;grid-template-columns:.94fr 1.06fr;gap:56px;align-items:center;position:relative}
     .eyebrow{display:inline-flex;align-items:center;gap:9px;background:var(--gold-pale);border:1px solid #efdfa6;color:#705713;border-radius:999px;padding:8px 14px;font-size:.75rem;font-weight:900;letter-spacing:.11em;text-transform:uppercase}
     h1,h2,h3,p{margin-top:0}
@@ -94,8 +94,6 @@
     .competition-meta strong{font-size:.98rem}
     .competition-card .button{width:100%;margin-top:17px}
     .empty{grid-column:1/-1;text-align:center;padding:48px 25px;border:1px dashed #d9cfb8;border-radius:22px;background:#fffdf7;color:var(--muted)}
-    .empty-pup{width:min(100%,280px);height:220px;object-fit:cover;border-radius:22px;margin:0 auto 22px;box-shadow:0 12px 28px rgba(23,27,24,.12)}
-    .image-credit{display:block;margin-top:12px;font-size:.68rem;color:#8b8b80}
     .empty strong{display:block;color:var(--ink);font-size:1.1rem;margin-bottom:5px}
     .prelaunch-note{margin-top:20px;padding:14px 17px;border-radius:14px;background:#fff7dc;color:#65521c;font-size:.82rem}
     .purpose{background:var(--gold);position:relative;overflow:hidden}
@@ -117,7 +115,6 @@
     .fund .kicker{color:var(--gold)}
     .fund .section-intro{color:#c1c9c0;line-height:1.8}
     .fund-card{padding:32px;border-radius:25px;background:#242b25;border:1px solid #3b463c}
-    .fund-photo{display:block;width:100%;height:190px;object-fit:cover;object-position:center 42%;border-radius:17px;margin:0 0 24px}
     .fund-card .paw{font-size:2.2rem;margin-bottom:15px}
     .fund-card h3{font-size:1.35rem;letter-spacing:-.03em}
     .fund-card p{color:#c1c9c0;font-size:.9rem;margin:0}
@@ -194,40 +191,10 @@
       .floating-card,.floating-card.top,.floating-card.bottom{position:relative;inset:auto;max-width:calc(100% - 8px)}
     }
 
-    /* Approved Paws & Prizes reference layout — desktop and phone adaptations */
-    .announcement{background:#173f38;color:#fff9ec}
-    .site-header{background:#fff9ec;border-bottom:2px solid #d6b15c}
-    .brand-mark{background:transparent;color:#173f38;box-shadow:none}
-    .brand-mark svg{color:#173f38}
-    .brand-name{color:#173f38;font-family:Georgia,serif;letter-spacing:-.06em}
-    .brand-name span{color:#245b50}
-    .nav-links{gap:clamp(12px,2vw,25px);font-size:.82rem}
-    .button-gold{background:linear-gradient(110deg,#f4d27d,#c79a39);color:#173f38;border:1px solid #a98235;box-shadow:0 5px 13px #a9823528}
-    .hero{background:linear-gradient(180deg,#fff9ec 0%,#f4ead6 100%);padding:34px 0 48px;overflow:hidden}
-    .hero-grid{grid-template-columns:.9fr 1.1fr;gap:26px}
-    .hero-grid>div:first-child{position:relative;z-index:3;padding:30px 28px 26px;min-height:420px;display:flex;flex-direction:column;justify-content:center;border:2px solid #d6b15c;border-radius:26px;background:linear-gradient(135deg,#245b50 0%,#173f38 65%,#102d29 100%);box-shadow:0 14px 32px #173f3825}
-    .hero h1{font-family:Georgia,serif;font-style:italic;font-size:clamp(3.1rem,5.6vw,5.5rem);line-height:.96;letter-spacing:-.06em;color:#fff9ec;text-shadow:0 3px 14px #102d29;max-width:500px}
-    .hero h1 em{color:#f0cb69}
-    .hero-copy{color:#fff9ec;background:#173f38d9;padding:14px 17px;border-radius:16px;max-width:440px;font-weight:650}
-    .hero-art{min-height:470px}
-    .hero-photo{inset:0 0 10px;border:3px solid #d6b15c;border-radius:24px;box-shadow:0 14px 32px #173f3825}
-    .hero-photo>img:first-child{object-position:center 38%;filter:contrast(1.08) saturate(1.06)}
-    .hero-cat-photo{position:absolute;right:2%;bottom:5%;width:36%!important;height:54%!important;object-fit:cover;border-radius:48% 48% 42% 42%;border:4px solid #fff9ec;box-shadow:0 8px 24px #102d2940;z-index:2}
-    .hero-photo:after{content:none!important;display:none!important}
-    .hero-actions{margin-top:20px}
-    .trust-strip{background:#173f38;color:#fff9ec;border-block:3px solid #d6b15c}
-    .trust-item strong,.trust-item small{color:#fff9ec}
-    .purpose{background:#fff9ec}
-    @media(max-width:760px){
-      .hero{padding:20px 0 30px}
-      .hero-grid{grid-template-columns:1fr;gap:18px}
-      .hero-grid>div:first-child{padding:22px 20px;min-height:0}
-      .hero h1{font-size:clamp(3.2rem,14vw,5rem);margin:12px 0}
-      .hero-copy{font-size:1rem;margin-bottom:14px}
-      .hero-art{min-height:410px}
-      .hero-photo{inset:0 0 10px}
-      .hero-cat-photo{width:39%!important;height:52%!important}
-    }
+    /* Keep the newer pre-launch and Mission Paw Fund content styled in the original sunshine palette. */
+    .empty-pup{width:min(100%,280px);height:220px;object-fit:cover;border-radius:22px;margin:0 auto 22px;box-shadow:0 12px 28px rgba(23,27,24,.12)}
+    .image-credit{display:block;margin-top:12px;font-size:.68rem;color:#8b8b80}
+    .fund-photo{display:block;width:100%;height:190px;object-fit:cover;object-position:center 42%;border-radius:17px;margin:0 0 24px}
 </style>
 </head>
 <body>
@@ -256,20 +223,22 @@
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <div class="eyebrow">🐾 Play, Win, Help Pets!</div>
-          <h1>Play, Win,<br><em>Help Pets!</em> <span aria-hidden="true">♡</span></h1>
-          <p class="hero-copy">Exciting prize competitions with a portion of profits going to our Mission Paw Fund.</p>
+          <div class="eyebrow">🐾 Made for people who love pets</div>
+          <h1>Big prizes.<br><em>More hope.</em></h1>
+          <p class="hero-copy">A fresh take on prize competitions, bringing a little fun to your day and a little more support to the animals who need it.</p>
           <div class="hero-actions">
-            <a class="button button-gold" href="#competitions">Enter Now <span aria-hidden="true">🐾</span></a>
+            <a class="button button-gold" href="#competitions">Discover the competitions <span aria-hidden="true">→</span></a>
+            <a class="button button-light" href="/paw-fund.html">Meet the Paw Fund</a>
           </div>
-          
+          <div class="hero-note"><span class="avatar-paws" aria-hidden="true"><span>🐶</span><span>🐱</span><span>🐾</span></span><span>Good things are better when they do good.</span></div>
         </div>
         <div class="hero-art">
           <div class="hero-photo">
-            <img id="homepageHeroPhoto" src="/assets/brand/IMG_4758.jpeg" alt="Golden retriever and tabby cat together from the approved Paws &amp; Prizes design" fetchpriority="high">
-            
+            <img src="https://cdn.wenderpets.com/images/breeds/webp/goldendoodle.webp" alt="Lucky, an apricot Goldendoodle sitting for a professional portrait" fetchpriority="high">
+            <div class="photo-label"><small>Meet Lucky</small><strong>A Little Luck. A Lot of Love.</strong></div>
           </div>
-          
+          <div class="floating-card top"><div class="float-icon">✨</div><strong>A feel-good kind of prize</strong><small>Fun with a purpose</small></div>
+          <div class="floating-card bottom"><div class="float-icon">🐾</div><div><strong>More hope for pets</strong><small>Meet our Paw Fund mission</small></div></div>
         </div>
       </div>
     </section>
