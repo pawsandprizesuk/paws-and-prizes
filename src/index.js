@@ -1486,13 +1486,42 @@ const num = value => Number(value)||0;
 let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
+// Reuse recent Admin HQ reads, but never serve cached data during or across a write.
+const adminReadCache=new Map();
+const ADMIN_READ_CACHE_MS=30000;
+let adminCacheEpoch=0;
+let adminWritesInFlight=0;
 async function api(path, options={}) {
- const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
- let data;
- try{data=await response.json()}catch{data={error:"The server returned an unreadable response."}}
- if(response.status===401 && path!=="/api/admin/session"){location.replace("/admin/login");throw new Error("Please sign in again.")}
- if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+").");
- return data;
+ const method=String(options.method||"GET").toUpperCase();
+ const cacheKey=path;
+ if(method==="GET" && adminWritesInFlight===0){
+  const cached=adminReadCache.get(cacheKey);
+  if(cached && Date.now()-cached.time<ADMIN_READ_CACHE_MS) return cached.data;
+  if(cached) adminReadCache.delete(cacheKey);
+ }
+ const requestEpoch=adminCacheEpoch;
+ if(method!=="GET"){
+  adminCacheEpoch++;
+  adminWritesInFlight++;
+  adminReadCache.clear();
+ }
+ try{
+  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+  let data;
+  try{data=await response.json()}catch{data={error:"The server returned an unreadable response."}}
+  if(response.status===401 && path!=="/api/admin/session"){location.replace("/admin/login");throw new Error("Please sign in again.")}
+  if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+").");
+  if(method==="GET" && adminWritesInFlight===0 && requestEpoch===adminCacheEpoch){
+   adminReadCache.set(cacheKey,{time:Date.now(),data});
+  }
+  return data;
+ }finally{
+  if(method!=="GET"){
+   adminWritesInFlight--;
+   adminCacheEpoch++;
+   adminReadCache.clear();
+  }
+ }
 }
 function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=good?"good":"error"}
 function statusPill(status){return '<span class="pill '+esc(status)+'">'+esc(status||"draft")+'</span>'}
