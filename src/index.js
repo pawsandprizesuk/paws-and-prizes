@@ -2036,6 +2036,16 @@ async function refreshPayoutViews(){
  renderPayouts();
  renderActivity();
 }
+async function refreshTicketViews(){
+ const [records,recentActivity]=await Promise.all([
+  api("/api/admin/tickets"),
+  api("/api/admin/activity")
+ ]);
+ ticketEntries=records;
+ activity=recentActivity;
+ renderTicketOperations();
+ renderActivity();
+}
 function value(id){return $(id).value}
 function openComp(c,duplicate=false){
  $("compForm").reset();
@@ -2337,7 +2347,7 @@ $("ticketEntryForm").addEventListener("submit",async e=>{
  e.preventDefault();const numbers=value("teNumbers").split(/[\\s,;]+/).filter(Boolean).map(Number);
  if(numbers.some(n=>!Number.isInteger(n))){setMessage("ticketEntryMessage","Enter whole ticket numbers separated by commas or spaces.");return;}
  const data={competition_id:Number(value("teCompetition")),order_reference:value("teOrder").trim(),customer_name:value("teName").trim(),customer_email:value("teEmail").trim(),payment_reference:value("tePayment").trim(),ticket_numbers:numbers};
- try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await loadAll()}catch(err){setMessage("ticketEntryMessage",err.message)}
+ try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await refreshTicketViews()}catch(err){setMessage("ticketEntryMessage",err.message)}
 });
 $("drawForm").addEventListener("submit",async e=>{
  e.preventDefault();const c=competitions.find(x=>Number(x.id)===Number(value("dCompetition")));if(!c)return;
@@ -2349,7 +2359,7 @@ $("winnerForm").addEventListener("submit",async e=>{
  try{await api("/api/admin/winners",{method:"POST",body:JSON.stringify(data)});$("winnerForm").reset();setMessage("winnerMessage","Winner record saved.",true);await loadAll()}catch(err){setMessage("winnerMessage",err.message)}
 });
 document.addEventListener("click",async e=>{
- const tb=e.target.closest("[data-ticketsave]");if(tb){const id=tb.dataset.ticketsave;try{await api("/api/admin/tickets/"+id,{method:"PATCH",body:JSON.stringify({entry_status:document.querySelector('[data-ticketstatus="'+id+'"]').value})});await loadAll()}catch(err){alert(err.message)}return;}
+ const tb=e.target.closest("[data-ticketsave]");if(tb){const id=tb.dataset.ticketsave;try{await api("/api/admin/tickets/"+id,{method:"PATCH",body:JSON.stringify({entry_status:document.querySelector('[data-ticketstatus="'+id+'"]').value})});await refreshTicketViews()}catch(err){alert(err.message)}return;}
  const b=e.target.closest("[data-winnersave]");if(!b)return;const id=b.dataset.winnersave;
  const data={verification_status:document.querySelector('[data-wverify="'+id+'"]').value,contact_status:document.querySelector('[data-wcontact="'+id+'"]').value,prize_status:document.querySelector('[data-wprize="'+id+'"]').value,dispatch_reference:document.querySelector('[data-wtracking="'+id+'"]').value,admin_notes:document.querySelector('[data-wnotes="'+id+'"]').value};
  try{await api("/api/admin/winners/"+id,{method:"PATCH",body:JSON.stringify(data)});await loadAll()}catch(err){alert(err.message)}
