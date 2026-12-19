@@ -41,6 +41,10 @@ async function createDemoSchema(db) {
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_winners_fulfilment_idx ON pp_demo_winners(fulfilment_status,drawn_sim_hours,id)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_fulfilment_idx ON pp_demo_instant_wins(status,fulfilment_status,won_sim_hours)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_approvals_status_idx ON pp_demo_approvals(status,id)").run();
+  // Finance snapshots group and filter these growing ledgers by competition.
+  // These indexes avoid repeatedly scanning every historical order/campaign.
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_competition_created_idx ON pp_demo_orders(competition_key,created_at)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_competition_idx ON pp_demo_campaigns(competition_key)").run();
 }
 async function schema(db) {
   let setup=demoSchemaSetupByDatabase.get(db);
