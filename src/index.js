@@ -1526,14 +1526,6 @@ async function api(path, options={}) {
  }
 }
 
-async function api(path, options={}) {
- const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
- let data;
- try{data=await response.json()}catch{data={error:"The server returned an unreadable response."}}
- if(response.status===401 && path!=="/api/admin/session"){location.replace("/admin/login");throw new Error("Please sign in again.")}
- if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+").");
- return data;
-}
 function setMessage(id,text,good=false){$(id).textContent=text;$(id).className=good?"good":"error"}
 function statusPill(status){return '<span class="pill '+esc(status)+'">'+esc(status||"draft")+'</span>'}
 function showView(name){
