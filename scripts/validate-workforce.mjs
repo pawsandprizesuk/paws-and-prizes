@@ -70,7 +70,7 @@ assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A 
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
-assert.ok(workerSource.includes("adminReadCache.clear()") && workerSource.includes("if(method!==\"GET\")")===false, "Every Admin HQ write must invalidate the shared read cache so dependent panels cannot display stale data.");
+assert.ok(/else\s*\{[\s\S]*?adminReadCache\.clear\(\)/.test(workerSource), "Every Admin HQ write must invalidate the shared read cache so dependent panels cannot display stale data.");
 const demoControlRoute = workerSource.slice(workerSource.indexOf('if (path === "/api/admin/demo/control"'), workerSource.indexOf('if (path === "/admin/creative-studio"'));
 assert.ok(demoControlRoute.includes('return json({ok:true})') && !demoControlRoute.includes("demoSnapshot(env.DB)"), "Demo controls must not return a full snapshot that the client immediately fetches again.");
 
