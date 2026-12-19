@@ -393,6 +393,16 @@ async function initializeTables(env) {
     )
   `).run();
 
+  // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
+  // Keep them after table creation so a fresh database can initialise safely.
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date_id ON finance_transactions(transaction_date DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_date_id ON finance_pot_movements(movement_date DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payroll_entries_date_id ON payroll_entries(payment_date DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_date_id ON paw_fund_payments(payment_date DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_staff_members_status_name ON staff_members(status ASC,full_name COLLATE NOCASE)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_entries_status_comp_ticket ON competition_entries(entry_status,competition_id,ticket_number)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_pet_profiles_member_id ON test_pet_profiles(member_id,id)").run();
+
 }
 
 
