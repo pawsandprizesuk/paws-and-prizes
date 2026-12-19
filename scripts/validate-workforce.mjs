@@ -74,6 +74,7 @@ const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "
 for (const indexName of [
   "idx_finance_transactions_date_id",
   "idx_finance_pot_movements_date_id",
+  "idx_finance_pot_movements_pot_key",
   "idx_payroll_entries_date_id",
   "idx_paw_fund_payments_date_id",
   "idx_staff_members_status_name",
