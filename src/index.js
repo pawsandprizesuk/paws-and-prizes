@@ -683,6 +683,7 @@ body{background:radial-gradient(ellipse at 50% -12%,#245b50 0,#173f38 48%,#102d2
 <section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Two simple workspaces. Manual Admin is where you manage the business; Robot HQ is where you supervise the automated workforce and its simulator.</p></section>
 <section class="grid">
 <article class="card"><div class="card-head"><div class="icon">🧑‍💼</div><span class="tag">MANUAL CONTROL</span></div><h2>Manual Admin</h2><p>Your original admin dashboard stays in place. Use this when you want to make changes yourself and work directly with the business records.</p><ul class="points"><li>Create and manage competitions</li><li>Review customers, orders and support</li><li>Record finances, reports and Paw Fund</li><li>Manage website content and settings</li></ul><a class="open" href="/admin/classic">Enter Manual Admin →</a></article>
+<article class="card"><div class="card-head"><div class="icon">🎨</div><span class="tag">OWNER DESIGN TOOLS</span></div><h2>Design Studio</h2><p>Choose ready-made themes and customise the appearance of your website and business dashboards.</p><ul class="points"><li>Explore colours, fonts and decorative styles</li><li>Preview phone and computer layouts</li><li>Save your design drafts</li><li>Customise robot presentation without changing their jobs</li></ul><a class="open" href="/admin/design-studio">Open Design Studio →</a></article>
 <article class="card robot"><div class="card-head"><div class="icon">🤖</div><span class="tag">ROBOT WORKFORCE · DEMO</span></div><h2>Robot HQ</h2><p>Watch the specialist team work through simulated business tasks, see changing figures and review requests that need your approval.</p><ul class="points"><li>See all 30 robot roles and assignments</li><li>Follow demo visitors, sales and business figures</li><li>Watch competition-to-campaign workflows</li><li>Review robot jobs, alerts and approvals</li></ul><a class="open" href="/admin/workforce">Enter Robot HQ →</a></article>
 </section>
 
@@ -2701,7 +2702,7 @@ export default {
       if ((path === "/admin/login" || path === "/admin/login/") &&
           method === "GET") {
         const requested = url.searchParams.get("return_to") || "/admin";
-        const returnTo = ["/admin", "/admin/demo", "/admin/demo-classic", "/admin/classic"].includes(requested)
+        const returnTo = ["/admin", "/admin/demo", "/admin/demo-classic", "/admin/classic", "/admin/design-studio", "/admin/workforce", "/admin/creative-studio"].includes(requested)
           ? requested : "/admin";
         return adminPage(loginPage(returnTo));
       }
