@@ -1477,23 +1477,11 @@ const num = value => Number(value)||0;
 let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
-// Short-lived in-memory GET cache: avoids repeating identical D1 reads during
-// dashboard refreshes while ensuring writes invalidate the affected records.
+// Short-lived in-memory GET cache: repeated dashboard reads reuse the same
+// response briefly. Any write clears the full cache because records feed
+// multiple dashboard panels and cross-panel dependencies are not one-to-one.
 const adminReadCache=new Map();
 const ADMIN_READ_CACHE_MS=30000;
-function invalidateAdminReads(path){
- const base=path.split("?")[0];
- const parts=base.split("/");
- const collection=parts.length>=4?parts.slice(0,4).join("/") : base;
- for(const key of adminReadCache.keys()){
-  const keyBase=key.split("?")[0];
-  if(keyBase===base||keyBase===collection||keyBase.startsWith(base+"/"))adminReadCache.delete(key);
-  // Demo control actions can affect several Robot HQ panels at once.
-  if(base.startsWith("/api/admin/demo/")&&keyBase.startsWith("/api/admin/demo/"))adminReadCache.delete(key);
- }
- // Ticket and draw changes also affect competition ticket totals/status.
- if(collection==="/api/admin/tickets"||collection==="/api/admin/draws")adminReadCache.delete("/api/admin/competitions");
-}
 async function api(path, options={}) {
  const method=String(options.method||"GET").toUpperCase();
  const cacheKey=path;
@@ -1501,7 +1489,11 @@ async function api(path, options={}) {
   const cached=adminReadCache.get(cacheKey);
   if(cached&&Date.now()-cached.time<ADMIN_READ_CACHE_MS)return cached.data;
   if(cached)adminReadCache.delete(cacheKey);
- }else invalidateAdminReads(path);
+ }else{
+  // Clear before the write so overlapping dashboard reads cannot reuse stale
+  // data while the mutation is in flight. A failed write merely causes a miss.
+  adminReadCache.clear();
+ }
  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
  let data;
  try{data=await response.json()}catch{data={error:"The server returned an unreadable response."}}
