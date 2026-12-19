@@ -400,7 +400,9 @@ async function initializeTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_pet_profiles_member ON test_pet_profiles(member_id,id)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_pets_member ON test_pets(member_id,id)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_application ON paw_fund_payments(application_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_date ON paw_fund_payments(payment_date DESC,id DESC)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_pot_type ON finance_pot_movements(pot_key,movement_type)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_pot_movements_date ON finance_pot_movements(movement_date DESC,id DESC)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payroll_entries_payment_date ON payroll_entries(payment_date DESC,id DESC)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_winners_draw_date ON competition_winners(draw_date DESC,id DESC)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date ON finance_transactions(transaction_date DESC,id DESC)")
