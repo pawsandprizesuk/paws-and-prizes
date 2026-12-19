@@ -405,6 +405,7 @@ async function initializeTables(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_pet_profiles_member_id ON test_pet_profiles(member_id,id)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_paw_fund_payments_application_id ON paw_fund_payments(application_id)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_entries_admin_order ON competition_entries(competition_id DESC,ticket_number ASC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_winners_draw_date_id ON competition_winners(draw_date DESC,id DESC)").run();
 
 }
 
