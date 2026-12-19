@@ -2012,6 +2012,18 @@ async function refreshPeopleViews(){
  renderPeople();
  renderActivity();
 }
+async function refreshFinanceViews(){
+ const [ledger,recentActivity]=await Promise.all([
+  api("/api/admin/transactions"),
+  api("/api/admin/activity")
+ ]);
+ transactions=ledger;
+ activity=recentActivity;
+ render();
+ renderMoneyPots();
+ renderHealth();
+ renderActivity();
+}
 function value(id){return $(id).value}
 function openComp(c,duplicate=false){
  $("compForm").reset();
@@ -2189,7 +2201,7 @@ document.addEventListener("click",async e=>{
   }
  }
  if(txdel&&confirm("Delete this transaction record?")){
-  try{await api("/api/admin/transactions/"+txdel.dataset.txdelete,{method:"DELETE"});await loadAll()}
+  try{await api("/api/admin/transactions/"+txdel.dataset.txdelete,{method:"DELETE"});await refreshFinanceViews()}
   catch(err){alert(err.message)}
  }
  if(appsave){
@@ -2357,7 +2369,7 @@ $("financeForm").addEventListener("submit",async e=>{
  try{
   await api("/api/admin/transactions",{method:"POST",body:JSON.stringify(data)});
   $("financeForm").reset();$("fDate").value=new Date().toISOString().slice(0,10);
-  setMessage("financeMessage","Transaction recorded.",true);await loadAll();
+  await refreshFinanceViews();setMessage("financeMessage","Transaction recorded.",true);
  }catch(err){setMessage("financeMessage",err.message)}
 });
 async function logout(){
