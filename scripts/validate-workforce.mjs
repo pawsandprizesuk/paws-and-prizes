@@ -73,8 +73,9 @@ assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includ
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 
-assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoTick }'), "The Worker must import the isolated demo tick handler.");
-assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoTick\(env\.DB, "scheduled"\)/, "The background scheduler must advance the demo through the same idempotent scheduled tick path.");
+assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick }'), "The Worker must import the isolated demo scheduled tick handler.");
+assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoScheduledTick\(env\.DB\)/, "The background scheduler must advance the demo through the same idempotent scheduled tick path.");
+assert.ok(demoSource.includes("async function getState(db, initialRow=null)") && demoSource.includes("let row=initialRow||await db.prepare") && demoSource.includes('demoTick(db,"scheduled",state)'), "The scheduled tick must reuse the already-read state row instead of querying it twice.");
 const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 assert.deepEqual(wrangler.triggers?.crons, ["0 * * * *"], "The demo must advance hourly so its 30-day clock spans 30 real calendar days.");
 
