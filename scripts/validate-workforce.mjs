@@ -72,6 +72,15 @@ assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A 
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
+const potRefresh = workerSource.match(/async function refreshPotMovementViews\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
+assert.ok(potRefresh.includes('api("/api/admin/pot-movements")') && potRefresh.includes('api("/api/admin/activity")'), "Pot movements must refresh both the pot ledger and the activity history.");
+assert.ok(potRefresh.includes("renderPotLedger()") && potRefresh.includes("renderGrowthPlanner()") && potRefresh.includes("renderActivity()"), "Pot movement refresh must update every view that depends on pot balances or activity.");
+assert.match(workerSource, /api\("\/api\/admin\/pot-movements",\{method:"POST"[\s\S]*?await refreshPotMovementViews\(\)/, "Recording a pot movement must use the targeted refresh instead of reloading all 17 Admin HQ sources.");
+const peopleRefresh = workerSource.match(/async function refreshPeopleViews\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
+assert.ok(peopleRefresh.includes('api("/api/admin/staff")') && peopleRefresh.includes('api("/api/admin/payroll")') && peopleRefresh.includes('api("/api/admin/activity")'), "People and payroll changes must refresh their source records and activity history.");
+assert.ok(peopleRefresh.includes("renderPeople()") && peopleRefresh.includes("renderActivity()"), "People and payroll refresh must update both dependent panels.");
+assert.match(workerSource, /api\("\/api\/admin\/staff",\{method:"POST"[\s\S]*?await refreshPeopleViews\(\)/, "Adding a person must use the targeted people refresh.");
+assert.match(workerSource, /api\("\/api\/admin\/payroll",\{method:"POST"[\s\S]*?await refreshPeopleViews\(\)/, "Adding a pay record must use the targeted people refresh.");
 
 assert.ok(workerSource.includes('import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick }'), "The Worker must import the guarded demo scheduler.");
 assert.match(workerSource, /async scheduled\(controller, env, ctx\)\s*\{[\s\S]*?await demoScheduledTick\(env\.DB\)/, "The background scheduler must use the guarded idempotent tick path.");
