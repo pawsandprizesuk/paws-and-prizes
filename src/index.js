@@ -602,6 +602,61 @@ function maintenancePage() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw" aria-hidden="true"><svg viewBox="0 0 64 64" width="32" height="32"><path d="M32 34c-9 0-19 8-19 16 0 5 4 7 9 6 4-1 7-2 10-2s6 1 10 2c5 1 9-1 9-6 0-8-10-16-19-16Z" fill="currentColor"/><ellipse cx="13" cy="24" rx="6" ry="9" fill="currentColor"/><ellipse cx="27" cy="14" rx="6" ry="9" fill="currentColor"/><ellipse cx="42" cy="15" rx="6" ry="9" fill="currentColor"/><ellipse cx="54" cy="25" rx="6" ry="9" fill="currentColor"/></svg></div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
 }
 
+
+function designStudioPage() {
+  return \`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173F38"><title>Paws &amp; Prizes | Design Studio</title>
+<style>
+:root{--ink:#173f38;--gold:#d6b15c;--cream:#fff9ec;--panel:#fffdf7;--line:#e5dcc8}
+*{box-sizing:border-box}body{margin:0;background:#f4f0e6;color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}button,input,select{font:inherit}button{cursor:pointer}.shell{max-width:1500px;margin:auto;padding:16px}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 18px;background:var(--panel);border:1px solid var(--line);border-radius:18px}.head h1{font:700 25px Georgia,serif;margin:0}.head p{margin:3px 0 0;color:#69766e}.actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid #cbb77d;background:#fff;padding:10px 13px;border-radius:10px;font-weight:750;color:var(--ink)}.btn.primary{background:linear-gradient(110deg,#e7c878,#b78b36);border-color:#b78b36}.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:14px;margin-top:14px}.panel{background:#fffdf8;border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}.controls{display:grid;gap:13px;align-content:start}.tabs{display:flex;gap:6px;overflow:auto;padding-bottom:5px}.tab{white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;color:var(--ink)}.tab.active{background:#173f38;color:#fff9ec;border-color:#173f38}.field{display:grid;gap:5px}.field label{font-size:12px;font-weight:800;color:#58675f}.field input,.field select{width:100%;min-width:0;border:1px solid #d9d2c4;border-radius:9px;padding:10px;background:white;color:#173f38}.themes{display:grid;grid-template-columns:1fr 1fr;gap:7px}.theme{border:1px solid #ddd4c3;border-radius:11px;padding:9px;text-align:left;background:#fff;color:#173f38}.swatches{display:flex;gap:4px;margin-bottom:6px}.swatches i{width:19px;height:19px;border-radius:50%;border:1px solid #0001}.hint{font-size:12px;color:#69766e}.preview-wrap{min-width:0}.previewbar{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.frame{background:#e9e3d7;border:1px solid #d8d0c0;border-radius:15px;padding:14px;min-height:620px}.mock{max-width:980px;min-height:570px;margin:auto;background:var(--pcream,#fff9ec);color:var(--pink,#173f38);border:1px solid var(--pgold,#d6b15c);border-radius:18px;overflow:hidden;font-family:var(--pfont,Georgia,serif)}.mocktop{padding:17px 22px;border-bottom:3px solid var(--pgold,#d6b15c);font-weight:900;font-size:22px}.mockhero{padding:35px 25px;background:var(--pbg,linear-gradient(120deg,#fff9ec,#eee3cc));min-height:250px}.mockhero h2{font-size:clamp(30px,5vw,52px);line-height:1.05;margin:5px 0 12px}.mockhero p{font-family:Arial,sans-serif;max-width:600px}.ribbon{display:inline-block;padding:8px 18px;border-radius:50% 12px 50% 12px;background:linear-gradient(100deg,var(--pgreen,#173f38),var(--pgold,#d6b15c));color:white;font:800 11px Arial;letter-spacing:1.5px}.mockcards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:18px}.mockcard{background:var(--pcard,#fff);border:1px solid var(--pgold,#d6b15c);border-radius:14px;padding:20px;min-height:90px;font-family:Arial,sans-serif}.mocknav{display:flex;justify-content:space-around;padding:14px;background:var(--pnav,#fff);border-top:1px solid var(--pgold,#d6b15c);font:700 12px Arial}.status{min-height:20px;font-size:12px;color:#356b4c}.upload-preview{width:100%;max-height:180px;object-fit:contain;background:#f4f0e6;border-radius:10px;display:none}.swatchline{height:30px;border-radius:8px;border:1px solid #ddd}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.frame{padding:7px;min-height:500px}.mock{min-height:480px}.mockcards{grid-template-columns:1fr 1fr}.mockhero{padding:24px 17px}.shell{padding:9px}.head h1{font-size:21px}}
+</style></head><body><div class="shell">
+<header class="head"><div><h1>🐾 Paws &amp; Prizes Design Studio</h1><p>Your private creative control room — design first, publish only when ready.</p></div><div class="actions"><a class="btn" href="/admin">Back to Admin HQ</a><button class="btn" id="undo">Undo</button><button class="btn" id="save">Save draft</button><button class="btn primary" id="publish">Publish design</button></div></header>
+<div class="layout"><aside class="panel controls"><div class="tabs"><button class="tab active" data-tab="theme">Themes</button><button class="tab" data-tab="style">Style</button><button class="tab" data-tab="images">Images</button><button class="tab" data-tab="robots">Robots</button></div>
+<section id="themePanel"><h3>Ready-made themes</h3><div class="themes" id="themes"></div><p class="hint">Choose a starting theme, then customise every colour below.</p></section>
+<section id="stylePanel" hidden><h3>Custom appearance</h3>
+<div class="field"><label>Primary colour</label><input type="color" id="green"></div><div class="field"><label>Gold / accent colour</label><input type="color" id="gold"></div><div class="field"><label>Background colour</label><input type="color" id="cream"></div><div class="field"><label>Card colour</label><input type="color" id="card"></div><div class="field"><label>Writing style</label><select id="font"><option value="Georgia,serif">Elegant serif</option><option value="Arial,sans-serif">Clean modern</option><option value="system-ui,sans-serif">Friendly rounded</option><option value="Trebuchet MS,sans-serif">Soft contemporary</option><option value="Palatino Linotype,serif">Classic boutique</option></select></div><div class="field"><label>Decorative banner</label><select id="banner"><option value="swirl">Green and gold swirl</option><option value="ribbon">Gold ribbon</option><option value="simple">Simple clean strip</option></select></div></section>
+<section id="imagesPanel" hidden><h3>Try your own photograph</h3><div class="field"><label>Choose from your phone or computer</label><input type="file" id="photo" accept="image/*"></div><img id="photoPreview" class="upload-preview" alt="Your selected photo preview"><p class="hint">This first preview is temporary. Permanent image storage and placing photos into individual live page areas will be connected before this is treated as a finished upload feature.</p></section>
+<section id="robotsPanel" hidden><h3>Robot appearance workshop</h3><div class="field"><label>Robot display name (appearance only)</label><input id="robotName" maxlength="50" value="Competition Coordinator"></div><div class="field"><label>Avatar image preview</label><input type="file" id="robotPhoto" accept="image/*"></div><img id="robotPreview" class="upload-preview" alt="Robot avatar preview"><p class="hint">These are visual settings only. Existing robot jobs, responsibilities, checks and handovers are protected.</p></section>
+<div class="status" id="status" role="status">Choose a theme to begin.</div></aside>
+<main class="preview-wrap"><div class="previewbar"><strong>Live design preview</strong><div class="actions"><button class="btn" data-device="desktop">Computer</button><button class="btn" data-device="mobile">Phone</button></div></div><div class="frame"><div class="mock" id="mock"><div class="mocktop">🐾 PAWS &amp; PRIZES</div><div class="mockhero"><span class="ribbon" id="ribbon">PLAY • WIN • HELP PETS</span><h2 id="headline">A little good goes a long way.</h2><p>Winning is brilliant. Giving back is even better. Make your own look and feel right here.</p><button class="btn primary">Explore competitions</button></div><div class="mockcards"><div class="mockcard">🐶 Home</div><div class="mockcard">🐱 Competitions</div><div class="mockcard">🐰 Community</div></div><div class="mocknav"><span>Home</span><span>Competitions</span><span>Community</span><span>Basket</span><span>Account</span></div></div></div><p class="hint">This is a design preview, not a live copy of every page. We'll expand the editor to page-by-page editing and permanent media placement as the storage and page connections are added.</p></main></div></div>
+<script>
+(function(){
+const themes=[
+{name:"Forest & Gold",green:"#173f38",gold:"#d6b15c",cream:"#fff9ec",card:"#ffffff",font:"Georgia,serif"},
+{name:"Emerald Luxe",green:"#075b46",gold:"#c9a44c",cream:"#f7f4e8",card:"#fffdf7",font:"Palatino Linotype,serif"},
+{name:"Sage & Ivory",green:"#617b68",gold:"#b99b62",cream:"#f5f2e8",card:"#ffffff",font:"Trebuchet MS,sans-serif"},
+{name:"Teal & Champagne",green:"#145b5b",gold:"#d9bd83",cream:"#fff8ed",card:"#ffffff",font:"Georgia,serif"},
+{name:"Midnight & Gold",green:"#172c35",gold:"#d6b15c",cream:"#f5f0e6",card:"#ffffff",font:"Arial,sans-serif"},
+{name:"Rose & Blush",green:"#754b52",gold:"#c99c83",cream:"#fff2ee",card:"#ffffff",font:"Palatino Linotype,serif"},
+{name:"Black Tie",green:"#242424",gold:"#c6a35b",cream:"#f6f2e9",card:"#ffffff",font:"Arial,sans-serif"},
+{name:"Woodland",green:"#405b3b",gold:"#b68b43",cream:"#f4efdf",card:"#fffdf5",font:"Georgia,serif"},
+{name:"Ocean",green:"#174d70",gold:"#d4b66b",cream:"#eef6f7",card:"#ffffff",font:"system-ui,sans-serif"},
+{name:"Lavender",green:"#625879",gold:"#c5a7c9",cream:"#f7f2fa",card:"#ffffff",font:"Trebuchet MS,sans-serif"},
+{name:"Autumn",green:"#75452e",gold:"#d39a45",cream:"#fbf0df",card:"#fffaf2",font:"Georgia,serif"},
+{name:"Clean Modern",green:"#273b39",gold:"#c5a65a",cream:"#f5f6f3",card:"#ffffff",font:"Arial,sans-serif"}
+];
+let current={...themes[0]},history=[];
+const $=id=>document.getElementById(id);
+function snapshot(){history.push(JSON.stringify(current));if(history.length>30)history.shift()}
+function apply(){document.documentElement.style.setProperty("--pgreen",current.green);document.documentElement.style.setProperty("--pgold",current.gold);document.documentElement.style.setProperty("--pcream",current.cream);document.documentElement.style.setProperty("--pcard",current.card);document.documentElement.style.setProperty("--pink",current.green);document.documentElement.style.setProperty("--pfont",current.font);$("green").value=current.green;$("gold").value=current.gold;$("cream").value=current.cream;$("card").value=current.card;$("font").value=current.font;$("mock").style.background=current.cream;$("mock").style.color=current.green;$("mock").style.fontFamily=current.font;$("ribbon").style.background=current.banner==="simple"?current.green:current.banner==="ribbon"?current.gold:"linear-gradient(100deg,"+current.green+","+current.gold+")";$("ribbon").style.color="#fff";$("headline").style.color=current.green}
+function choose(t){snapshot();current={...current,...t};apply();$("status").textContent="Preview updated. Save a draft when you're happy."}
+$("themes").innerHTML=themes.map((t,i)=>'<button class="theme" data-theme="'+i+'"><span class="swatches"><i style="background:'+t.green+'"></i><i style="background:'+t.gold+'"></i><i style="background:'+t.cream+'"></i></span><strong>'+t.name+'</strong></button>').join("");
+$("themes").addEventListener("click",e=>{const b=e.target.closest("[data-theme]");if(b)choose(themes[Number(b.dataset.theme)])});
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));["theme","style","images","robots"].forEach(k=>$(k+"Panel").hidden=k!==b.dataset.tab)}));
+["green","gold","cream","card","font","banner"].forEach(id=>$(id).addEventListener("input",()=>{snapshot();current[id]=$(id).value;apply()}));
+$("undo").onclick=()=>{if(history.length){current=JSON.parse(history.pop());apply();$("status").textContent="Last design change undone."}};
+$("photo").onchange=e=>previewFile(e.target.files[0],$("photoPreview"));
+$("robotPhoto").onchange=e=>previewFile(e.target.files[0],$("robotPreview"));
+function previewFile(file,img){if(!file)return;if(!file.type.startsWith("image/")||file.size>12*1024*1024){$("status").textContent="Choose an image smaller than 12 MB.";return}const reader=new FileReader();reader.onload=()=>{img.src=reader.result;img.style.display="block";$("status").textContent="Image preview loaded. Permanent upload connection is still required."};reader.readAsDataURL(file)}
+document.querySelectorAll("[data-device]").forEach(b=>b.onclick=()=>{$("mock").style.maxWidth=b.dataset.device==="mobile"?"390px":"980px";$("status").textContent=b.dataset.device==="mobile"?"Phone preview selected.":"Computer preview selected."});
+async function save(publish){const button=publish?$("publish"):$("save");button.disabled=true;$("status").textContent="Saving design settings...";try{const r=await fetch("/api/admin/design-settings",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:publish?"publish":"draft",settings:current})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not save settings.");$("status").textContent=publish?"Design settings published. Page-wide application is the next integration step.":"Draft saved securely."; }catch(e){$("status").textContent=e.message}finally{button.disabled=false}}
+$("save").onclick=()=>save(false);$("publish").onclick=()=>save(true);
+fetch("/api/admin/design-settings",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.settings){current={...current,...d.settings};apply();$("status").textContent="Your saved design settings have been loaded."}}).catch(()=>{});
+apply();
+})();
+</script></body></html>\`;
+}
+
 function adminHubPage() { return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173F38"><title>Paws &amp; Prizes | Admin HQ</title>
 <style>
@@ -2682,6 +2737,33 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         return json({ authenticated: ok }, ok ? 200 : 401);
+      }
+
+      if (path === "/admin/design-studio" || path === "/admin/design-studio/") {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fdesign-studio", url.origin), 302);
+        return adminPage(designStudioPage());
+      }
+
+      if (path === "/api/admin/design-settings" && (method === "GET" || method === "POST")) {
+        const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+        if (!ok) return json({ error: "Please sign in as admin." }, 401);
+        if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
+        await ensureTables(env);
+        if (method === "GET") {
+          const row = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='design_draft'").first();
+          return json({ settings: row?.setting_value ? JSON.parse(row.setting_value) : null });
+        }
+        const data = await body(request);
+        if (!data || !["draft","publish"].includes(data.action) || !data.settings || typeof data.settings !== "object" || Array.isArray(data.settings)) return json({ error: "Invalid design settings." }, 400);
+        const allowed = ["green","gold","cream","card","font","banner"];
+        if (Object.keys(data.settings).some(k => !allowed.includes(k)) || Object.values(data.settings).some(v => typeof v !== "string" || v.length > 100)) return json({ error: "Please check the design settings." }, 400);
+        const value = JSON.stringify(data.settings);
+        const key = data.action === "publish" ? "design_published" : "design_draft";
+        await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
+        if (data.action === "publish") await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES ('design_draft', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(value).run();
+        await logActivity(env, data.action === "publish" ? "Design settings published" : "Design draft saved", "Owner Design Studio settings updated.");
+        return json({ ok: true, action: data.action });
       }
 
       if (path === "/admin" || path === "/admin/" ||
