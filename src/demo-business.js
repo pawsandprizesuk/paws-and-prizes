@@ -57,6 +57,8 @@ async function initializeDemoSchema(db) {
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_competition_idx ON pp_demo_campaigns(competition_key)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_id_idx ON pp_demo_posts(campaign_key,status,id)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_competition_idx ON pp_demo_orders(competition_key)").run();
+  // The simulator's recent-orders panel sorts by creation time; this lets D1 stop after the newest 30.
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_created_idx ON pp_demo_orders(created_at DESC,order_key)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_robot_status_idx ON pp_demo_tasks(robot,status)").run();
 }
 async function event(db,key,type,actor,target,message,payload={}) {
