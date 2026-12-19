@@ -34,6 +34,13 @@ async function createDemoSchema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
+  // Index recurring simulator snapshot and fulfilment filters so D1 visits
+  // only matching rows as the private demo history grows.
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_idx ON pp_demo_posts(campaign_key,status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_status_idx ON pp_demo_campaigns(status,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_winners_fulfilment_idx ON pp_demo_winners(fulfilment_status,drawn_sim_hours,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_instant_fulfilment_idx ON pp_demo_instant_wins(status,fulfilment_status,won_sim_hours)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_approvals_status_idx ON pp_demo_approvals(status,id)").run();
 }
 async function schema(db) {
   let setup=demoSchemaSetupByDatabase.get(db);
