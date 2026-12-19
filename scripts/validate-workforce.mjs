@@ -78,7 +78,9 @@ for (const indexName of [
   "idx_paw_fund_payments_date_id",
   "idx_staff_members_status_name",
   "idx_competition_entries_status_comp_ticket",
-  "idx_test_pet_profiles_member_id"
+  "idx_test_pet_profiles_member_id",
+  "idx_paw_fund_payments_application_id",
+  "idx_competition_entries_admin_order"
 ]) {
   assert.ok(workerSource.includes(indexName), "The main schema must create supporting index " + indexName + ".");
 }
