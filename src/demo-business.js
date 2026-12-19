@@ -49,6 +49,12 @@ async function initializeDemoSchema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
+  // Index the simulator's recurring competition, campaign and post filters.
+  await db.batch([
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_comp_idx ON pp_demo_orders(competition_key)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_comp_idx ON pp_demo_campaigns(competition_key)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_idx ON pp_demo_posts(campaign_key,status)")
+  ]);
 }
 async function event(db,key,type,actor,target,message,payload={}) {
   await db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)")
@@ -147,9 +153,9 @@ async function createSocialPack(db,competitionKey,createdAt){
   await event(db,"social-drafts:"+campaignKey,"robot_handoff","Social Media Studio","Safety & Compliance","Four platform-specific draft posts have passed the first-pass demo claims and labelling check and are ready for owner review.",{campaignKey,demoOnly:true});
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("social-task:"+campaignKey,"social","Create four platform-specific competition posts","working","high","Facebook, Instagram, TikTok and YouTube drafts created. Awaiting owner approval; mock feed only.",createdAt,createdAt).run();
 }
-async function getState(db) {
+async function getState(db, initialRow=null) {
   await schema(db);
-  let row=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  let row=initialRow||await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
   if(!row) {
     const s={...SEED,startedAt:nowIso(),lastTickAt:nowIso(),trialEndsAt:new Date(Date.now()+30*86400000).toISOString(),lastVisitAt:nowIso()};
     await db.prepare("INSERT OR IGNORE INTO pp_demo_state(id,state_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify(s),nowIso()).run();
@@ -195,8 +201,8 @@ export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHo
   return {scheduleSlot,duplicate:false,hours,pendingCatchupHours:pending};
 }
 
-export async function demoTick(db, source="scheduled") {
-  let s=await getState(db);
+export async function demoTick(db, source="scheduled", initialState=null) {
+  let s=initialState||await getState(db);
   const now=Date.now();
   if(s.status!=="running" || Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)) {
     if(Number(s.simulatedHours||0)>=720 || now>=Date.parse(s.trialEndsAt||0)){s.status="expired";await saveState(db,s);}
@@ -493,10 +499,18 @@ export async function demoTick(db, source="scheduled") {
   return s;
 }
 export async function demoScheduledTick(db) {
-  await schema(db);
-  const existing = await db.prepare("SELECT id FROM pp_demo_state WHERE id=1").first();
-  if (!existing) return null; // The owner starts the 30-day trial by opening Demo HQ.
-  return await demoTick(db, "scheduled");
+  // The owner starts the trial by opening Demo HQ. Avoid installing the demo
+  // schema while idle and reuse the state row rather than reading it twice.
+  let existing;
+  try {
+    existing = await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  } catch (error) {
+    if (/no such table/i.test(error?.message || String(error))) return null;
+    throw error;
+  }
+  if (!existing) return null;
+  const state=await getState(db,existing);
+  return await demoTick(db,"scheduled",state);
 }
 
 export async function demoPublicCompetitions(db) {
