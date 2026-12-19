@@ -1042,6 +1042,7 @@ th{background:#10243d;color:#91a9c3}
  <a class="nav" href="#view-tickets" data-view="tickets">🎟 &nbsp; Tickets &amp; winners</a>
  <a class="nav" href="#view-pawfund" data-view="pawfund">🐾 &nbsp; Paw Fund</a>
  <a class="nav" href="#view-website" data-view="website">🖥 &nbsp; Website editor</a>
+ <a class="nav" href="#view-design-studio" data-view="design-studio">🎨 &nbsp; Design Studio</a>
  <div class="nav-label">MANAGEMENT</div>
  <a class="nav" href="#view-health" data-view="health">✓ &nbsp; Business health check</a>
  <a class="nav" href="#view-activity" data-view="activity">🕘 &nbsp; Activity log</a>
@@ -1415,6 +1416,12 @@ th{background:#10243d;color:#91a9c3}
  <div class="panel"><h2>Policy pack — draft only</h2><p>The first working drafts are prepared for professional review. They are not live customer terms and must not be published until the missing business details are completed and a UK solicitor has reviewed them.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/main/internal/POLICY_PACK_REGISTER.md" target="_blank" rel="noopener">Open the policy register and approval checklist</a></p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/main/internal/POLICY_PACK_DRAFT_NOT_FOR_PUBLICATION.md" target="_blank" rel="noopener">Open the full policy drafting pack</a></p></div>
  <div class="panel"><h2>Detailed notes (for professionals)</h2><p>The detailed technical and compliance document stays available if a solicitor, accountant or developer needs it. You do not need to work through it yourself.</p><p><a href="https://github.com/pawsandprizesuk/paws-and-prizes/blob/main/BUSINESS_PLAN_AND_LAUNCH_CHECKLIST.md" target="_blank" rel="noopener">Open the detailed reference document</a></p></div>
  <div class="panel"><h2>Local business support</h2><p><a href="https://www.businesslincolnshire.com/starting-a-business/start-up-accelerator/" target="_blank" rel="noopener">Business Lincolnshire Start-Up Accelerator</a> offers one-to-one advice, workshops and practical start-up support.</p><p><a href="https://www.lincoln.gov.uk/business-licensing/business-support-advice" target="_blank" rel="noopener">City of Lincoln Council business support</a> also offers free one-to-one business guidance.</p></div>
+</section>
+
+<section id="view-design-studio" class="hidden">
+ <h1>Design Studio</h1><p class="sub">Design your website and owner dashboards here, without leaving Manual Admin.</p>
+ <div class="notice"><strong>Design workspace:</strong> Save drafts as you work. Publishing remains a separate action inside the studio.</div>
+ <iframe title="Paws &amp; Prizes Design Studio" src="/admin/design-studio" loading="lazy" style="display:block;width:100%;height:calc(100vh - 190px);min-height:900px;border:1px solid #e4d7a7;border-radius:14px;background:#f4f0e6"></iframe>
 </section>
 
 <section id="view-health" class="hidden">
