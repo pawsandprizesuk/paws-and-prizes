@@ -38,5 +38,8 @@ jobs:
       - name: Validate all robot role contracts
         run: node scripts/validate-workforce.mjs
 
+      - name: Validate demo shop navigation and safety
+        run: node scripts/test-demo-shop-navigation.mjs
+
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
