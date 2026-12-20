@@ -737,9 +737,9 @@ export async function demoSnapshot(db, stateOverride=null) {
   s.pawFund=ledgerTotals.paw_fund;
   s.prizeReserve=ledgerTotals.prize_reserve;
   s.prizesPaid=ledgerTotals.prizes_paid;
-  s.paymentFees=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0).toFixed(2));
-  s.adSpend=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
-  s.operatingCosts=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
+  s.paymentFees=Number((financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0)+Number(financeLedger.business_adjustments?.expenses_by_category?.payment_fees||0)).toFixed(2));
+  s.adSpend=Number((financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0)+Number(financeLedger.business_adjustments?.expenses_by_category?.marketing||0)).toFixed(2));
+  s.operatingCosts=Number((financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0)+Number(financeLedger.business_adjustments?.expenses_by_category?.operating_costs||0)).toFixed(2));
   liveFinanceTotals.expenses=ledgerTotals.expenses;
   liveFinanceTotals.prizeReserve=ledgerTotals.prize_reserve;
   liveFinanceTotals.prizesPaid=ledgerTotals.prizes_paid;
@@ -749,9 +749,9 @@ export async function demoSnapshot(db, stateOverride=null) {
   liveFinanceTotals.revenue=ledgerTotals.income;
   liveFinanceTotals.pawFund=ledgerTotals.paw_fund;
   liveFinanceTotals.profit=ledgerTotals.retained_profit;
-  liveFinanceTotals.fees=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0).toFixed(2));
-  liveFinanceTotals.marketing=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
-  liveFinanceTotals.operating=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
+  liveFinanceTotals.fees=s.paymentFees;
+  liveFinanceTotals.marketing=s.adSpend;
+  liveFinanceTotals.operating=s.operatingCosts;
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   const controlsByRobot=new Map((robotControls.results||[]).map(x=>[x.robot_id,x]));
