@@ -96,7 +96,7 @@ assert.ok(demoSource.includes("prizeMix") && demoSource.includes("noInstantWinCo
 assert.ok(demoSource.includes("Instant-win prize mix:") && demoSource.includes("All '+num(c.ticket_limit)+' ticket outcomes"), "Owner review must show the generated prize mix and full ticket allocation before approval.");
 assert.ok(demoSource.includes("for(const sellThrough of [0.25,0.5,0.75,1])") && demoSource.includes("forecastBasis:\"pre_tax_pre_vat\""), "The built-in calculator must show 25%, 50%, 75% and 100% sell-through cases and clearly label tax exclusions.");
 assert.ok(demoSource.includes("refundChargebackStatus:\"not_configured\"") && demoSource.includes("freeEntryCostStatus:\"not_configured\""), "Unconfigured refunds, chargebacks and free-entry costs must be disclosed rather than silently treated as zero.");
-assert.ok(workerSource.includes("Pre-tax / pre-VAT estimate only"), "Admin finance must not present the demo retained result as distributable net profit before tax and VAT configuration.");
+
 
 assert.ok(demoSource.includes("s.prizeReserve=ledgerTotals.prize_reserve") && demoSource.includes("s.prizesPaid=ledgerTotals.prizes_paid"), "Robot HQ reserve and payout figures must mirror the authoritative ledger.");
 
@@ -110,6 +110,7 @@ assert.ok(demoSource.includes("liveFinanceTotals.revenue=ledgerTotals.income") &
 assert.ok(demoSource.includes("const financeLedger=await getDemoFinanceReport(db)") && demoSource.includes("financeLedger,serverTime"), "Robot HQ snapshots must expose the consolidated and individual ledger report.");
 assert.ok(demoSource.includes('entriesByCompetition.get(c.competition_key)||[]).length'), "Demo ticket remaining must derive from the same canonical ticket-entry set as tickets sold.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+assert.ok(workerSource.includes("Pre-tax / pre-VAT estimate only"), "Admin finance must not present the demo retained result as distributable net profit before tax and VAT configuration.");
 for (const indexName of [
   "idx_finance_transactions_date_id",
   "idx_finance_pot_movements_date_id",
