@@ -10,7 +10,7 @@ export async function ensureDemoFinanceLedger(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       entry_key TEXT NOT NULL UNIQUE,
       competition_key TEXT NOT NULL,
-      entry_type TEXT NOT NULL CHECK(entry_type IN ('income','expense','allocation','allocation_reversal')),
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('income','expense','allocation','allocation_reversal','settlement')),
       category TEXT NOT NULL,
       amount REAL NOT NULL CHECK(amount >= 0),
       description TEXT NOT NULL,
@@ -32,7 +32,7 @@ export async function postDemoFinanceEntry(db, entry) {
   await ensureDemoFinanceLedger(db);
   const amount = money(entry.amount);
   if (!entry.entryKey || !entry.competitionKey || !entry.category || !entry.description ||
-      !['income','expense','allocation','allocation_reversal'].includes(entry.entryType) ||
+      !['income','expense','allocation','allocation_reversal','settlement'].includes(entry.entryType) ||
       !Number.isFinite(amount) || amount < 0) {
     throw new Error("Invalid demo finance ledger entry.");
   }
@@ -88,7 +88,7 @@ export async function getDemoFinanceReport(db) {
     db.prepare("SELECT competition_key,title,status FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo','archived_demo') ORDER BY id").all()
   ]);
   const byCompetition = new Map((competitionRows.results || []).map(row=>[row.competition_key,{
-    competition_key:row.competition_key,title:row.title,status:row.status,income:0,expenses:0,paw_fund:0,
+    competition_key:row.competition_key,title:row.title,status:row.status,income:0,expenses:0,paw_fund:0,prizes_paid:0,
     revenue_by_category:{},expenses_by_category:{},ledger_entries:0
   }]));
   const businessAdjustments = {paw_fund:0,ledger_entries:0};
@@ -100,7 +100,7 @@ export async function getDemoFinanceReport(db) {
       continue;
     }
     if (!byCompetition.has(row.competition_key)) byCompetition.set(row.competition_key, {
-      competition_key: row.competition_key, title:row.competition_key, status:"historical_record", income: 0, expenses: 0, paw_fund: 0,
+      competition_key: row.competition_key, title:row.competition_key, status:"historical_record", income: 0, expenses: 0, paw_fund: 0, prizes_paid:0,
       revenue_by_category: {}, expenses_by_category: {}, ledger_entries: 0
     });
     const item = byCompetition.get(row.competition_key);
@@ -112,14 +112,20 @@ export async function getDemoFinanceReport(db) {
     } else if (row.entry_type === "expense") {
       item.expenses = money(item.expenses + amount);
       item.expenses_by_category[row.category] = amount;
+    } else if (row.entry_type === "settlement" && row.category === "prize_settlement") {
+      item.prizes_paid = money(item.prizes_paid + amount);
     } else if (row.category === "paw_fund") {
       item.paw_fund = money(item.paw_fund + (row.entry_type === "allocation" ? amount : -amount));
     }
   }
   const competitions = [...byCompetition.values()].map(item => ({
     ...item,
+    prize_reserve: money(Math.max(0,Number(item.expenses_by_category.prize_cost||0)-item.prizes_paid)),
     pre_allocation_profit: money(item.income - item.expenses),
-    retained_profit: money(item.income - item.expenses - item.paw_fund)
+    retained_profit: money(item.income - item.expenses - item.paw_fund),
+    cash_received: money(item.income),
+    cash_spent: money(Number(item.expenses_by_category.payment_fees||0)+Number(item.expenses_by_category.marketing||0)+Number(item.expenses_by_category.operating_costs||0)+item.prizes_paid+item.paw_fund),
+    cash_available: money(item.income-Number(item.expenses_by_category.payment_fees||0)-Number(item.expenses_by_category.marketing||0)-Number(item.expenses_by_category.operating_costs||0)-item.prizes_paid-Math.max(0,Number(item.expenses_by_category.prize_cost||0)-item.prizes_paid)-item.paw_fund)
   }));
   const totals = competitions.reduce((sum, item) => ({
     competitions: sum.competitions + 1,
@@ -128,10 +134,17 @@ export async function getDemoFinanceReport(db) {
     paw_fund: money(sum.paw_fund + item.paw_fund),
     pre_allocation_profit: money(sum.pre_allocation_profit + item.pre_allocation_profit),
     retained_profit: money(sum.retained_profit + item.retained_profit),
+    prizes_paid: money(sum.prizes_paid + item.prizes_paid),
+    prize_reserve: money(sum.prize_reserve + item.prize_reserve),
+    cash_received: money(sum.cash_received + item.cash_received),
+    cash_spent: money(sum.cash_spent + item.cash_spent),
+    cash_available: money(sum.cash_available + item.cash_available),
     ledger_entries: sum.ledger_entries + item.ledger_entries
-  }), {competitions:0,income:0,expenses:0,paw_fund:0,pre_allocation_profit:0,retained_profit:0,ledger_entries:0});
+  }), {competitions:0,income:0,expenses:0,paw_fund:0,pre_allocation_profit:0,retained_profit:0,prizes_paid:0,prize_reserve:0,cash_received:0,cash_spent:0,cash_available:0,ledger_entries:0});
   totals.paw_fund = money(totals.paw_fund + businessAdjustments.paw_fund);
   totals.retained_profit = money(totals.retained_profit - businessAdjustments.paw_fund);
+  totals.cash_spent = money(totals.cash_spent + businessAdjustments.paw_fund);
+  totals.cash_available = money(totals.cash_available - businessAdjustments.paw_fund);
   totals.ledger_entries += businessAdjustments.ledger_entries;
   return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions,business_adjustments:businessAdjustments};
 }
