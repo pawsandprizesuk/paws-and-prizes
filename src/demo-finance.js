@@ -65,11 +65,13 @@ export async function syncDemoPawFundAllocation(db, _competitionKey, createdAt =
   const totalBeforeAllocation=money(competitions.reduce((sum,row)=>sum+Number(row.income||0)-Number(row.expenses||0),0)-Number(business?.expenses||0));
   const positiveCompetitionResults=competitions.reduce((sum,row)=>sum+Math.max(0,Number(row.income||0)-Number(row.expenses||0)),0);
   const target=money(Math.max(0,totalBeforeAllocation)*0.05);
+  const eligible=competitions.filter(row=>Number(row.income||0)-Number(row.expenses||0)>0);
+  const lastEligibleKey=eligible.length?eligible[eligible.length-1].competition_key:null;
   let allocated=0;
   for(let i=0;i<competitions.length;i++){
-    const row=competitions[i],last=i===competitions.length-1;
+    const row=competitions[i];
     const positiveResult=Math.max(0,Number(row.income||0)-Number(row.expenses||0));
-    const share=last?money(target-allocated):positiveCompetitionResults>0?money(target*positiveResult/positiveCompetitionResults):0;
+    const share=positiveResult<=0||positiveCompetitionResults<=0?0:row.competition_key===lastEligibleKey?money(target-allocated):money(target*positiveResult/positiveCompetitionResults);
     allocated=money(allocated+share);
     const current=money(row.allocated||0),delta=money(share-current);
     if(delta>0){
