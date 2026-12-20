@@ -113,6 +113,9 @@ const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "
 assert.ok(workerSource.includes("Pre-tax / pre-VAT estimate only"), "Admin finance must not present the demo retained result as distributable net profit before tax and VAT configuration.");
 assert.ok(demoSource.includes('action==="business_reinvestment"') && demoSource.includes('action==="equipment_purchase"'), "The owner must be able to allocate retained profit to business growth and record equipment purchases separately.");
 assert.ok(financeSource.includes("reinvestment_reserve") && financeSource.includes("unallocated_retained_profit") && financeSource.includes("equipment_spend"), "Business reinvestment, equipment settlements and unallocated retained profit must reconcile separately.");
+assert.ok(financeSource.includes("totalBeforeAllocation") && financeSource.includes("positiveCompetitionResults"), "The 5% Mission Paw Fund allocation must be calculated from consolidated business profit, not separately on every profitable competition.");
+assert.ok(demoSource.includes('syncDemoPawFundAllocation(db,"__business__"'), "Paw Fund allocation must be reconciled once against the complete trading-cycle result.");
+
 assert.ok(demoSource.includes("allocateReinvestment") && demoSource.includes("recordEquipmentPurchase") && demoSource.includes("reinvestmentAvailable"), "Robot HQ must expose owner controls and balances for business reinvestment.");
 assert.ok(workerSource.includes("Unallocated retained profit") && workerSource.includes("Business reinvestment reserve"), "Admin HQ must display retained profit and the equipment reserve.");
 
