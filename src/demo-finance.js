@@ -91,7 +91,7 @@ export async function getDemoFinanceReport(db) {
     competition_key:row.competition_key,title:row.title,status:row.status,income:0,expenses:0,paw_fund:0,prizes_paid:0,
     revenue_by_category:{},expenses_by_category:{},ledger_entries:0
   }]));
-  const businessAdjustments = {paw_fund:0,expenses:0,expenses_by_category:{},ledger_entries:0};
+  const businessAdjustments = {paw_fund:0,expenses:0,expenses_by_category:{},reinvestment_allocated:0,equipment_spend:0,ledger_entries:0};
   for (const row of rows.results || []) {
     if (row.competition_key === "__business__") {
       businessAdjustments.ledger_entries += Number(row.entries || 0);
@@ -99,6 +99,9 @@ export async function getDemoFinanceReport(db) {
         businessAdjustments.expenses = money(businessAdjustments.expenses + Number(row.amount || 0));
         businessAdjustments.expenses_by_category[row.category] = money((businessAdjustments.expenses_by_category[row.category]||0)+Number(row.amount||0));
       }
+      if (row.category === "business_reinvestment" && row.entry_type === "allocation") businessAdjustments.reinvestment_allocated = money(businessAdjustments.reinvestment_allocated + Number(row.amount||0));
+      if (row.category === "business_reinvestment" && row.entry_type === "allocation_reversal") businessAdjustments.reinvestment_allocated = money(businessAdjustments.reinvestment_allocated - Number(row.amount||0));
+      if (row.category === "equipment_purchase" && row.entry_type === "settlement") businessAdjustments.equipment_spend = money(businessAdjustments.equipment_spend + Number(row.amount||0));
       if (row.category === "paw_fund" && row.entry_type === "allocation") businessAdjustments.paw_fund = money(businessAdjustments.paw_fund + Number(row.amount || 0));
       if (row.category === "paw_fund" && row.entry_type === "allocation_reversal") businessAdjustments.paw_fund = money(businessAdjustments.paw_fund - Number(row.amount || 0));
       continue;
@@ -149,8 +152,12 @@ export async function getDemoFinanceReport(db) {
   totals.pre_allocation_profit = money(totals.pre_allocation_profit - businessAdjustments.expenses);
   totals.paw_fund = money(totals.paw_fund + businessAdjustments.paw_fund);
   totals.retained_profit = money(totals.retained_profit - businessAdjustments.expenses - businessAdjustments.paw_fund);
-  totals.cash_spent = money(totals.cash_spent + businessAdjustments.expenses + businessAdjustments.paw_fund);
-  totals.cash_available = money(totals.cash_available - businessAdjustments.expenses - businessAdjustments.paw_fund);
+  totals.reinvestment_allocated = businessAdjustments.reinvestment_allocated;
+  totals.reinvestment_reserve = money(Math.max(0,businessAdjustments.reinvestment_allocated-businessAdjustments.equipment_spend));
+  totals.equipment_spend = businessAdjustments.equipment_spend;
+  totals.unallocated_retained_profit = money(totals.retained_profit-businessAdjustments.reinvestment_allocated);
+  totals.cash_spent = money(totals.cash_spent + businessAdjustments.expenses + businessAdjustments.paw_fund + businessAdjustments.equipment_spend);
+  totals.cash_available = money(totals.cash_available - businessAdjustments.expenses - businessAdjustments.paw_fund - businessAdjustments.reinvestment_allocated);
   totals.ledger_entries += businessAdjustments.ledger_entries;
   return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions,business_adjustments:businessAdjustments};
 }
