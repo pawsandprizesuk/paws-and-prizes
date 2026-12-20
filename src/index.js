@@ -2370,7 +2370,9 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.image_url.trim())missing.push("main image");
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
-  if(!(data.ticket_price>0))missing.push("ticket price greater than zero");\n  const safetySold=Math.floor(data.ticket_quantity*.70),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);\n  if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 70% sales");
+  if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
+  const safetySold=Math.floor(data.ticket_quantity*.70),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 70% sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
   if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
