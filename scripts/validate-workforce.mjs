@@ -117,6 +117,7 @@ assert.ok(demoSource.includes('entriesByCompetition.get(c.competition_key)||[]).
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("Pre-tax / pre-VAT estimate only"), "Admin finance must not present the demo retained result as distributable net profit before tax and VAT configuration.");
 assert.ok(demoSource.includes('action==="business_reinvestment"') && demoSource.includes('action==="equipment_purchase"'), "The owner must be able to allocate retained profit to business growth and record equipment purchases separately.");
+assert.ok(demoSource.includes("backedCash") && demoSource.includes("does not cover that purchase"), "Equipment purchases must be blocked if the cash position cannot cover them after prize and other liabilities.");
 assert.ok(financeSource.includes("reinvestment_reserve") && financeSource.includes("unallocated_retained_profit") && financeSource.includes("equipment_spend"), "Business reinvestment, equipment settlements and unallocated retained profit must reconcile separately.");
 assert.ok(financeSource.includes("totalBeforeAllocation") && financeSource.includes("positiveCompetitionResults"), "The 5% Mission Paw Fund allocation must be calculated from consolidated business profit, not separately on every profitable competition.");
 assert.ok(demoSource.includes('syncDemoPawFundAllocation(db,"__business__"'), "Paw Fund allocation must be reconciled once against the complete trading-cycle result.");
