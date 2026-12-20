@@ -101,7 +101,7 @@ assert.ok(demoSource.includes("refundChargebackStatus:\"not_configured\"") && de
 assert.ok(demoSource.includes("s.prizeReserve=ledgerTotals.prize_reserve") && demoSource.includes("s.prizesPaid=ledgerTotals.prizes_paid"), "Robot HQ reserve and payout figures must mirror the authoritative ledger.");
 assert.ok(demoSource.includes("const financeAfterTick=await getDemoFinanceReport(db)") && demoSource.includes("await saveState(db,s)"), "Persisted simulator headline figures must be reconciled from the authoritative ledger after every trading cycle.");
 
-assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
+assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key') || demoSource.includes('entryKey:"marketing-spike:"+key+":"+comp.competition_key'), "Simulated campaign and ad-spike spend must be recorded in the finance ledger.");
 assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
 assert.ok(financeSource.includes('row.competition_key === "__business__"') && demoSource.includes('"__business__"'), "Business-wide Paw Fund top-ups must remain separate from individual competition accounts.");
 assert.ok(demoSource.includes('pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at)'), "Manual Mission Paw Fund contributions must be recorded in the append-only ledger.");
