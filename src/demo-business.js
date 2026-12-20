@@ -163,14 +163,18 @@ async function createSocialPack(db,competitionKey,createdAt){
   await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind("social-task:"+campaignKey,"social","Create four platform-specific competition posts","working","high","Facebook, Instagram, TikTok and YouTube drafts created. Awaiting owner approval; mock feed only.",createdAt,createdAt).run();
 }
 async function ensureNextCompetitionDraft(db,state,manual=false){
-  const pending=await db.prepare("SELECT id FROM pp_demo_competitions WHERE status IN ('awaiting_owner_review','artwork_pending') LIMIT 1").first();
-  if(pending && !manual) return null;
-  const counts=await db.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status IN ('owner_approved_demo','open_demo','completed_demo') THEN 1 ELSE 0 END) AS published FROM pp_demo_competitions").first();
-  const total=Number(counts?.total||0),published=Number(counts?.published||0);
-  if(!manual && total>0 && published<total) return null;
-  const sequence=total+1;
-  const key=manual?"demo-competition-manual-"+Date.now():"demo-competition-sequence-"+sequence;
-  const created=await createCompetitionDraft(db,state,key,{competitionKey:key,ideaIndex:(sequence-1)%COMPETITION_IDEAS.length});
+  const counts=await db.prepare("SELECT COUNT(*) AS total FROM pp_demo_competitions").first();
+  const sequence=Number(counts?.total||0)+1;
+  // Each six simulated hours gets its own proposal. Do not hold the whole
+  // competition pipeline behind one pending approval: several competitions
+  // can be reviewed, approved and simulated as selling at the same time.
+  // The cycle key makes snapshot refreshes idempotent and prevents duplicates.
+  const cycle=Math.floor(Number(state.simulatedHours||0)/6);
+  const key=manual?"demo-competition-manual-"+Date.now():"demo-competition-cycle-"+cycle;
+  const created=await createCompetitionDraft(db,state,key,{
+    competitionKey:key,
+    ideaIndex:(sequence-1)%COMPETITION_IDEAS.length
+  });
   return created?key:null;
 }
 async function getState(db, initialRow=null) {
