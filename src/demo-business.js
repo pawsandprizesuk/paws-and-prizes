@@ -296,7 +296,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     if(spend>0){
       const marketingAt=nowIso();
       await postDemoFinanceEntry(db,{entryKey:"marketing:"+campaign.campaign_key+":"+key,competitionKey:campaign.competition_key,entryType:"expense",category:"marketing",amount:spend,description:"Fictional marketing spend from this competition's approved demo campaign.",sourceKey:campaign.campaign_key,createdAt:marketingAt});
-      await syncDemoPawFundAllocation(db,campaign.competition_key,marketingAt);
     }
     if(campaign.status==="scheduled_demo"){
       await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaignPosts.map(p=>p.platform),demoOnly:true});
@@ -320,7 +319,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       adAllocated=Number((adAllocated+adShare).toFixed(2));
       if(operatingShare>0)await postDemoFinanceEntry(db,{entryKey:"operating-cycle:"+key+":"+comp.competition_key,competitionKey:comp.competition_key,entryType:"expense",category:"operating_costs",amount:operatingShare,description:"Simulated business operating overhead allocated to this active demo competition for the current trading cycle.",sourceKey:key,createdAt:nowIso()});
       if(adShare>0)await postDemoFinanceEntry(db,{entryKey:"marketing-spike:"+key+":"+comp.competition_key,competitionKey:comp.competition_key,entryType:"expense",category:"marketing",amount:adShare,description:"Additional fictional advertising spend from the demo ad-spike scenario, allocated to this active competition.",sourceKey:key,createdAt:nowIso()});
-      if(operatingShare>0||adShare>0)await syncDemoPawFundAllocation(db,comp.competition_key,nowIso());
     }
   }else{
     if(cycleOperating>0)await postDemoFinanceEntry(db,{entryKey:"operating-cycle:"+key+":business",competitionKey:"__business__",entryType:"expense",category:"operating_costs",amount:cycleOperating,description:"Simulated business operating overhead incurred during a demo trading cycle with no active competition.",sourceKey:key,createdAt:nowIso()});
@@ -402,7 +400,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await postDemoFinanceEntry(db,{entryKey:"sale:"+orderKey,competitionKey:comp.competition_key,entryType:"income",category:"ticket_sales",amount,description:"Fictional ticket sales recorded against this competition.",sourceKey:orderKey,createdAt:financeAt});
       await postDemoFinanceEntry(db,{entryKey:"payment-fee:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"payment_fees",amount:paymentFee,description:"Simulated payment processing fee using the demo planning assumption.",sourceKey:orderKey,createdAt:financeAt});
       await postDemoFinanceEntry(db,{entryKey:"prize-accrual:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"prize_cost",amount:prizeAccrual,description:"Pro-rata prize commitment recognised as tickets are sold; not deducted again when fulfilled.",sourceKey:orderKey,createdAt:financeAt});
-      await syncDemoPawFundAllocation(db,comp.competition_key,financeAt);
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
@@ -502,6 +499,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await event(db,"instant-win-fulfilment:"+win.id+":"+next,"demo_prize_fulfilment","Customer Support","Prize Fulfilment","Mock instant-win fulfilment update for "+win.winner_name+": "+next.replace("mock_","")+" for "+win.prize_label+(paid?". £"+paid.toFixed(2)+" recorded as a simulated prize payout from the reserve":"")+". No message was sent and no physical prize was ordered or delivered.",{competitionKey:win.competition_key,ticketNumber:win.ticket_number,winnerName:win.winner_name,prize:win.prize_label,fulfilmentStatus:next,prizePaid:paid,demoOnly:true});
     }
   }
+  // Reconcile the 5% Paw Fund once against the complete business-wide result for this cycle.
+  await syncDemoPawFundAllocation(db,"__business__",nowIso());
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
