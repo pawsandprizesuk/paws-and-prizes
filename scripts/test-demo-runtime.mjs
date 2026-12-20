@@ -122,7 +122,28 @@ try {
   assert.equal(afterFeed.some(x=>x.competition_key==="runtime-comp-a"),false);
   assert.ok(afterFeed.some(x=>x.competition_key==="runtime-comp-b"));
 
-  console.log("Demo runtime integration passed: real SQL schema, two-stage owner approval, prize reserve, two-competition finance reconciliation, ticket and instant-win records, public privacy projection, archive and retained finance history.");
+  // Exercise the autonomous trading cycle with persistent customer identities.
+  // One pre-existing customer is seeded so returning purchases can be observed
+  // independently from newly registered fictional customers.
+  await db.prepare("INSERT INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at,order_count,ticket_count,total_spend) VALUES(?,?,?,?,?,?,?)")
+    .bind("demo-customer-returning-seed","Alex Morgan","returning@example.test","2026-12-19T12:00:00.000Z",1,2,2).run();
+  await db.prepare("INSERT INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)")
+    .bind("runtime-customer-journey","Customer Journey Test","Pet bundle",100,1,10000,"open_demo",createdAt,JSON.stringify(financialB)).run();
+  await demoControl(db,"resume");
+  await demoControl(db,"scenario","surge");
+  for(let i=0;i<6;i++) await demoControl(db,"advance");
+  const repeatCustomer=await db.prepare("SELECT customer_key,order_count,ticket_count,total_spend FROM pp_demo_customers WHERE order_count>1 ORDER BY order_count DESC LIMIT 1").first();
+  assert.ok(repeatCustomer,"At least one fictional customer should return and place another recorded order.");
+  const customerState=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+  const customerStats=JSON.parse(customerState.state_json);
+  assert.ok(Number(customerStats.newCustomers)>0,"New fictional customers should be counted separately.");
+  assert.ok(Number(customerStats.returningOrders)>0,"Returning customer orders should be counted separately.");
+  const repeatedOrderCount=await db.prepare("SELECT COUNT(*) AS count FROM pp_demo_orders WHERE customer_key=?").bind(repeatCustomer.customer_key).first();
+  assert.ok(Number(repeatedOrderCount.count)>1,"Repeat purchases must be separate order records linked to the same customer.");
+  const duplicateTickets=await db.prepare("SELECT COUNT(*) AS duplicates FROM (SELECT competition_key,ticket_number,COUNT(*) AS n FROM pp_demo_entries GROUP BY competition_key,ticket_number HAVING n>1)").first();
+  assert.equal(Number(duplicateTickets.duplicates),0,"Random ticket allocation must never duplicate a ticket within a competition.");
+
+  console.log("Demo runtime integration passed: real SQL schema, two-stage owner approval, finance reconciliation, random unique ticket records, persistent repeat-customer orders, public privacy projection, archive and retained finance history.");
 } finally {
   db.close();
 }
