@@ -925,7 +925,11 @@
       }
 
       try {
-        const response = await fetch("/api/competitions", {
+        const previewMode = params.get("preview") === "1";
+        const feedUrl = previewMode
+          ? "/api/competitions?preview=1&id=" + encodeURIComponent(competitionId)
+          : "/api/competitions";
+        const response = await fetch(feedUrl, {
           method: "GET",
           headers: { "Accept": "application/json" },
           cache: "no-store",
