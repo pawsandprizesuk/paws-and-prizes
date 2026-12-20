@@ -76,7 +76,8 @@ const COMPETITION_IDEAS=[
   {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400,ticketPrice:2.49,ticketLimit:600},
   {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300,ticketPrice:1.99,ticketLimit:500},
   {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000}
+  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000},
+  {title:"The Big Paws Multi-Win Ladder",prize:"£500 headline cash prize plus multiple instant cash prizes",value:500,ticketPrice:2.99,ticketLimit:5000}
 ];
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
@@ -94,10 +95,14 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
     [...Array.from({length:5},()=>({label:"Treat Bundle",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"Grooming Voucher",value:10,emoji:"🐩"})),...Array.from({length:2},()=>({label:"Pet Store Bundle",value:25,emoji:"🐾"}))],
     Array.from({length:15},(_,i)=>({label:i<5?"Grooming Treat":i<10?"Pet Toy Treat":"Healthy Snack Pack",value:5,emoji:["🐹","🐶","🐱"][i%3]})),
     [...Array.from({length:5},()=>({label:"Adventure Pet Voucher",value:10,emoji:"🐕"})),...Array.from({length:2},()=>({label:"Adventure Accessories Pack",value:25,emoji:"🦮"}))],
-    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))]
+    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))],
+    [...Array.from({length:5},()=>({label:"£444 Cash Prize",value:444,emoji:"💷"})),...Array.from({length:20},()=>({label:"£44 Cash Prize",value:44,emoji:"💰"})),...Array.from({length:100},()=>({label:"£4 Cash Prize",value:4,emoji:"🐾"}))]
   ];
   const instantPrizes=prizeSets[ideaIndex];
+  if(!instantPrizes||instantPrizes.length>ticketLimit)throw new Error("The instant-win allocation exceeds the competition's ticket limit.");
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
+  const prizeMix=[...instantPrizes.reduce((map,prize)=>{const key=prize.label+"|"+Number(prize.value);map.set(key,(map.get(key)||0)+1);return map;},new Map())].map(([key,count])=>{const [label,value]=key.split("|");return {label,value:Number(value),count,total:Number((Number(value)*count).toFixed(2))};});
+  const instantWinCount=instantPrizes.length,noInstantWinCount=ticketLimit-instantWinCount;
   const totalPrizeCost=Number((Number(idea.value)+instantPrizeCost).toFixed(2));
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
@@ -112,14 +117,14 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,instantWinCount,noInstantWinCount,prizeMix,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
   for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
   const statements=instantPrizes.map((prize,i)=>db.prepare("INSERT OR IGNORE INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(competitionKey,pool[i],prize.label,prize.value,prize.emoji));
   if(statements.length)await db.batch(statements);
-  const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case against the 80% target profit margin. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
+  const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case against the 80% target profit margin. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+" across "+instantWinCount+" winning ticket numbers; "+noInstantWinCount+" tickets have no instant-win prize and remain eligible for the main draw. Prize tiers: "+prizeMix.map(p=>p.count+" × £"+p.value.toFixed(2)).join(", ")+". Total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
   if(viability==="RED"){
     await event(db,cycleKey+":competition-rejected-finance","competition_rejected_finance","Finance & Reconciliation","Competition Operations","A fictional competition failed the 70% sell-through viability check and was automatically rejected before owner approval.",{competitionKey,financial,demoOnly:true});
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-red","finance","Reject financially unviable competition","completed","urgent",financialPlan,createdAt,createdAt).run();
