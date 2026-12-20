@@ -99,6 +99,7 @@ assert.ok(demoSource.includes("refundChargebackStatus:\"not_configured\"") && de
 
 
 assert.ok(demoSource.includes("s.prizeReserve=ledgerTotals.prize_reserve") && demoSource.includes("s.prizesPaid=ledgerTotals.prizes_paid"), "Robot HQ reserve and payout figures must mirror the authoritative ledger.");
+assert.ok(demoSource.includes("const financeAfterTick=await getDemoFinanceReport(db)") && demoSource.includes("await saveState(db,s)"), "Persisted simulator headline figures must be reconciled from the authoritative ledger after every trading cycle.");
 
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
 assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
