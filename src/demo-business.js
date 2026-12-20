@@ -696,6 +696,13 @@ export async function demoSnapshot(db, stateOverride=null) {
     row.ledger_entries=ledgerRow.ledger_entries;
   }
   const ledgerTotals=financeLedger.totals;
+  s.sales=ledgerTotals.income;
+  s.operatingResult=ledgerTotals.retained_profit;
+  s.pawFund=ledgerTotals.paw_fund;
+  s.paymentFees=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0).toFixed(2));
+  s.adSpend=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
+  s.operatingCosts=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
+  liveFinanceTotals.expenses=ledgerTotals.expenses;
   liveFinanceTotals.competitions=ledgerTotals.competitions;
   liveFinanceTotals.revenue=ledgerTotals.income;
   liveFinanceTotals.pawFund=ledgerTotals.paw_fund;
