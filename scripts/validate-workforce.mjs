@@ -77,6 +77,7 @@ assert.ok(demoSource.includes("pp_demo_withdrawals") && demoSource.includes('act
 assert.ok(demoSource.includes('amount>1000?"manual_review":"auto_queue"'), "Withdrawals above £1,000 must enter manual review.");
 assert.ok(demoSource.includes('decision==="paid"&&row.status!=="approved"'), "A withdrawal cannot be marked paid before approval.");
 assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includes("status:isPaused?\"paused\""), "The Bot HQ snapshot must expose individual robot controls and withdrawal records.");
+assert.ok(demoSource.includes("withdrawalTotalsResult") && demoSource.includes("COUNT(*) AS requests") && demoSource.includes("SUM(CASE WHEN status='paid' THEN amount ELSE 0 END)"), "Withdrawal headline totals must cover the full ledger independently of the latest-50 display list.");
 for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfilment_idx","pp_demo_instant_wins_fulfilment_idx"]) {
   assert.ok(demoSource.includes(indexName), "The demo schema must create supporting index " + indexName + ".");
 }
