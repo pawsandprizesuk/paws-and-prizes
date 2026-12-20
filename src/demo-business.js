@@ -171,7 +171,7 @@ async function createSocialPack(db,competitionKey,createdAt){
 async function ensureNextCompetitionDraft(db,state,manual=false){
   const pending=await db.prepare("SELECT id FROM pp_demo_competitions WHERE status IN ('awaiting_owner_review','artwork_pending') LIMIT 1").first();
   if(pending && !manual) return null;
-  const counts=await db.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status IN ('owner_approved_demo','open_demo','completed_demo') THEN 1 ELSE 0 END) AS published FROM pp_demo_competitions").first();
+  const counts=await db.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status IN ('owner_approved_demo','open_demo','completed_demo','archived_demo') THEN 1 ELSE 0 END) AS published FROM pp_demo_competitions").first();
   const total=Number(counts?.total||0),published=Number(counts?.published||0);
   if(!manual && total>0 && published<total) return null;
   const sequence=total+1;
