@@ -1,10 +1,10 @@
 (()=>{
 const photo=(src,alt,extra="")=>'<span class="pp-nav-photo-wrap '+extra+'"><img class="pp-nav-photo" src="'+src+'" alt="'+alt+'" loading="lazy" />'+(extra==="pp-nav-trophy"?'<span class="pp-nav-trophy" aria-hidden="true">🏆</span>':"")+'</span>';
-const iconHome=photo("/assets/brand/IMG_4766.jpeg","Goldendoodle");
-const iconCompetition=photo("/assets/brand/IMG_4760.jpeg","Cat");
-const iconCommunity=photo("/assets/brand/IMG_4758.jpeg","Dog and cat together");
-const iconBasket=photo("/assets/brand/IMG_4763.jpeg","Rabbit");
-const iconAccount=photo("/assets/brand/IMG_4765.jpeg","Hamster");
+const iconHome=photo("https://cdn.wenderpets.com/images/breeds/webp/goldendoodle.webp","Goldendoodle");
+const iconCompetition=photo("https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&h=600&fit=crop&crop=faces&q=85","Cat");
+const iconCommunity=photo("https://images.rawpixel.com/image_social_square/cHJpdmF0ZS9sci9pbWFnZXMvd2Vic2l0ZS8yMDI2LTAyL3NyLWltYWdlLTE4MDIyNi1ubi0wNi1zLTIxMl8xLmpwZw.jpg","Dog and cat together");
+const iconBasket=photo("https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=360&h=440&fit=crop&crop=faces","Rabbit");
+const iconAccount=photo("https://images.unsplash.com/photo-1425082661705-1834bfd09dca?w=360&h=440&fit=crop&crop=faces","Hamster");
 const items=[["/","Home",iconHome],["/competitions.html","Competitions",iconCompetition],["/community.html","Community",iconCommunity],["/basket.html","Basket",iconBasket],["/account.html","Account",iconAccount]];
 const path=location.pathname,active=path==="/"||path==="/index.html"?"/":path;
 const style=document.createElement("style");
