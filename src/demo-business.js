@@ -686,7 +686,12 @@ export async function demoSnapshot(db, stateOverride=null) {
     if(!ledgerRow)continue;
     row.revenue=ledgerRow.income;
     row.ledger_expenses=ledgerRow.expenses;
+    row.fees=Number(ledgerRow.expenses_by_category.payment_fees||0);
+    row.marketing_spend=Number(ledgerRow.expenses_by_category.marketing||0);
+    row.operating_cost_estimate=Number(ledgerRow.expenses_by_category.operating_costs||0);
+    row.prize_cost_recognized=Number(ledgerRow.expenses_by_category.prize_cost||0);
     row.ledger_paw_fund=ledgerRow.paw_fund;
+    row.paw_fund_estimate=ledgerRow.paw_fund;
     row.profit_estimate=ledgerRow.retained_profit;
     row.ledger_entries=ledgerRow.ledger_entries;
   }
