@@ -765,7 +765,8 @@ export async function demoControl(db,action,value,requestId) {
     const wins=winsResult.results||[];
     const instantPrizeCost=Number(wins.reduce((sum,w)=>sum+Number(w.prize_value||0),0).toFixed(2));
     const totalPrizeCost=Number((prizeValue+instantPrizeCost).toFixed(2));
-    const assumptions={paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5};
+    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??2),marketing:Number(value?.marketing_cost??84),operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
+    if(Object.values(assumptions).some(n=>!Number.isFinite(n)||n<0)||assumptions.averageTicketsPerOrder<1||assumptions.pawFundPercent>100||assumptions.paymentFeePercent>100)throw new Error("Check the editable fee, cost and Paw Fund assumptions.");
     const forecasts=[0.5,0.7,1].map(sellThrough=>{
       const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
       const orders=Math.max(1,Math.ceil(tickets/assumptions.averageTicketsPerOrder));
