@@ -1607,7 +1607,7 @@ function compTable(items,compact=false){
  return '<table><thead><tr><th>Competition</th><th>Status</th><th>Tickets sold</th><th>Remaining</th><th>Turnover estimate</th>'+(compact?'':'<th>Closing date</th><th>Actions</th>')+'</tr></thead><tbody>'+
  items.map(c=>{
  const sold=num(c.tickets_sold),qty=num(c.ticket_quantity),remaining=Math.max(0,qty-sold);
- return '<tr><td><strong>'+esc(c.title)+'</strong><div class="small">ID '+esc(c.id)+'</div></td><td>'+statusPill(c.status)+'</td><td>'+sold.toLocaleString("en-GB")+'<div class="progress"><span style="width:'+Math.min(100,qty?sold/qty*100:0)+'%"></span></div><span class="small">'+(qty?Math.round(sold/qty*100):0)+'% sold</span></td><td>'+remaining.toLocaleString("en-GB")+'</td><td>'+money(sold*num(c.ticket_price))+'</td>'+(compact?'':'<td>'+esc(c.closing_date||"—")+'</td><td><button class="btn" data-edit="'+c.id+'">Edit</button> <button class="btn" data-duplicate="'+c.id+'">Duplicate</button> <button class="btn danger" data-delete="'+c.id+'">Delete</button></td>')+'</tr>';
+ return '<tr><td><strong>'+esc(c.title)+'</strong><div class="small">ID '+esc(c.id)+'</div></td><td>'+statusPill(c.status)+'</td><td>'+sold.toLocaleString("en-GB")+'<div class="progress"><span style="width:'+Math.min(100,qty?sold/qty*100:0)+'%"></span></div><span class="small">'+(qty?Math.round(sold/qty*100):0)+'% sold</span></td><td>'+remaining.toLocaleString("en-GB")+'</td><td>'+money(sold*num(c.ticket_price))+'</td>'+(compact?'':'<td>'+esc(c.closing_date||"—")+'</td><td><button class="btn" data-edit="'+c.id+'">Edit</button> <button class="btn" data-duplicate="'+c.id+'">Duplicate</button> <button class="btn danger" data-delete="'+c.id+'">Archive</button></td>')+'</tr>';
  }).join("")+'</tbody></table>';
 }
 function transactionTable(items){
@@ -2342,7 +2342,7 @@ document.addEventListener("click",async e=>{
  if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
   const c=competitions.find(x=>String(x.id)===del.dataset.delete);
-  if(c&&confirm("Delete competition '"+c.title+"'? This cannot be undone.")){
+  if(c&&confirm("Archive competition '"+c.title+"'? It will leave active competitions, but its ticket, winner and financial history will be kept.")){
    try{await api("/api/admin/competitions/"+c.id,{method:"DELETE"});await loadAll()}
    catch(err){alert(err.message)}
   }
