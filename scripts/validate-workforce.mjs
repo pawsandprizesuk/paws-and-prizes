@@ -89,6 +89,9 @@ assert.ok(demoSource.includes('entryKey:"sale:"+orderKey') && demoSource.include
 assert.ok(demoSource.includes('entryKey:"prize-accrual:"+orderKey') && demoSource.includes('entryKey:"operating-accrual:"+orderKey'), "Every simulated order must accrue prize commitments and operating costs exactly once.");
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
 assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
+assert.ok(demoSource.includes('"__business__"') && demoSource.includes('entryKey')===false, "Business-wide Paw Fund top-ups must remain separate from individual competition accounts.");
+assert.ok(demoSource.includes('pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at)'), "Manual Mission Paw Fund contributions must be recorded in the append-only ledger.");
+assert.ok(demoSource.includes("s.operatingResult=ledgerTotals.retained_profit") && demoSource.includes("s.sales=ledgerTotals.income"), "Robot HQ headline sales and retained profit must mirror the authoritative ledger.");
 assert.ok(demoSource.includes('DELETE FROM pp_demo_finance_ledger'), "Only the explicit owner demo reset may clear the isolated demo ledger.");
 assert.ok(demoSource.includes("liveFinanceTotals.revenue=ledgerTotals.income") && demoSource.includes("liveFinanceTotals.profit=ledgerTotals.retained_profit"), "Robot HQ overall finance totals must be derived from the same competition ledgers.");
 assert.ok(demoSource.includes("const financeLedger=await getDemoFinanceReport(db)") && demoSource.includes("financeLedger,serverTime"), "Robot HQ snapshots must expose the consolidated and individual ledger report.");
