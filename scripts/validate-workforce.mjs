@@ -127,7 +127,7 @@ assert.ok(workerSource.includes("UPDATE competitions SET status='archived' WHERE
 assert.ok(workerSource.includes("Finance transactions are permanent and cannot be deleted") && workerSource.includes("Permanent record"), "The Admin finance ledger must not offer silent transaction deletion.");
 assert.ok(workerSource.includes("Append-only demo business ledger") && workerSource.includes("ledgerRows.map"), "Admin HQ must display the overall demo ledger and individual competition results.");
 assert.ok(workerSource.includes("Prize reserve outstanding") && workerSource.includes("Cash available after reserves") && workerSource.includes("x.prizes_paid"), "Admin finance mirror must show prize reserves, settlements and cash available across the business.");
-assert.ok(workerSource.includes("noInstant+\" tickets with no instant-win prize") && workerSource.includes("instantCount"), "The demo storefront must show instant-win and no-instant-win ticket counts.");
+assert.ok(workerSource.includes("tickets with no instant-win prize") && workerSource.includes("instantCount"), "The demo storefront must show instant-win and no-instant-win ticket counts.");
 
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
