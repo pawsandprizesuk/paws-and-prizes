@@ -88,6 +88,9 @@ assert.ok(financeSource.includes("entry_type='expense'") && financeSource.includ
 assert.ok(demoSource.includes('entryKey:"sale:"+orderKey') && demoSource.includes('entryKey:"payment-fee:"+orderKey'), "Every simulated order must create idempotent sales and payment-fee ledger entries.");
 assert.ok(demoSource.includes('entryKey:"prize-accrual:"+orderKey') && demoSource.includes('entryKey:"operating-accrual:"+orderKey'), "Every simulated order must accrue prize commitments and operating costs exactly once.");
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
+assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
+assert.ok(demoSource.includes('DELETE FROM pp_demo_finance_ledger'), "Only the explicit owner demo reset may clear the isolated demo ledger.");
+assert.ok(demoSource.includes("liveFinanceTotals.revenue=ledgerTotals.income") && demoSource.includes("liveFinanceTotals.profit=ledgerTotals.retained_profit"), "Robot HQ overall finance totals must be derived from the same competition ledgers.");
 assert.ok(demoSource.includes("const financeLedger=await getDemoFinanceReport(db)") && demoSource.includes("financeLedger,serverTime"), "Robot HQ snapshots must expose the consolidated and individual ledger report.");
 assert.ok(demoSource.includes('entriesByCompetition.get(c.competition_key)||[]).length'), "Demo ticket remaining must derive from the same canonical ticket-entry set as tickets sold.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
@@ -108,6 +111,7 @@ for (const indexName of [
 }
 assert.ok(workerSource.includes('if (!ok) return json({error:"Admin session required."},401)') && workerSource.includes('return Response.redirect(new URL("/admin/login?return_to=%2Fdemo-competitions"'), "The private demo storefront and its feed must require an authenticated admin session.");
 assert.ok(workerSource.includes("window.setInterval(refresh,10000)"), "The private demo storefront must periodically refresh its sales and prize state.");
+assert.ok(workerSource.includes("UPDATE competitions SET status='archived' WHERE id = ?") && !workerSource.includes("DELETE FROM competitions WHERE id = ?"), "Removing a finished competition must archive it instead of deleting its ticket and financial history.");
 assert.ok(workerSource.includes("Append-only demo business ledger") && workerSource.includes("ledgerRows.map"), "Admin HQ must display the overall demo ledger and individual competition results.");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
