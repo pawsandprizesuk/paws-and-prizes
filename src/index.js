@@ -2110,7 +2110,7 @@ async function refreshDemoFinanceOnly(){
   // A temporary demo-state issue must not interrupt the rest of the Admin dashboard.
  }finally{demoFinanceRefreshInFlight=false;}
 }
-window.setInterval(refreshDemoFinanceOnly,30000);
+window.setInterval(function(){if(document.visibilityState==="visible")refreshDemoFinanceOnly()},30000);
 async function refreshPotMovementViews(){
  const [movements,recentActivity]=await Promise.all([
   api("/api/admin/pot-movements"),
