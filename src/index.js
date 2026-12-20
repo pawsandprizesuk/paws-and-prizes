@@ -2922,7 +2922,44 @@ export default {
         const result = await env.DB.prepare(
           "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
         ).all();
-        return json(result.results || []);
+        const competitions = result.results || [];
+        if (!competitions.length) return json([]);
+        const ids = competitions.map(c => Number(c.id)).filter(Number.isInteger);
+        const marks = ids.map(() => "?").join(",");
+        // Public ticket display exposes numbers and status only, never customer/order data.
+        // Bound the visible map to the first 250 numbers and the recent register to 30 per competition.
+        const [soldMap, recentRows, winnerRows] = await Promise.all([
+          env.DB.prepare("SELECT competition_id,ticket_number FROM competition_entries WHERE entry_status='eligible' AND ticket_number<=250 AND competition_id IN ("+marks+") ORDER BY competition_id,ticket_number").bind(...ids).all(),
+          env.DB.prepare("SELECT competition_id,ticket_number FROM competition_entries WHERE entry_status='eligible' AND competition_id IN ("+marks+") ORDER BY id DESC LIMIT 1500").bind(...ids).all(),
+          env.DB.prepare("SELECT competition_id,ticket_number FROM competition_winners WHERE ticket_number IS NOT NULL AND competition_id IN ("+marks+") ORDER BY id").bind(...ids).all()
+        ]);
+        const soldByComp = new Map(), recentByComp = new Map(), winnersByComp = new Map();
+        for (const row of soldMap.results || []) {
+          if (!soldByComp.has(row.competition_id)) soldByComp.set(row.competition_id, []);
+          soldByComp.get(row.competition_id).push(Number(row.ticket_number));
+        }
+        for (const row of recentRows.results || []) {
+          if (!recentByComp.has(row.competition_id)) recentByComp.set(row.competition_id, []);
+          const list = recentByComp.get(row.competition_id);
+          if (list.length < 30) list.push(Number(row.ticket_number));
+        }
+        for (const row of winnerRows.results || []) {
+          if (!winnersByComp.has(row.competition_id)) winnersByComp.set(row.competition_id, []);
+          winnersByComp.get(row.competition_id).push(Number(row.ticket_number));
+        }
+        return json(competitions.map(c => {
+          const winning = winnersByComp.get(c.id) || [];
+          const sold = soldByComp.get(c.id) || [];
+          const recent = recentByComp.get(c.id) || [];
+          return {
+            ...c,
+            ticket_statuses: { sold, winning },
+            recent_ticket_numbers: recent.map(ticket_number => ({
+              ticket_number,
+              won: winning.includes(ticket_number)
+            }))
+          };
+        }));
       }
 
       // Everything below this point is private admin API.
