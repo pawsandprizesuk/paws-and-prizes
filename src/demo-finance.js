@@ -147,8 +147,8 @@ export async function getDemoFinanceReport(db) {
     pre_allocation_profit: money(item.income - item.expenses),
     retained_profit: money(item.income - item.expenses - item.paw_fund),
     cash_received: money(item.income),
-    cash_spent: money(Number(item.expenses_by_category.payment_fees||0)+Number(item.expenses_by_category.marketing||0)+Number(item.expenses_by_category.operating_costs||0)+item.prizes_paid+item.paw_fund),
-    cash_available: money(item.income-Number(item.expenses_by_category.payment_fees||0)-Number(item.expenses_by_category.marketing||0)-Number(item.expenses_by_category.operating_costs||0)-item.prizes_paid-Math.max(0,Number(item.expenses_by_category.prize_cost||0)-item.prizes_paid)-item.paw_fund)
+    cash_spent: money(item.expenses-Number(item.expenses_by_category.prize_cost||0)+item.prizes_paid+item.paw_fund),
+    cash_available: money(item.income-(item.expenses-Number(item.expenses_by_category.prize_cost||0))-item.prizes_paid-Math.max(0,Number(item.expenses_by_category.prize_cost||0)-item.prizes_paid)-item.paw_fund)
   }));
   const totals = competitions.reduce((sum, item) => ({
     competitions: sum.competitions + 1,
