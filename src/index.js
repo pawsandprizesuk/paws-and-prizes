@@ -1099,8 +1099,9 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cTheme">Theme</label><input id="cTheme" placeholder="Pets, cars, tech…"></div>
   <div class="field full"><label for="cDescription">Description</label><textarea id="cDescription"></textarea></div>
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
-  <div class="field"><label for="cPrizeValue">Main prize value (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0"></div>
-  <div class="field"><label for="cExtraPrizeCost">Other prize costs (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Add the combined cost of instant-win and runner-up prizes.</p></div>
+  <div class="field"><label for="cPrizeValue">Total cash prize budget (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0" readonly><p class="small">Calculated automatically from the cash prize tiers below.</p></div>
+  <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="3 x £750&#10;3 x £500&#10;5 x £250&#10;25 x £100"></textarea><p class="small">One tier per line: number of winners x cash amount. Cash prizes only. Change any line and the total updates automatically.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p></div>
+  <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
   <div class="field"><label for="cMarketing">Marketing costs (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="84"></div>
@@ -1194,11 +1195,11 @@ th{background:#10243d;color:#91a9c3}
   <p>Explore a mix of smaller regular draws, pet prizes, seasonal ideas and bigger headline competitions. Each idea is a starting point: confirm supplier prices, legal terms and prize funding before anything goes live.</p>
   <div class="grid">
    <div class="card"><div class="metric-label">Regular cash draw</div><h3>Little win, often</h3><p>Example: £250 cash prize · 1,000 tickets · 99p each.</p><p><strong>Maximum gross: £990</strong><p><strong>After prize: £740</strong></p></p><p class="small">Simple to understand and potentially repeatable. Check demand before choosing a prize value.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Pet bundle</div><h3>The pampered pet box</h3><p>Example: food, toys, treats and a cosy bed · £150 estimated prize cost · 500 tickets · 99p.</p><p><strong>Maximum gross: £495</strong><p><strong>After prize: £345</strong></p></p><p class="small">Strong brand fit; confirm the bundle contents and delivery cost.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Big headline prize</div><h3>Dream pet-friendly break</h3><p>Example: £750 prize budget · 2,000 tickets · £1.49.</p><p><strong>Maximum gross: £2,980</strong><p><strong>After prize: £2,230</strong></p></p><p class="small">Could attract attention, but carries a larger upfront commitment and needs careful supplier checks.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Seasonal</div><h3>Christmas paws hamper</h3><p>Example: £100 hamper · 400 tickets · 99p.</p><p><strong>Maximum gross: £396</strong><p><strong>After prize: £296</strong></p></p><p class="small">Timely, giftable and easy to theme. Plan dates and delivery deadlines early.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Pet lifestyle</div><h3>Garden play makeover</h3><p>Example: £500 prize budget · 1,000 tickets · £1.49.</p><p><strong>Maximum gross: £1,490</strong><p><strong>After prize: £990</strong></p></p><p class="small">A distinctive prize for pet owners; define exactly what is included and any location limits.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
-   <div class="card"><div class="metric-label">Community</div><h3>Paw Fund supporter draw</h3><p>Example: pet food and essentials bundle · £200 prize budget · 750 tickets · 99p.</p><p><strong>Maximum gross: £742.50</strong><p><strong>After prize: £542.50</strong></p></p><p class="small">Connects the competition to the mission. Be precise and transparent about any charitable contribution.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Cash prize draw</div><h3>Find the 🦴</h3><p>Example: one hidden-bone reveal linked to a clearly advertised cash prize. Set the number of tickets and cash award before approval.</p><p class="small">A simple themed reveal; the prize remains money, not a product bundle.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Headline cash draw</div><h3>Find Lucky the Dog</h3><p>Example: 25,000 tickets at £2.99, with multiple cash-prize tiers set by the owner.</p><p><strong>Maximum possible ticket sales: £74,750</strong></p><p class="small">This is the sell-out ceiling, not a sales forecast or profit figure. Test lower sales levels before approval.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Multiple cash winners</div><h3>More chances to win</h3><p>Example: a mixture of £500, £250, £100 and smaller cash awards.</p><p class="small">The prize-tier editor totals every award and winner position automatically.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Cash prize format</div><h3>Lucky Paw Cash Club</h3><p>Example: a smaller headline cash award plus several runner-up cash prizes.</p><p class="small">Choose the prize amounts and number of winners yourself; no physical goods are suggested.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
+   <div class="card"><div class="metric-label">Cash prize format</div><h3>Golden Bone Cash Draw</h3><p>Example: a themed hidden-bone reveal with a cash prize and clearly listed cash runner-up awards.</p><p class="small">Keep the reveal fun while making every cash prize and entry condition clear.</p><button class="btn" type="button" data-goto="competitions">Create a draft</button></div>
   </div>
   <div class="notice"><strong>Important:</strong> maximum gross is only ticket price multiplied by ticket quantity if every ticket sells. It is not profit or a sales forecast. These example figures are illustrative, not based on your current traffic or customer demand. The assistant must use actual results as they accumulate and label low-confidence ideas clearly.</div>
  </div>
@@ -2190,13 +2191,13 @@ function openComp(c,duplicate=false){
  $("compFormTitle").textContent=duplicate?"Duplicate competition — new draft":c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
- $("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
- $("compMessage").textContent="";$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
+ $("compMessage").textContent="";updateCashPrizeTierTotal();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 window.openCompetitionForm = function(){ openComp(null); };
@@ -2222,7 +2223,7 @@ function readPrizeIcons(){
 function competitionDraftFromForm(){
  const markers=readPrizeIcons();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
- prize:value("cPrize").trim(),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
+ prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
  ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
  image_url:value("cImage").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),prize_icons_error:markers.error||""};
 }
@@ -2289,34 +2290,45 @@ async function buildGrowthCompetitionDraft(){
 }
 $("buildGrowthDraft").addEventListener("click",buildGrowthCompetitionDraft);
 $("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$("gpBuildMessage").textContent="Growth calculations refreshed from the records currently saved in Admin.";});
+function readCashPrizeTiers(){
+ const lines=value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),tiers=[];let total=0,winners=0;
+ for(const line of lines){const m=line.match(/^(\d+)\s*[x×]\s*£?\s*(\d+(?:\.\d{1,2})?)$/i);if(!m)return {error:"Use one cash tier per line, for example 3 x £750."};const count=Number(m[1]),amount=Number(m[2]);if(!Number.isSafeInteger(count)||count<1||count>100000||!Number.isFinite(amount)||amount<=0||amount>10000000)return {error:"Check each cash prize amount and number of winners."};winners+=count;total+=count*amount;if(winners>100000)return {error:"There are too many prize positions. Please review the tiers."};}
+ return {tiers,total,winners};
+}
+function updateCashPrizeTierTotal(){
+ const result=readCashPrizeTiers(),summary=$("cashTierSummary");
+ if(result.error){summary.textContent=result.error;summary.className="small error";return false;}
+ $("cPrizeValue").value=result.total.toFixed(2);
+ summary.textContent=result.winners?result.winners+" cash-prize winners · total prize commitment "+money(result.total):"No cash prize tiers added yet.";
+ summary.className="small";updateCompetitionPricingAdvice();return true;
+}
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
- const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0));
+ const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
  const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const panel=$("competitionPricingAdvice");if(!panel)return;
- if(quantity<1||mainPrize<=0){panel.innerHTML="<strong>Pricing adviser</strong><p>Enter a ticket quantity greater than zero and a main prize value to calculate recommendations.</p>";return;}
- const prizeCost=mainPrize+extraPrize;
+ if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
   const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
-  const profit=Number((beforePaw-paw).toFixed(2));
-  return {sold,revenue,fees,paw,profit};
+  return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
- let recommended=0;
- for(let cents=1;cents<=100000;cents++){const f=forecast(cents/100,.70);if(f.profit>0&&f.profit/Math.max(1,f.revenue)>=.80){recommended=cents/100;break;}}
- const chosen=Number(value("cPrice")||0),scenarios=[.5,.7,.8,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
+ const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
+ const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
+ const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
+ const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;\n const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ let low=1,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
- const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td>"+fmt(x.profit)+"</td></tr>").join("");
- const suggestedGross=recommended?forecast(recommended,.70).revenue:0;
- const suggestedFees=suggestedGross*feeRate+Math.ceil(Math.floor(quantity*.70)/averagePerOrder)*orderFee;
- const maxPrizeBudget=Math.max(0,suggestedGross-suggestedFees-marketing-operating-(suggestedGross*.80/(1-pawRate)));
- const remainingPrizeBudget=Math.max(0,maxPrizeBudget-mainPrize);
- const advice=recommended?"At 70% sold, the indicative price to target an 80% profit margin is "+fmt(recommended)+".":"No viable price found below £1,000 per ticket. Reduce costs or revise the prize package.";
- panel.innerHTML="<strong>Pricing adviser · estimate only</strong><p>"+advice+"</p><p>At your current price "+fmt(chosen)+", maximum turnover is "+fmt(quantity*chosen)+".</p><p><strong>Prize package guide:</strong> At the suggested price, the combined main + instant-win prize budget would need to stay around "+fmt(maxPrizeBudget)+" to target that margin. After your main prize value, that leaves "+fmt(remainingPrizeBudget)+" for additional prizes. Your entered prize costs total "+fmt(prizeCost)+".</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sold</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Profit</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Assumptions: prize costs "+fmt(prizeCost)+", marketing £84, operating £84, payment fees 1.5% + £0.20/order, 2 tickets/order, Paw Fund 5% of positive surplus. VAT, tax, free-entry route costs and legal requirements need separate review. Not guaranteed profit or provider quotes.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
+ const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
+ const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
+$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
 ["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
@@ -2341,13 +2353,14 @@ $("compForm").addEventListener("submit",async e=>{
  const id=value("compId");
  const data={
   title:value("cTitle").trim(),theme:value("cTheme"),description:value("cDescription"),
-  prize:value("cPrize"),prize_value:Number(value("cPrizeValue")||0),
+  prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
   image_url:value("cImage"),
   gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
  };
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
+ const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
  if(data.status==="live"){
   const missing=[];
   if(!data.title)missing.push("competition title");
@@ -2358,6 +2371,8 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
   if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
+  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 50% sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
   if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
