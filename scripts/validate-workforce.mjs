@@ -155,6 +155,8 @@ assert.ok(workerSource.includes("Append-only demo business ledger") && workerSou
 assert.ok(workerSource.includes("Prize reserve outstanding") && workerSource.includes("Cash available after reserves") && workerSource.includes("x.prizes_paid"), "Admin finance mirror must show prize reserves, settlements and cash available across the business.");
 assert.ok(workerSource.includes('"completed_demo","archived_demo"'), "Archived demo competitions must remain visible in individual financial history.");
 assert.ok(workerSource.includes("tickets with no instant-win prize") && workerSource.includes("instantCount"), "The demo storefront must show instant-win and no-instant-win ticket counts.");
+assert.ok(workerSource.includes('data-add-to-basket') && workerSource.includes('previewCheckout') && workerSource.includes('Checkout preview only'), "The private demo storefront must offer an interactive local ticket selector and basket preview.");
+assert.ok(workerSource.includes('No ticket is reserved, no order is created and no payment is taken.'), "The demo basket must remain a local preview and must not create entries, orders or payments.");
 
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
