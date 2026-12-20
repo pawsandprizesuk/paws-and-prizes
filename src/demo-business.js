@@ -235,6 +235,7 @@ export function scheduledTickPlan(lastTickAt,pendingCatchupHours,now,remainingHo
 
 export async function demoTick(db, source="scheduled", initialState=null) {
   let s=initialState||await getState(db);
+  const priorAutoPawFund=Number((Number(s.pawFund||0)-Number(s.manualPawFund||0)).toFixed(2));
   const now=Date.now();
   const trialExpired=!!s.trialEndsAt && now>=Date.parse(s.trialEndsAt);
   if(!s.ownerStarted || s.status!=="running" || trialExpired) {
@@ -466,7 +467,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
       if(next==="mock_delivered"){
         paidAmount=Number(winner.prize_value||0);
-        await postDemoFinanceEntry(db,{entryKey:"prize-settlement:main:"+winner.competition_key,competitionKey:winner.competition_key,entryType:"settlement",category:"prize_settlement",amount:paidAmount,description:"Simulated settlement of the main competition prize. The prize cost was already accrued as tickets sold, so this records cash settlement without double-counting the expense.",sourceKey:winner.competition_key,createdAt:nowIso()});
+        await postDemoFinanceEntry(db,{entryKey:"prize-settlement:main:"+winner.competition_key,competitionKey:winner.competition_key,entryType:"settlement",category:"prize_settlement",amount:paidAmount,description:"Simulated settlement of the main competition prize. The full prize commitment was reserved when the competition was published, so this records cash settlement without double-counting the expense.",sourceKey:winner.competition_key,createdAt:nowIso()});
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paidAmount).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paidAmount).toFixed(2));
         prizePaymentsChanged=true;
@@ -483,7 +484,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("UPDATE pp_demo_instant_wins SET fulfilment_status=? WHERE id=?").bind(next,win.id).run();
       if(next==="mock_delivered"){
         paid=Number(win.prize_value||0);
-        await postDemoFinanceEntry(db,{entryKey:"prize-settlement:instant:"+win.id,competitionKey:win.competition_key,entryType:"settlement",category:"prize_settlement",amount:paid,description:"Simulated settlement of an instant-win prize. Its cost was already accrued as tickets sold, so this records cash settlement without double-counting the expense.",sourceKey:String(win.id),createdAt:nowIso()});
+        await postDemoFinanceEntry(db,{entryKey:"prize-settlement:instant:"+win.id,competitionKey:win.competition_key,entryType:"settlement",category:"prize_settlement",amount:paid,description:"Simulated settlement of an instant-win prize. Its full cost was reserved when the competition was published, so this records cash settlement without double-counting the expense.",sourceKey:String(win.id),createdAt:nowIso()});
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paid).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paid).toFixed(2));
         await saveState(db,s);
@@ -508,7 +509,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   await saveState(db,s);
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
-  const autoPaw=paw.toFixed(2);
+  const autoPaw=Number((Number(s.pawFund||0)-Number(s.manualPawFund||0)-priorAutoPawFund).toFixed(2)).toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
   const handoffs=[
     ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
