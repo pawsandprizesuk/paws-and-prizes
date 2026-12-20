@@ -13,6 +13,13 @@ const ROBOT_AVATARS={"director":'/assets/robot-avatars/IMG_4724.webp',"competiti
 const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
+function secureRandomIndex(maxExclusive){
+  if(!Number.isSafeInteger(maxExclusive)||maxExclusive<=0)throw new Error("Random selection requires a positive integer range.");
+  const range=0x100000000,limit=Math.floor(range/maxExclusive)*maxExclusive,buffer=new Uint32Array(1);
+  let value;
+  do{crypto.getRandomValues(buffer);value=buffer[0];}while(value>=limit);
+  return value%maxExclusive;
+}
 // Share demo schema setup across requests handled by the same Worker isolate.
 // The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
 // getState() ran, including every simulator tick and Robot HQ refresh.
@@ -121,7 +128,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
-  for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
+  for(let i=pool.length-1;i>0;i--){const j=secureRandomIndex(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
   const statements=instantPrizes.map((prize,i)=>db.prepare("INSERT OR IGNORE INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(competitionKey,pool[i],prize.label,prize.value,prize.emoji));
   if(statements.length)await db.batch(statements);
   const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 75% planning case against a provisional 80% profit-margin target (owner confirmation required). Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+" across "+instantWinCount+" winning ticket numbers; "+noInstantWinCount+" tickets have no instant-win prize and remain eligible for the main draw. Prize tiers: "+prizeMix.map(p=>p.count+" × £"+p.value.toFixed(2)).join(", ")+". Total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts are pre-tax and before VAT treatment: 25% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated surplus; 50% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated surplus; 75% sold £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated surplus; sell-out £"+expected[3].revenue.toFixed(2)+" revenue / £"+expected[3].profit.toFixed(2)+" estimated surplus. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. VAT, corporation tax, refunds, chargebacks, free-entry administration/postage and any additional overheads are not yet configured and are excluded; the calculator must not present this as distributable net profit. These are fictional planning assumptions, not actual quotes, guaranteed results or legal approval.";
@@ -381,7 +388,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+    for(let i=available.length-1;i>0;i--){const j=secureRandomIndex(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
     const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
@@ -432,7 +439,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     if(soldNow>=Number(comp.ticket_limit)){
       const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(comp.competition_key).all();
       const pool=eligible.results||[];
-      const picked=pool[Math.floor(roll(key+comp.competition_key+":winner")*pool.length)];
+      const picked=pool[secureRandomIndex(pool.length)];
       if(picked){
         await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
         await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
