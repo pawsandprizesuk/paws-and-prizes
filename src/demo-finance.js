@@ -77,14 +77,20 @@ export async function syncDemoPawFundAllocation(db, competitionKey, createdAt = 
 
 export async function getDemoFinanceReport(db) {
   await ensureDemoFinanceLedger(db);
-  const rows = await db.prepare(`
-    SELECT competition_key,entry_type,category,
-      COALESCE(SUM(amount),0) AS amount,COUNT(*) AS entries
-    FROM pp_demo_finance_ledger
-    GROUP BY competition_key,entry_type,category
-    ORDER BY competition_key,entry_type,category
-  `).all();
-  const byCompetition = new Map();
+  const [rows,competitionRows] = await Promise.all([
+    db.prepare(`
+      SELECT competition_key,entry_type,category,
+        COALESCE(SUM(amount),0) AS amount,COUNT(*) AS entries
+      FROM pp_demo_finance_ledger
+      GROUP BY competition_key,entry_type,category
+      ORDER BY competition_key,entry_type,category
+    `).all(),
+    db.prepare("SELECT competition_key,title,status FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo','archived_demo') ORDER BY id").all()
+  ]);
+  const byCompetition = new Map((competitionRows.results || []).map(row=>[row.competition_key,{
+    competition_key:row.competition_key,title:row.title,status:row.status,income:0,expenses:0,paw_fund:0,
+    revenue_by_category:{},expenses_by_category:{},ledger_entries:0
+  }]));
   const businessAdjustments = {paw_fund:0,ledger_entries:0};
   for (const row of rows.results || []) {
     if (row.competition_key === "__business__") {
@@ -94,7 +100,7 @@ export async function getDemoFinanceReport(db) {
       continue;
     }
     if (!byCompetition.has(row.competition_key)) byCompetition.set(row.competition_key, {
-      competition_key: row.competition_key, income: 0, expenses: 0, paw_fund: 0,
+      competition_key: row.competition_key, title:row.competition_key, status:"historical_record", income: 0, expenses: 0, paw_fund: 0,
       revenue_by_category: {}, expenses_by_category: {}, ledger_entries: 0
     });
     const item = byCompetition.get(row.competition_key);
