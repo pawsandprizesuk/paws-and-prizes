@@ -106,7 +106,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
     [...Array.from({length:5},()=>({label:"£444 Cash Prize",value:444,emoji:"💷"})),...Array.from({length:20},()=>({label:"£44 Cash Prize",value:44,emoji:"💰"})),...Array.from({length:100},()=>({label:"£4 Cash Prize",value:4,emoji:"🐾"}))]
   ];
   const instantPrizes=prizeSets[ideaIndex];
-  if(!instantPrizes||instantPrizes.length>ticketLimit)throw new Error("The instant-win allocation exceeds the competition's ticket limit.");
+  if(!instantPrizes||instantPrizes.length>=ticketLimit)throw new Error("The instant-win allocation must leave at least one ticket eligible for the main draw.");
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
   const prizeMix=[...instantPrizes.reduce((map,prize)=>{const key=prize.label+"|"+Number(prize.value);map.set(key,(map.get(key)||0)+1);return map;},new Map())].map(([key,count])=>{const [label,value]=key.split("|");return {label,value:Number(value),count,total:Number((Number(value)*count).toFixed(2))};});
   const instantWinCount=instantPrizes.length,noInstantWinCount=ticketLimit-instantWinCount;
@@ -420,7 +420,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     if(soldNow>=Number(comp.ticket_limit)){
       const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(comp.competition_key).all();
       const pool=eligible.results||[];
-      const picked=pool[secureRandomIndex(pool.length)];
+      const picked=pool.length?pool[secureRandomIndex(pool.length)]:null;
       if(picked){
         await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
         await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
