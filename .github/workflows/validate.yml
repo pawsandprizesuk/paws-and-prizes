@@ -42,5 +42,8 @@ jobs:
       - name: Test demo finance reconciliation
         run: node scripts/test-demo-finance.mjs
 
-      - name: Test demo runtime against isolated SQLite database\n        run: node --disable-warning=ExperimentalWarning scripts/test-demo-runtime.mjs\n\n      - name: Validate Wrangler Worker bundle without deploying
+      - name: Test demo runtime against isolated SQLite database
+        run: node --disable-warning=ExperimentalWarning scripts/test-demo-runtime.mjs
+
+      - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
