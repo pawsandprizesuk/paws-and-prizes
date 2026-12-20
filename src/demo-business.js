@@ -255,7 +255,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
   // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours. Traffic rates below are per simulated hour.
-  const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
+  const visitsPerHour=scenario==="quiet"?45:scenario==="surge"?300:150;
   const expectedVisits=visitsPerHour*hours;
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
@@ -299,13 +299,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
+  const conversionRate=scenario==="quiet"?.02:scenario==="surge"?.075:.04;
   let orders=0,ticketCount=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      const quantity=1+Math.floor(roll(key+":basket:"+v)*4);
+      // One fictional customer can place an order for 1–10 tickets.
+      // Customer, order and ticket totals remain separate measures.
+      const quantity=1+Math.floor(roll(key+":basket:"+v)*10);
       const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
       buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
       orders++;ticketCount+=quantity;
@@ -673,11 +675,20 @@ export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
   if(action==="pause") s.status="paused";
   else if(action==="resume") {
+    let runFirstCycle=false;
     if(!s.ownerStarted) {
       s.ownerStarted=true;s.status="running";s.startedAt=nowIso();s.lastTickAt=nowIso();s.trialEndsAt=new Date(Date.now()+30*86400000).toISOString();
-      await event(db,"demo-owner-start:"+s.startedAt,"demo_started","Owner","All departments","Owner explicitly started the 30-day demo trial. The simulation may now run automatically until paused or the trial ends.",{demoOnly:true,ownerStarted:true});
-    } else if(s.trialEndsAt && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
-    else throw new Error("This 30-day demo trial has expired. Use the owner reset control only if you intend to start a fresh trial.");
+      runFirstCycle=true;
+      await event(db,"demo-owner-start:"+s.startedAt,"demo_started","Owner","All departments","Owner explicitly started the 30-day demo trial. The first fictional trading cycle will run immediately; the simulation may then run automatically until paused or the trial ends.",{demoOnly:true,ownerStarted:true});
+    } else if(s.trialEndsAt && Date.now()<Date.parse(s.trialEndsAt)) {
+      s.status="running";
+      // Recover an already-started demo that has never completed a trading cycle.
+      // The zero-activity guard makes this a one-time catch-up, not repeat sales on resume.
+      runFirstCycle=Number(s.simulatedHours||0)===0&&Number(s.visits||0)===0&&Number(s.orders||0)===0;
+    } else throw new Error("This 30-day demo trial has expired. Use the owner reset control only if you intend to start a fresh trial.");
+    await saveState(db,s);
+    if(runFirstCycle) return await demoTick(db,"manual",s);
+    return s;
   }
   else if(action==="robot_control") {
     const robotId=String(value?.robot_id||""),mode=String(value?.mode||"");
