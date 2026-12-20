@@ -128,7 +128,7 @@ assert.ok(workerSource.includes("Sales progress") && workerSource.includes("View
 assert.ok(workerSource.includes("window.setInterval(refreshDemoFinanceOnly,30000)"), "Admin HQ must refresh the demo competition and finance mirror without reloading all business records.");
 assert.ok(workerSource.includes("var refreshing=false;async function refresh()") && workerSource.includes("finally{refreshing=false;}"), "The demo storefront must avoid overlapping polling requests.");
 
-assert.ok(demoSource.includes("window.setInterval(refresh,15000)"), "Robot HQ must refresh its demo sales, prize and finance progress automatically.");
+assert.ok(demoSource.includes('window.setInterval(function(){if(document.visibilityState==="visible")refresh()},30000)'), "Robot HQ must refresh its demo sales, prize and finance progress every 30 seconds only while visible.");
 
 
 
