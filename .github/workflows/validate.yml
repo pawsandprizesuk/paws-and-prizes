@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/index.js src/demo-business.js src/demo-finance.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs scripts/test-demo-finance.mjs scripts/test-demo-runtime.mjs scripts/test-approval-notifications.mjs; do
+          for file in src/index.js src/demo-business.js src/demo-finance.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs scripts/test-demo-finance.mjs scripts/test-demo-runtime.mjs scripts/test-approval-notifications.mjs scripts/test-demo-storefront-navigation.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
@@ -48,6 +48,9 @@ jobs:
 
       - name: Test demo runtime against isolated SQLite database
         run: node --disable-warning=ExperimentalWarning scripts/test-demo-runtime.mjs
+
+      - name: Test simulator storefront navigation and demo-only checkout boundary
+        run: node scripts/test-demo-storefront-navigation.mjs
 
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
