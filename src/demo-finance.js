@@ -173,7 +173,7 @@ export async function getDemoFinanceReport(db) {
   totals.equipment_spend = businessAdjustments.equipment_spend;
   totals.unallocated_retained_profit = money(totals.retained_profit-businessAdjustments.reinvestment_allocated);
   totals.cash_spent = money(totals.cash_spent + businessAdjustments.expenses + businessAdjustments.paw_fund + businessAdjustments.equipment_spend);
-  totals.cash_available = money(totals.cash_available - businessAdjustments.expenses - businessAdjustments.paw_fund - businessAdjustments.reinvestment_allocated);
+  totals.cash_available = money(totals.cash_available - businessAdjustments.expenses - businessAdjustments.paw_fund - Math.max(businessAdjustments.reinvestment_allocated,businessAdjustments.equipment_spend));
   totals.ledger_entries += businessAdjustments.ledger_entries;
   return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions,business_adjustments:businessAdjustments};
 }
