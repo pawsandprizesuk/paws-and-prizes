@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs; do
+          for file in src/index.js src/demo-business.js src/demo-finance.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
