@@ -255,10 +255,14 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
-  // Traffic changes every tick rather than using a fixed visitors-per-hour target.
-  // Visits are sessions, so the same fictional person may return without buying.
-  const trafficRange=scenario==="quiet"?[20,110]:scenario==="surge"?[180,550]:[50,300];
-  const visits=Math.max(0,Math.floor((trafficRange[0]+randomUnit()*(trafficRange[1]-trafficRange[0]+1))*hours));
+  // High-volume owner-training traffic tiers. These are fictional visits only;
+  // they never create traffic on the public website or contact real ad platforms.
+  // Sudden Demand occasionally escalates into a larger stress-test event.
+  const megaSurge=scenario==="surge" && randomUnit()<0.05;
+  const trafficRange=scenario==="quiet"?[500,2000]
+    :scenario==="surge"?(megaSurge?[100000,150000]:[25000,75000])
+    :[5000,15000];
+  let visits=Math.max(0,Math.floor((trafficRange[0]+randomUnit()*(trafficRange[1]-trafficRange[0]+1))*hours));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   // One LEFT JOIN loads active campaigns and their eligible posts together.
