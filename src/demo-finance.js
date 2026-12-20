@@ -1,6 +1,10 @@
 const money = value => Number((Number(value || 0)).toFixed(2));
+const demoFinanceSchemaPromises = new WeakMap();
 
 export async function ensureDemoFinanceLedger(db) {
+  const ready = demoFinanceSchemaPromises.get(db);
+  if (ready) return ready;
+  const pending = (async () => {
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS pp_demo_finance_ledger (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -16,6 +20,12 @@ export async function ensureDemoFinanceLedger(db) {
   `).run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_finance_comp_date_idx ON pp_demo_finance_ledger(competition_key,created_at,id)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_finance_type_category_idx ON pp_demo_finance_ledger(entry_type,category)").run();
+  })().catch(error => {
+    demoFinanceSchemaPromises.delete(db);
+    throw error;
+  });
+  demoFinanceSchemaPromises.set(db,pending);
+  return pending;
 }
 
 export async function postDemoFinanceEntry(db, entry) {
@@ -41,7 +51,8 @@ export async function syncDemoPawFundAllocation(db, competitionKey, createdAt = 
       COALESCE(SUM(CASE WHEN entry_type='income' THEN amount ELSE 0 END),0) AS income,
       COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount ELSE 0 END),0) AS expenses,
       COALESCE(SUM(CASE WHEN entry_type='allocation' AND category='paw_fund' THEN amount ELSE 0 END),0) -
-      COALESCE(SUM(CASE WHEN entry_type='allocation_reversal' AND category='paw_fund' THEN amount ELSE 0 END),0) AS allocated
+      COALESCE(SUM(CASE WHEN entry_type='allocation_reversal' AND category='paw_fund' THEN amount ELSE 0 END),0) AS allocated,
+      COALESCE(MAX(id),0) AS last_id
     FROM pp_demo_finance_ledger WHERE competition_key=?
   `).bind(competitionKey).first();
   const target = money(Math.max(0, Number(totals?.income || 0) - Number(totals?.expenses || 0)) * 0.05);
@@ -49,14 +60,14 @@ export async function syncDemoPawFundAllocation(db, competitionKey, createdAt = 
   const delta = money(target - current);
   if (delta > 0) {
     await postDemoFinanceEntry(db, {
-      entryKey: "paw-fund-accrual:" + competitionKey + ":" + target.toFixed(2),
+      entryKey: "paw-fund-adjustment:" + competitionKey + ":" + (Number(totals?.last_id || 0) + 1),
       competitionKey, entryType: "allocation", category: "paw_fund", amount: delta,
       description: "5% demo Mission Paw Fund allocation from positive competition profit.",
       sourceKey: competitionKey, createdAt
     });
   } else if (delta < 0) {
     await postDemoFinanceEntry(db, {
-      entryKey: "paw-fund-reversal:" + competitionKey + ":" + target.toFixed(2),
+      entryKey: "paw-fund-adjustment:" + competitionKey + ":" + (Number(totals?.last_id || 0) + 1),
       competitionKey, entryType: "allocation_reversal", category: "paw_fund", amount: Math.abs(delta),
       description: "Adjustment to the 5% demo Mission Paw Fund allocation after a finance correction.",
       sourceKey: competitionKey, createdAt
