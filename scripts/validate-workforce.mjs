@@ -84,9 +84,15 @@ const financeSource = readFileSync(new URL("../src/demo-finance.js", import.meta
 assert.ok(financeSource.includes("pp_demo_finance_ledger") && financeSource.includes("entry_key TEXT NOT NULL UNIQUE"), "Demo finance must use a uniquely keyed append-only ledger.");
 assert.ok(financeSource.includes("allocation_reversal") && financeSource.includes("syncDemoPawFundAllocation"), "Paw Fund changes must be recorded as auditable adjustments, not overwritten totals.");
 assert.ok(financeSource.includes("getDemoFinanceReport") && financeSource.includes("retained_profit"), "Demo finance must provide consolidated and per-competition ledger totals.");
+assert.ok(financeSource.includes("'settlement'") && financeSource.includes("prize_reserve") && financeSource.includes("cash_available"), "Finance reporting must separate prize payouts, outstanding reserves and cash available from profit.");
+assert.ok(financeSource.includes("businessAdjustments.expenses") && financeSource.includes("totals.pre_allocation_profit"), "Business-wide overheads must reduce consolidated profit and cash availability.");
 assert.ok(financeSource.includes("entry_type='expense'") && financeSource.includes("entry_type='income'"), "Demo reporting must distinguish revenue from expenses.");
 assert.ok(demoSource.includes('entryKey:"sale:"+orderKey') && demoSource.includes('entryKey:"payment-fee:"+orderKey'), "Every simulated order must create idempotent sales and payment-fee ledger entries.");
-assert.ok(demoSource.includes('entryKey:"prize-accrual:"+orderKey') && demoSource.includes('entryKey:"operating-accrual:"+orderKey'), "Every simulated order must accrue prize commitments and operating costs exactly once.");
+assert.ok(demoSource.includes('entryKey:"prize-accrual:"+orderKey') && demoSource.includes('entryKey:"operating-cycle:"+key+":"+comp.competition_key'), "Ticket orders must accrue prize commitments and trading-cycle overhead must be recorded against competitions.");
+assert.ok(demoSource.includes('entryKey:"marketing-spike:"+key+":"+comp.competition_key'), "Additional simulated advertising spend must be recorded in the finance ledger.");
+assert.ok(demoSource.includes('entryType:"settlement",category:"prize_settlement"') && demoSource.includes('prize-settlement:instant:') && demoSource.includes('prize-settlement:main:'), "Instant and main prize payouts must be recorded as settlements without double-counting prize expenses.");
+assert.ok(demoSource.includes('prize-award-accrual:instant:') && demoSource.includes('ticketsSoldAfterOrder'), "Early instant-win awards must bring prize-cost accrual up to the amount already awarded.");
+assert.ok(demoSource.includes("prizeMix") && demoSource.includes("noInstantWinCount") && demoSource.includes('£444 Cash Prize'), "Competition proposals must reconcile multiple prize tiers and no-instant-win ticket counts.");
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
 assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
 assert.ok(financeSource.includes('row.competition_key === "__business__"') && demoSource.includes('"__business__"'), "Business-wide Paw Fund top-ups must remain separate from individual competition accounts.");
@@ -117,6 +123,9 @@ assert.ok(workerSource.includes("window.setInterval(refresh,10000)"), "The priva
 assert.ok(workerSource.includes("UPDATE competitions SET status='archived' WHERE id = ?") && !workerSource.includes("DELETE FROM competitions WHERE id = ?"), "Removing a finished competition must archive it instead of deleting its ticket and financial history.");
 assert.ok(workerSource.includes("Finance transactions are permanent and cannot be deleted") && workerSource.includes("Permanent record"), "The Admin finance ledger must not offer silent transaction deletion.");
 assert.ok(workerSource.includes("Append-only demo business ledger") && workerSource.includes("ledgerRows.map"), "Admin HQ must display the overall demo ledger and individual competition results.");
+assert.ok(workerSource.includes("Prize reserve outstanding") && workerSource.includes("Cash available after reserves") && workerSource.includes("x.prizes_paid"), "Admin finance mirror must show prize reserves, settlements and cash available across the business.");
+assert.ok(workerSource.includes("noInstant+\" tickets with no instant-win prize") && workerSource.includes("instantCount"), "The demo storefront must show instant-win and no-instant-win ticket counts.");
+
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
 assert.ok(workerSource.includes("adminWritesInFlight===0") && workerSource.includes("requestEpoch===adminCacheEpoch"), "Admin cache must bypass writes and discard stale in-flight reads.");
