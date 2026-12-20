@@ -423,7 +423,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       }
       await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      cyclePrizeAccrual+=prizeAccrual;
     }
     remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
     const soldNow=sold+(actualTickets-compStartTickets);
