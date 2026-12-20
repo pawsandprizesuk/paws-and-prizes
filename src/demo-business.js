@@ -502,6 +502,19 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   }
   // Reconcile the 5% Paw Fund once against the complete business-wide result for this cycle.
   await syncDemoPawFundAllocation(db,"__business__",nowIso());
+  // Persist headline simulator state from the same authoritative ledger used by Admin HQ.
+  const financeAfterTick=await getDemoFinanceReport(db);
+  s.sales=financeAfterTick.totals.income;
+  s.operatingResult=financeAfterTick.totals.retained_profit;
+  s.pawFund=financeAfterTick.totals.paw_fund;
+  s.prizeReserve=financeAfterTick.totals.prize_reserve;
+  s.prizesPaid=financeAfterTick.totals.prizes_paid;
+  s.reinvestmentReserve=financeAfterTick.totals.reinvestment_reserve;
+  s.equipmentPurchased=financeAfterTick.totals.equipment_spend;
+  s.paymentFees=Number((financeAfterTick.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0)+Number(financeAfterTick.business_adjustments?.expenses_by_category?.payment_fees||0)).toFixed(2));
+  s.adSpend=Number((financeAfterTick.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0)+Number(financeAfterTick.business_adjustments?.expenses_by_category?.marketing||0)).toFixed(2));
+  s.operatingCosts=Number((financeAfterTick.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0)+Number(financeAfterTick.business_adjustments?.expenses_by_category?.operating_costs||0)).toFixed(2));
+  await saveState(db,s);
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
