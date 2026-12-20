@@ -270,7 +270,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
   // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours. Traffic rates below are per simulated hour.
-  const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
+  // Traffic targets represent a busy online competition business, not a hard ceiling.
+  // Campaign clicks are added on top of the organic/direct visitor baseline below.
+  const visitsPerHour=scenario==="quiet"?300:scenario==="surge"?3000:1200;
   const expectedVisits=visitsPerHour*hours;
   let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
   let socialClicks=0,socialSpend=0;
@@ -314,13 +316,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
+  const conversionRate=scenario==="quiet"?.025:scenario==="surge"?.06:.05;
   let orders=0,ticketCount=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      const quantity=1+Math.floor(roll(key+":basket:"+v)*4);
+      // Baskets vary from single tickets to larger 10, 20 and occasional 25-ticket purchases.
+      const basketRoll=roll(key+":basket:"+v);
+      const quantity=basketRoll<.38?1:basketRoll<.66?2:basketRoll<.83?3:basketRoll<.93?5:basketRoll<.98?10:basketRoll<.995?20:25;
       const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
       buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
       orders++;ticketCount+=quantity;

@@ -37,6 +37,12 @@ assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30 robots must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
+assert.ok(demoSource.includes('scenario==="quiet"?300:scenario==="surge"?3000:1200'), "Demo traffic must model 300 quiet, 1,200 balanced and 3,000 surge visits per simulated hour.");
+assert.ok(demoSource.includes('scenario==="quiet"?.025:scenario==="surge"?.06:.05'), "Demo conversion assumptions must vary by traffic scenario.");
+assert.ok(demoSource.includes('basketRoll<.38?1:basketRoll<.66?2:basketRoll<.83?3:basketRoll<.93?5:basketRoll<.98?10:basketRoll<.995?20:25'), "Demo orders must model varied baskets from one ticket to occasional 25-ticket purchases.");
+assert.ok(demoSource.includes("Math.min(basket.quantity,available.length-cursor)"), "Competition inventory must cap each simulated basket at the remaining available tickets.");
+assert.ok(demoSource.includes("const competitionBaskets=buyerBaskets.filter((_,index)=>index%activeCompetitions.length===compIndex)"), "Simulated orders must be distributed across all open demo competitions.");
+
 const firstCatchup = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.parse("2026-12-18T20:00:00.000Z"));
 assert.deepEqual(firstCatchup, { scheduleSlot: "2026-12-18T20", duplicate: false, hours: 6, pendingCatchupHours: 4 }, "A long outage must catch up in bounded six-hour batches.");
 const secondCatchup = scheduledTickPlan("2026-12-18T20:00:00.000Z", firstCatchup.pendingCatchupHours, Date.parse("2026-12-18T21:00:00.000Z"));
