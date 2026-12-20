@@ -85,7 +85,14 @@ export async function getDemoFinanceReport(db) {
     ORDER BY competition_key,entry_type,category
   `).all();
   const byCompetition = new Map();
+  const businessAdjustments = {paw_fund:0,ledger_entries:0};
   for (const row of rows.results || []) {
+    if (row.competition_key === "__business__") {
+      businessAdjustments.ledger_entries += Number(row.entries || 0);
+      if (row.category === "paw_fund" && row.entry_type === "allocation") businessAdjustments.paw_fund = money(businessAdjustments.paw_fund + Number(row.amount || 0));
+      if (row.category === "paw_fund" && row.entry_type === "allocation_reversal") businessAdjustments.paw_fund = money(businessAdjustments.paw_fund - Number(row.amount || 0));
+      continue;
+    }
     if (!byCompetition.has(row.competition_key)) byCompetition.set(row.competition_key, {
       competition_key: row.competition_key, income: 0, expenses: 0, paw_fund: 0,
       revenue_by_category: {}, expenses_by_category: {}, ledger_entries: 0
@@ -117,5 +124,8 @@ export async function getDemoFinanceReport(db) {
     retained_profit: money(sum.retained_profit + item.retained_profit),
     ledger_entries: sum.ledger_entries + item.ledger_entries
   }), {competitions:0,income:0,expenses:0,paw_fund:0,pre_allocation_profit:0,retained_profit:0,ledger_entries:0});
-  return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions};
+  totals.paw_fund = money(totals.paw_fund + businessAdjustments.paw_fund);
+  totals.retained_profit = money(totals.retained_profit - businessAdjustments.paw_fund);
+  totals.ledger_entries += businessAdjustments.ledger_entries;
+  return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions,business_adjustments:businessAdjustments};
 }
