@@ -310,7 +310,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       if(randomUnit()>=buyChance)continue;
       // Stable fictional identities allow repeat customers across visits/ticks.
       // Most baskets are small, with occasional orders all the way up to 100 tickets.
-      const identityId=randomInt(1,25000);
+      const identityId=randomInt(1,2500);
       const basketRoll=randomUnit();
       const quantity=basketRoll<.45?randomInt(1,5)
         :basketRoll<.70?randomInt(6,15)
