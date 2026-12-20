@@ -14,7 +14,7 @@ const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
 function secureRandomIndex(maxExclusive){
-  if(!Number.isSafeInteger(maxExclusive)||maxExclusive<=0)throw new Error("Random selection requires a positive integer range.");
+  if(!Number.isSafeInteger(maxExclusive)||maxExclusive<=0||maxExclusive>0x100000000)throw new Error("Random selection requires a supported positive integer range.");
   const range=0x100000000,limit=Math.floor(range/maxExclusive)*maxExclusive,buffer=new Uint32Array(1);
   let value;
   do{crypto.getRandomValues(buffer);value=buffer[0];}while(value>=limit);
