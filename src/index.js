@@ -2920,6 +2920,26 @@ export default {
         return json(await demoPublicCompetitions(env.DB));
       }
 
+      // Public, read-only storefront feed. Deliberately omit customer identities,
+      // winner names, private finance JSON and internal timestamps.
+      if (path === "/api/public-demo-competitions" && method === "GET") {
+        if (!env.DB) return json({error:"Demo database is unavailable."},500);
+        const competitions = await demoPublicCompetitions(env.DB);
+        const safe = competitions.map(c => ({
+          competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:c.prize_value,
+          description:c.description,image_url:c.image_url,closing_date:c.closing_date,rules:c.rules,
+          ticket_price:c.ticket_price,ticket_limit:c.ticket_limit,tickets_sold:c.tickets_sold,
+          tickets_remaining:c.tickets_remaining,status:c.status,demo_only:true,
+          ticket_statuses:c.ticket_statuses,
+          winner:c.winner ? {ticket_number:c.winner.ticket_number,prize:c.winner.prize} : null,
+          instant_wins:(c.instant_wins||[]).map(w => ({
+            ticket_number:w.ticket_number,prize_label:w.prize_label,prize_value:w.prize_value,
+            emoji:w.emoji,status:w.status
+          }))
+        }));
+        return json(safe,200,{"Cache-Control":"no-store"});
+      }
+
       if (path === "/demo-competitions" && method === "GET") {
         const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
         if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fdemo-competitions", url.origin),302);
