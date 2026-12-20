@@ -11,6 +11,8 @@ const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const ROBOT_AVATARS={"director":'/assets/robot-avatars/IMG_4724.webp',"competition":'/assets/robot-avatars/IMG_4725.webp',"finance":'/assets/robot-avatars/IMG_4726.webp',"marketing":'/assets/robot-avatars/IMG_4727.webp',"social":'/assets/robot-avatars/IMG_4728.webp',"support":'/assets/robot-avatars/IMG_4729.webp',"website":'/assets/robot-avatars/IMG_4730.webp',"security":'/assets/robot-avatars/IMG_4731.webp',"growth":'/assets/robot-avatars/IMG_4732.webp',"compliance":'/assets/robot-avatars/IMG_4733.webp',"pawfund":'/assets/robot-avatars/IMG_4734.webp',"retention":'/assets/robot-avatars/IMG_4735.webp',"prize_sourcing":'/assets/robot-avatars/IMG_4736.webp',"competition_quality":'/assets/robot-avatars/IMG_4737.webp',"ticket_engine":'/assets/robot-avatars/IMG_4738.webp',"instant_wins":'/assets/robot-avatars/IMG_4739.webp',"draw_integrity":'/assets/robot-avatars/IMG_4740.webp',"member_onboarding":'/assets/robot-avatars/IMG_4741.webp',"pet_profiles":'/assets/robot-avatars/IMG_4742.webp',"community":'/assets/robot-avatars/IMG_4743.webp',"seo_content":'/assets/robot-avatars/IMG_4744.webp',"email_content":'/assets/robot-avatars/IMG_4745.webp',"analytics":'/assets/robot-avatars/IMG_4746.webp',"partnerships":'/assets/robot-avatars/IMG_4747.webp',"prize_fulfilment":'/assets/robot-avatars/IMG_4748.webp',"payment_reconciliation":'/assets/robot-avatars/IMG_4749.webp',"refunds_disputes":'/assets/robot-avatars/IMG_4750.webp',"privacy":'/assets/robot-avatars/IMG_4751.webp',"accessibility":'/assets/robot-avatars/IMG_4752.webp',"reporting":'/assets/robot-avatars/IMG_4753.webp'};
 const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
+const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+const randomInt = (min,max) => min + Math.floor(randomUnit()*(max-min+1));
 const money = n => Math.round(Number(n)||0);
 // Share demo schema setup across requests handled by the same Worker isolate.
 // The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
@@ -41,6 +43,8 @@ async function initializeDemoSchema(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_customers (customer_key TEXT PRIMARY KEY, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, order_count INTEGER NOT NULL DEFAULT 0, ticket_count INTEGER NOT NULL DEFAULT 0, total_spend REAL NOT NULL DEFAULT 0)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_orders (order_key TEXT PRIMARY KEY, customer_key TEXT NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, competition_key TEXT NOT NULL, ticket_quantity INTEGER NOT NULL, amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'paid_demo', created_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_checkout_orders (order_key TEXT PRIMARY KEY, customer_key TEXT NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, total_amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'paid_demo', created_at TEXT NOT NULL)").run();
+  try { await db.prepare("ALTER TABLE pp_demo_orders ADD COLUMN checkout_order_key TEXT NOT NULL DEFAULT ''").run(); } catch {}
   try { await db.prepare("ALTER TABLE pp_demo_entries ADD COLUMN order_key TEXT NOT NULL DEFAULT ''").run(); } catch {}
   await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS pp_demo_ticket_unique ON pp_demo_entries(competition_key,ticket_number)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_entries_order_idx ON pp_demo_entries(order_key)").run();
@@ -57,6 +61,7 @@ async function initializeDemoSchema(db) {
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_campaigns_competition_idx ON pp_demo_campaigns(competition_key)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_posts_campaign_status_id_idx ON pp_demo_posts(campaign_key,status,id)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_competition_idx ON pp_demo_orders(competition_key)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_checkout_idx ON pp_demo_orders(checkout_order_key)").run();
   // The simulator's recent-orders panel sorts by creation time; this lets D1 stop after the newest 30.
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_orders_created_idx ON pp_demo_orders(created_at DESC,order_key)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_tasks_robot_status_idx ON pp_demo_tasks(robot,status)").run();
@@ -71,12 +76,12 @@ async function event(db,key,type,actor,target,message,payload={}) {
 }
 
 const COMPETITION_IDEAS=[
-  {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250,ticketPrice:1.99,ticketLimit:500},
-  {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300,ticketPrice:1.99,ticketLimit:500},
-  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000}
-];
+  {title:"The 4p Mega Cash Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.04,ticketLimit:444444},
+  {title:"The Big £7,500 Cash Draw",prize:"£7,500 cash prize",value:7500,ticketPrice:0.05,ticketLimit:250000},
+  {title:"The £5,000 Lucky Paws Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.09,ticketLimit:111111},
+  {title:"The £5,000 Golden Ticket Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.10,ticketLimit:100000},
+  {title:"The £5,000 Big Win Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.20,ticketLimit:50000}
+ ];
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
   const competitionKey=options.competitionKey||"demo-competition-cycle-"+cycle;
@@ -89,11 +94,11 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const createdAt=nowIso();
   const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2));
   const prizeSets=[
-    [...Array.from({length:10},()=>({label:"Pet Treat Voucher",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"Pet Shop Voucher",value:10,emoji:"🐱"}))],
-    [...Array.from({length:5},()=>({label:"Treat Bundle",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"Grooming Voucher",value:10,emoji:"🐩"})),...Array.from({length:2},()=>({label:"Pet Store Bundle",value:25,emoji:"🐾"}))],
-    Array.from({length:15},(_,i)=>({label:i<5?"Grooming Treat":i<10?"Pet Toy Treat":"Healthy Snack Pack",value:5,emoji:["🐹","🐶","🐱"][i%3]})),
-    [...Array.from({length:5},()=>({label:"Adventure Pet Voucher",value:10,emoji:"🐕"})),...Array.from({length:2},()=>({label:"Adventure Accessories Pack",value:25,emoji:"🦮"}))],
-    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))]
+    [...Array.from({length:20},()=>({label:"£25 Cash Bonus",value:25,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))],
+    [...Array.from({length:20},()=>({label:"£25 Cash Bonus",value:25,emoji:"💷"})),...Array.from({length:10},()=>({label:"£50 Cash Bonus",value:50,emoji:"💷"}))],
+    [...Array.from({length:15},()=>({label:"£25 Cash Bonus",value:25,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))],
+    [...Array.from({length:10},()=>({label:"£50 Cash Bonus",value:50,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))],
+    [...Array.from({length:10},()=>({label:"£50 Cash Bonus",value:50,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))]
   ];
   const instantPrizes=prizeSets[ideaIndex];
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
@@ -101,7 +106,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-    const estimatedOrders=Math.max(1,Math.ceil(tickets/2));
+    const estimatedOrders=Math.max(1,Math.ceil(tickets/16));
     const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
     const marketing=84,operating=84;
     const beforePaw=Number((revenue-totalPrizeCost-fees-marketing-operating).toFixed(2));
@@ -111,7 +116,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:16,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
@@ -253,11 +258,14 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
-  const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours. Traffic rates below are per simulated hour.
-  const visitsPerHour=scenario==="quiet"?18:scenario==="surge"?120:60;
-  const expectedVisits=visitsPerHour*hours;
-  let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
+  // High-volume owner-training traffic tiers. These are fictional visits only;
+  // they never create traffic on the public website or contact real ad platforms.
+  // Sudden Demand occasionally escalates into a larger stress-test event.
+  const megaSurge=scenario==="surge" && randomUnit()<0.05;
+  const trafficRange=scenario==="quiet"?[500,2000]
+    :scenario==="surge"?(megaSurge?[100000,150000]:[25000,75000])
+    :[5000,15000];
+  let visits=Math.max(0,Math.floor((trafficRange[0]+randomUnit()*(trafficRange[1]-trafficRange[0]+1))*hours));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   // One LEFT JOIN loads active campaigns and their eligible posts together.
@@ -298,16 +306,25 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
-  // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
-  let orders=0,ticketCount=0;
+  // Each visit makes its own independent buy / no-buy decision. Conversion is
+  // deliberately uneven, so many visits end without an order.
+  let orders=0,ticketCount=0,newCustomers=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
-    for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      const quantity=1+Math.floor(roll(key+":basket:"+v)*4);
-      const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
-      buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
+    for(let v=0;v<visits;v++){
+      const buyChance=scenario==="quiet"?.002+randomUnit()*.028:scenario==="surge"?.015+randomUnit()*.105:.005+randomUnit()*.075;
+      if(randomUnit()>=buyChance)continue;
+      // Stable fictional identities allow repeat customers across visits/ticks.
+      // Most baskets are small, with occasional orders all the way up to 100 tickets.
+      const identityId=randomInt(1,2500);
+      const basketRoll=randomUnit();
+      const quantity=basketRoll<.45?randomInt(1,5)
+        :basketRoll<.70?randomInt(6,15)
+        :basketRoll<.85?randomInt(16,30)
+        :basketRoll<.95?randomInt(31,60):randomInt(61,100);
+      const person=fakeNames[identityId%fakeNames.length];
+      buyerBaskets.push({visitor:v,name:person,email:"member"+identityId+"@example.test",quantity});
       orders++;ticketCount+=quantity;
     }
   }
@@ -342,46 +359,91 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       occupiedTicketsByCompetition.get(row.competition_key).push(row);
     }
   }
-  let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
-  for(const comp of openComps.results||[]){
-    if(!remainingBuyers.length)break;
+  let actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
+  const activeCompetitions=openComps.results||[];
+  // Prepare an independent, randomly ordered ticket pool for every open competition.
+  // A fictional customer's basket can now contain line items from several competitions.
+  const competitionInventory=new Map();
+  for(const comp of activeCompetitions){
     const occupiedTickets=occupiedTicketsByCompetition.get(comp.competition_key)||[];
-    const sold=occupiedTickets.length,cap=Math.max(0,Number(comp.ticket_limit)-sold);
-    if(!cap)continue;
     const used=new Set(occupiedTickets.map(x=>Number(x.ticket_number)));
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
-    // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
-    let cursor=0;
-    const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
-    for(const basket of remainingBuyers){
-      if(cursor>=available.length)break;
-      const quantity=Math.min(basket.quantity,available.length-cursor);
-      if(quantity<1)continue;
-      const orderKey="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor+"-"+comp.competition_key;
-      const customerKey="demo-customer-"+basket.email.split("@")[0];
-      const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+    for(let i=available.length-1;i>0;i--){
+      const bytes=crypto.getRandomValues(new Uint32Array(1));
+      const j=bytes[0]%(i+1);
+      [available[i],available[j]]=[available[j],available[i]];
+    }
+    competitionInventory.set(comp.competition_key,{
+      comp,available,cursor:0,startSold:occupiedTickets.length,allocated:0,
+      totalPrizeCommitment:Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0)
+    });
+  }
+  for(const basket of buyerBaskets){
+    const candidates=activeCompetitions
+      .map(comp=>competitionInventory.get(comp.competition_key))
+      .filter(item=>item&&item.cursor<item.available.length);
+    if(!candidates.length)break;
+    const maxLines=Math.min(candidates.length,basket.quantity,5);
+    let lineCount=1;
+    if(maxLines>1&&randomUnit()<.72)lineCount=randomInt(2,maxLines);
+    for(let i=candidates.length-1;i>0;i--){
+      const j=randomInt(0,i);
+      [candidates[i],candidates[j]]=[candidates[j],candidates[i]];
+    }
+    const selected=candidates.slice(0,lineCount);
+    const requested=new Map(selected.map(item=>[item.comp.competition_key,1]));
+    for(let remaining=basket.quantity-lineCount;remaining>0;remaining--){
+      const target=selected[randomInt(0,selected.length-1)];
+      requested.set(target.comp.competition_key,requested.get(target.comp.competition_key)+1);
+    }
+    const lines=[];
+    for(const item of selected){
+      const wanted=requested.get(item.comp.competition_key)||0;
+      const quantity=Math.min(wanted,item.available.length-item.cursor);
+      if(quantity>0){
+        lines.push({item,quantity,amount:Number((quantity*Number(item.comp.ticket_price||0)).toFixed(2))});
+      }
+    }
+    if(!lines.length)continue;
+    const totalQuantity=lines.reduce((sum,line)=>sum+line.quantity,0);
+    const totalAmount=Number(lines.reduce((sum,line)=>sum+line.amount,0).toFixed(2));
+    const customerKey="demo-customer-"+basket.email.split("@")[0];
+    const checkoutOrderKey="demo-checkout-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor;
+    const customerInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
+    if(Number(customerInsert?.meta?.changes||0)>0)newCustomers++;
+    const checkoutInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_checkout_orders(order_key,customer_key,customer_name,customer_email,total_amount,status,created_at) VALUES(?,?,?,?,?,?,?)").bind(checkoutOrderKey,customerKey,basket.name,basket.email,totalAmount,"paid_demo",nowIso()).run();
+    if(Number(checkoutInsert?.meta?.changes||0)===0)continue;
+    const checkoutLines=[];
+    for(const line of lines){
+      const {item,quantity,amount}=line,comp=item.comp;
+      const lineOrderKey=checkoutOrderKey+":"+comp.competition_key;
+      await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at,checkout_order_key) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(lineOrderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso(),checkoutOrderKey).run();
       for(let j=0;j<quantity;j++){
-        const ticket=available[cursor++];
-        await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        const ticket=item.available[item.cursor++];
+        await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),lineOrderKey).run();
         const instantWinKey=comp.competition_key+":"+ticket;
         const instantWin=instantWinsByTicket.get(instantWinKey);
         if(instantWin){
           instantWinsByTicket.delete(instantWinKey);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
-          await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
+          await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),checkoutOrderKey,demoOnly:true});
         }
       }
-      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
-      actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      item.allocated+=quantity;
+      cyclePrizeAccrual+=quantity*(item.totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      checkoutLines.push({competitionKey:comp.competition_key,title:comp.title,tickets:quantity,amount});
     }
-    remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
-    const soldNow=sold+(actualTickets-compStartTickets);
+    await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(totalQuantity,totalAmount,customerKey).run();
+    actualOrders++;
+    actualTickets+=totalQuantity;
+    cycleTicketRevenue+=totalAmount;
+    await event(db,"demo-checkout:"+checkoutOrderKey,"demo_checkout_paid","Demo Checkout","Competition Operations","A fictional customer completed one combined demo checkout covering "+checkoutLines.length+" competition(s), "+totalQuantity+" tickets and £"+totalAmount.toFixed(2)+".",{checkoutOrderKey,customerName:basket.name,lines:checkoutLines,totalAmount,demoOnly:true});
+  }
+  // Draw each competition independently when its own ticket inventory is full.
+  for(const item of competitionInventory.values()){
+    const comp=item.comp;
+    const soldNow=item.startSold+item.allocated;
     if(soldNow>=Number(comp.ticket_limit)){
       const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(comp.competition_key).all();
       const pool=eligible.results||[];
@@ -399,9 +461,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const sales=Number(cycleTicketRevenue.toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
   if(actualTickets===0) orders=0;
-  const registrations=orders;
+  const registrations=newCustomers;
   const fees=Number((sales*.015+orders*.20).toFixed(2));
-  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
+  s.visits+=visits;s.customers+=newCustomers;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
   s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.paymentFees=Number((Number(s.paymentFees||0)+fees).toFixed(2));s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
   const periodSurplus=sales-fees-ads-ops-prizes;
   const paw=Math.max(0,periodSurplus)*.05;
@@ -548,6 +610,13 @@ export async function demoPublicCompetitions(db) {
   await schema(db);
   // Restrict public-facing reads to competitions that are actually visible.
   const result=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY id DESC").all();
+  const recentEntryRows=await db.prepare("SELECT competition_key,ticket_number FROM pp_demo_entries WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo')) ORDER BY id DESC LIMIT 1000").all();
+  const recentTicketsByCompetition=new Map();
+  for(const row of recentEntryRows.results||[]){
+    if(!recentTicketsByCompetition.has(row.competition_key))recentTicketsByCompetition.set(row.competition_key,[]);
+    const numbers=recentTicketsByCompetition.get(row.competition_key);
+    if(numbers.length<30)numbers.push(Number(row.ticket_number));
+  }
   const prizeRows=await db.prepare(`
     SELECT 'winner' AS kind,id AS record_id,competition_key,ticket_number,customer_name,prize,drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
@@ -586,6 +655,7 @@ export async function demoPublicCompetitions(db) {
       instant_won:(instantWins.get(c.competition_key)||[]).filter(w=>w.status==="won").map(w=>Number(w.ticket_number)),
       winning:winners.get(c.competition_key)?[Number(winners.get(c.competition_key).ticket_number)]:[]
     },
+    recent_ticket_numbers:(recentTicketsByCompetition.get(c.competition_key)||[]).map(n=>({ticket_number:n,won:(winners.get(c.competition_key)&&Number(winners.get(c.competition_key).ticket_number)===n)||(instantWins.get(c.competition_key)||[]).some(w=>Number(w.ticket_number)===n&&w.status==="won")})),
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
     ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:(entriesByCompetition.get(c.competition_key)||[]).length,
@@ -635,7 +705,7 @@ export async function demoSnapshot(db, stateOverride=null) {
         prize_label,prize_value,emoji,winner_name,winner_email,won_at
       FROM pp_demo_instant_wins
     `).all(),
-    db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
+    db.prepare("SELECT o.*,c.title AS competition_title,co.total_amount AS checkout_total,co.status AS checkout_status FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key LEFT JOIN pp_demo_checkout_orders co ON co.order_key=o.checkout_order_key ORDER BY o.created_at DESC LIMIT 30").all(),
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
     db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
   ]);
@@ -673,11 +743,20 @@ export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
   if(action==="pause") s.status="paused";
   else if(action==="resume") {
+    let runFirstCycle=false;
     if(!s.ownerStarted) {
       s.ownerStarted=true;s.status="running";s.startedAt=nowIso();s.lastTickAt=nowIso();s.trialEndsAt=new Date(Date.now()+30*86400000).toISOString();
-      await event(db,"demo-owner-start:"+s.startedAt,"demo_started","Owner","All departments","Owner explicitly started the 30-day demo trial. The simulation may now run automatically until paused or the trial ends.",{demoOnly:true,ownerStarted:true});
-    } else if(s.trialEndsAt && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
-    else throw new Error("This 30-day demo trial has expired. Use the owner reset control only if you intend to start a fresh trial.");
+      runFirstCycle=true;
+      await event(db,"demo-owner-start:"+s.startedAt,"demo_started","Owner","All departments","Owner explicitly started the 30-day demo trial. The first fictional trading cycle will run immediately; the simulation may then run automatically until paused or the trial ends.",{demoOnly:true,ownerStarted:true});
+    } else if(s.trialEndsAt && Date.now()<Date.parse(s.trialEndsAt)) {
+      s.status="running";
+      // Recover an already-started demo that has never completed a trading cycle.
+      // The zero-activity guard makes this a one-time catch-up, not repeat sales on resume.
+      runFirstCycle=Number(s.simulatedHours||0)===0&&Number(s.visits||0)===0&&Number(s.orders||0)===0;
+    } else throw new Error("This 30-day demo trial has expired. Use the owner reset control only if you intend to start a fresh trial.");
+    await saveState(db,s);
+    if(runFirstCycle) return await demoTick(db,"manual",s);
+    return s;
   }
   else if(action==="robot_control") {
     const robotId=String(value?.robot_id||""),mode=String(value?.mode||"");
@@ -850,7 +929,7 @@ export async function demoControl(db,action,value,requestId) {
     return await demoTick(db,"manual");
   }
   else if(action==="reset") {
-    await db.prepare("DELETE FROM pp_demo_withdrawals").run();await db.prepare("DELETE FROM pp_demo_robot_controls").run();await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
+    await db.prepare("DELETE FROM pp_demo_withdrawals").run();await db.prepare("DELETE FROM pp_demo_robot_controls").run();await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_checkout_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
     const fresh=await getState(db);
     fresh.competitionCreationPaused=true;fresh.ownerStarted=false;fresh.status="paused";fresh.startedAt=null;fresh.lastTickAt=null;fresh.trialEndsAt=null;
     await saveState(db,fresh);
