@@ -30,13 +30,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/index.js src/demo-business.js src/demo-finance.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs; do
+          for file in src/index.js src/demo-business.js src/demo-finance.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs scripts/test-demo-finance.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
 
       - name: Validate all robot role contracts
         run: node scripts/validate-workforce.mjs
+
+      - name: Test demo finance reconciliation
+        run: node scripts/test-demo-finance.mjs
 
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
