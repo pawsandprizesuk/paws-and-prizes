@@ -936,7 +936,7 @@ export async function demoControl(db,action,value,requestId) {
     const currentFinance=await getDemoFinanceReport(db);
     const available=Math.max(0,Number(currentFinance.totals.unallocated_retained_profit??currentFinance.totals.retained_profit??0));
     if(rounded>available) throw new Error("That is more than the unallocated simulated retained profit. You can contribute up to "+available.toFixed(2)+".");
-    s.operatingResult=Math.round((available-rounded)*100)/100;
+    s.operatingResult=Math.round((Number(currentFinance.totals.retained_profit||0)-rounded)*100)/100;
     s.pawFund=Math.round((Number(s.pawFund||0)+rounded)*100)/100;
     s.manualPawFund=Math.round((Number(s.manualPawFund||0)+rounded)*100)/100;
     s.lastPawContributionRequestId=requestId;
@@ -993,7 +993,9 @@ export async function demoControl(db,action,value,requestId) {
     if(expectedState!==JSON.stringify(s))throw new Error("The demo figures changed. Refresh the dashboard and try again.");
     const currentFinance=await getDemoFinanceReport(db);
     const available=Math.max(0,Number(currentFinance.totals.reinvestment_reserve||0));
+    const backedCash=Math.max(0,Number(currentFinance.totals.cash_available||0)+available);
     if(rounded>available)throw new Error("That is more than the equipment reserve. You can record up to "+available.toFixed(2)+".");
+    if(rounded>backedCash)throw new Error("The current simulated cash position does not cover that purchase after prize reserves and other commitments. Available backed cash is "+backedCash.toFixed(2)+".");
     s.reinvestmentReserve=Number((available-rounded).toFixed(2));
     s.equipmentPurchased=Number((Number(s.equipmentPurchased||0)+rounded).toFixed(2));
     s.lastEquipmentPurchaseRequestId=requestId;
