@@ -91,10 +91,14 @@ export async function getDemoFinanceReport(db) {
     competition_key:row.competition_key,title:row.title,status:row.status,income:0,expenses:0,paw_fund:0,prizes_paid:0,
     revenue_by_category:{},expenses_by_category:{},ledger_entries:0
   }]));
-  const businessAdjustments = {paw_fund:0,ledger_entries:0};
+  const businessAdjustments = {paw_fund:0,expenses:0,expenses_by_category:{},ledger_entries:0};
   for (const row of rows.results || []) {
     if (row.competition_key === "__business__") {
       businessAdjustments.ledger_entries += Number(row.entries || 0);
+      if (row.entry_type === "expense") {
+        businessAdjustments.expenses = money(businessAdjustments.expenses + Number(row.amount || 0));
+        businessAdjustments.expenses_by_category[row.category] = money((businessAdjustments.expenses_by_category[row.category]||0)+Number(row.amount||0));
+      }
       if (row.category === "paw_fund" && row.entry_type === "allocation") businessAdjustments.paw_fund = money(businessAdjustments.paw_fund + Number(row.amount || 0));
       if (row.category === "paw_fund" && row.entry_type === "allocation_reversal") businessAdjustments.paw_fund = money(businessAdjustments.paw_fund - Number(row.amount || 0));
       continue;
@@ -141,10 +145,12 @@ export async function getDemoFinanceReport(db) {
     cash_available: money(sum.cash_available + item.cash_available),
     ledger_entries: sum.ledger_entries + item.ledger_entries
   }), {competitions:0,income:0,expenses:0,paw_fund:0,pre_allocation_profit:0,retained_profit:0,prizes_paid:0,prize_reserve:0,cash_received:0,cash_spent:0,cash_available:0,ledger_entries:0});
+  totals.expenses = money(totals.expenses + businessAdjustments.expenses);
+  totals.pre_allocation_profit = money(totals.pre_allocation_profit - businessAdjustments.expenses);
   totals.paw_fund = money(totals.paw_fund + businessAdjustments.paw_fund);
-  totals.retained_profit = money(totals.retained_profit - businessAdjustments.paw_fund);
-  totals.cash_spent = money(totals.cash_spent + businessAdjustments.paw_fund);
-  totals.cash_available = money(totals.cash_available - businessAdjustments.paw_fund);
+  totals.retained_profit = money(totals.retained_profit - businessAdjustments.expenses - businessAdjustments.paw_fund);
+  totals.cash_spent = money(totals.cash_spent + businessAdjustments.expenses + businessAdjustments.paw_fund);
+  totals.cash_available = money(totals.cash_available - businessAdjustments.expenses - businessAdjustments.paw_fund);
   totals.ledger_entries += businessAdjustments.ledger_entries;
   return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions,business_adjustments:businessAdjustments};
 }
