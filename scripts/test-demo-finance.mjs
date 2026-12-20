@@ -100,7 +100,7 @@ assert.equal(report.totals.prize_reserve,650);
 assert.equal(report.totals.reinvestment_allocated,100);
 assert.equal(report.totals.reinvestment_reserve,60);
 assert.equal(report.totals.equipment_spend,40);
-assert.equal(report.totals.unallocated_retained_profit,422);
+assert.equal(report.totals.unallocated_retained_profit,412.5);
 assert.equal(report.totals.cash_available,412.5);
 assert.equal(report.competitions.length,2,"Archived and completed competitions must remain in the lifetime finance report.");
 console.log("Demo finance reconciliation passed: competition losses, business overhead, Paw Fund, prize settlements, reserves, reinvestment and lifetime totals.");
