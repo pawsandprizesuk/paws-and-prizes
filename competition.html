@@ -759,6 +759,11 @@
               <span><i class="legend-swatch" style="background:#ffdf70"></i>Available / allocated</span>
               <span><i class="legend-swatch" style="background:#d5d5d5"></i>Winning ticket</span>
             </div>
+            <div class="ticket-map-controls" style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px">
+              <button type="button" id="ticket-prev" class="quantity-button" style="height:auto;padding:7px 12px;font-size:.9rem">Previous</button>
+              <span id="ticket-page-label" class="small-note" style="margin:0"></span>
+              <button type="button" id="ticket-next" class="quantity-button" style="height:auto;padding:7px 12px;font-size:.9rem">Next</button>
+            </div>
             <div id="ticket-map" class="ticket-map" aria-live="polite"></div>
             <p class="small-note" id="ticket-map-note"></p>
             <h3 style="margin-top:22px">Recently allocated numbers</h3>
@@ -818,15 +823,30 @@
       document.getElementById("faq-remaining").textContent = inventory.remaining.toLocaleString("en-GB")+" tickets.";
       document.getElementById("faq-closing").textContent = formatDate(competition.closing_date);
       const ticketMap = document.getElementById("ticket-map");
-      const ticketLimit = Math.min(inventory.total, 250);
+      const pageSize = 250;
+      const pageCount = Math.max(1, Math.ceil(inventory.total / pageSize));
+      let mapPage = 0;
       const ticketStatuses = competition.ticket_statuses || {};
       const winningNumbers = new Set((ticketStatuses.winning || []).map(Number));
-      ticketMap.innerHTML = Array.from({length:ticketLimit}, (_, index) => {
-        const number = index + 1, won = winningNumbers.has(number);
-        return '<span class="ticket-number'+(won?' won':'')+'" title="'+(won?'Winning ticket':'Available or allocated')+'">'+String(number).padStart(String(inventory.total).length,'0')+'</span>';
-      }).join("");
-      document.getElementById("ticket-map-note").textContent =
-        "Showing the first "+ticketLimit.toLocaleString("en-GB")+" of "+inventory.total.toLocaleString("en-GB")+" ticket numbers.";
+      const previousPage = document.getElementById("ticket-prev");
+      const nextPage = document.getElementById("ticket-next");
+      const pageLabel = document.getElementById("ticket-page-label");
+      function renderTicketMap() {
+        const start = mapPage * pageSize + 1;
+        const end = Math.min(inventory.total, start + pageSize - 1);
+        ticketMap.innerHTML = Array.from({length:Math.max(0,end-start+1)}, (_, index) => {
+          const number = start + index, won = winningNumbers.has(number);
+          return '<span class="ticket-number'+(won?' won':'')+'" title="'+(won?'Winning ticket':'Available or allocated')+'">'+String(number).padStart(String(inventory.total).length,'0')+'</span>';
+        }).join("");
+        previousPage.disabled = mapPage === 0;
+        nextPage.disabled = mapPage >= pageCount - 1;
+        pageLabel.textContent = "Page "+(mapPage+1)+" of "+pageCount;
+        document.getElementById("ticket-map-note").textContent =
+          "Showing tickets "+(inventory.total?start.toLocaleString("en-GB"):"0")+"–"+end.toLocaleString("en-GB")+" of "+inventory.total.toLocaleString("en-GB")+".";
+      }
+      previousPage.addEventListener("click", () => { if(mapPage>0){mapPage--;renderTicketMap();} });
+      nextPage.addEventListener("click", () => { if(mapPage<pageCount-1){mapPage++;renderTicketMap();} });
+      renderTicketMap();
       const recent = Array.isArray(competition.recent_ticket_numbers) ? competition.recent_ticket_numbers : [];
       document.getElementById("recent-ticket-list").innerHTML = recent.length
         ? recent.map(entry => {
