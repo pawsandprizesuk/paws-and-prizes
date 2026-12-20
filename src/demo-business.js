@@ -315,6 +315,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const followerExpected=visits*(.012+r*.018)*(scenario==="quiet"?.7:scenario==="surge"?1.5:1)+Number(s.followerRemainder||0);
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
+  const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
+  const ops=Number((hours*(.45+Math.floor(r*6)/100)).toFixed(2));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
   const costPools=openComps.results||[],cycleOperating=Number(Number(ops||0).toFixed(2)),cycleAdSpike=Number(Math.max(0,Number(ads||0)-Number(socialSpend||0)).toFixed(2));
   if(costPools.length){
@@ -358,8 +360,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       orders++;ticketCount+=quantity;
     }
   }
-  const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
-  const ops=Number((hours*(.45+Math.floor(r*6)/100)).toFixed(2));
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
