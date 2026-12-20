@@ -103,7 +103,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-    const estimatedOrders=Math.max(1,Math.ceil(tickets/2));
+    const estimatedOrders=Math.max(1,Math.ceil(tickets/16));
     const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
     const marketing=84,operating=84;
     const beforePaw=Number((revenue-totalPrizeCost-fees-marketing-operating).toFixed(2));
