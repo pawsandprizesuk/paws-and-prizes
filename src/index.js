@@ -3349,11 +3349,11 @@ export default {
 
           if (method === "DELETE") {
             const result = await env.DB.prepare(
-              "DELETE FROM competitions WHERE id = ?"
+              "UPDATE competitions SET status='archived' WHERE id = ?"
             ).bind(id).run();
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
-            await logActivity(env,"Competition deleted","Competition #"+id);
-            return json({ ok: true, id });
+            await logActivity(env,"Competition archived","Competition #"+id+" removed from active competitions; ticket, winner and finance history retained.");
+            return json({ ok: true, id, archived: true, financial_history_retained: true });
           }
 
           return json({ error: "Method not allowed." }, 405, { Allow: "PUT, PATCH, DELETE" });
