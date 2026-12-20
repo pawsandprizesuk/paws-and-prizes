@@ -1160,7 +1160,8 @@ th{background:#10243d;color:#91a9c3}
    <tr><td>2 · Building</td><td>49p</td><td>2,500</td><td>£500</td><td>£1,225</td><td>At least 1 recorded completed draw and £500 ticket-sales income</td></tr>
    <tr><td>3 · Growing</td><td>99p</td><td>5,000</td><td>£1,500</td><td>£4,950</td><td>At least 3 completed draws and £2,500 ticket-sales income</td></tr>
    <tr><td>4 · Established</td><td>99p</td><td>10,000</td><td>£3,000</td><td>£9,900</td><td>At least 5 completed draws and £7,500 ticket-sales income</td></tr>
-   <tr><td>5 · Flagship</td><td>99p</td><td>25,000</td><td>£7,500</td><td>£24,750</td><td>At least 10 completed draws and £20,000 ticket-sales income</td></tr>
+   <tr><td>5 · Headline</td><td>£1.99</td><td>25,000</td><td>£5,000</td><td>£49,750</td><td>At least 10 completed draws and £20,000 ticket-sales income</td></tr>
+   <tr><td>6 · Flagship</td><td>£1.99</td><td>50,000</td><td>£13,000</td><td>£99,500</td><td>At least 20 completed draws and £50,000 ticket-sales income</td></tr>
   </tbody></table></div>
   <p class="small">These are cautious example planning stages, not sales forecasts or guarantees. Ticket-sales income is manually recorded at present and is not automatically verified. A higher stage is only a recommendation; it does not prove demand or affordability.</p>
  </div>
@@ -1808,7 +1809,8 @@ function growthPlannerData(){
  const ticketSales=transactions.filter(t=>t.type==="income"&&String(t.category||"").trim().toLowerCase()==="ticket sales").reduce((n,t)=>n+num(t.amount),0);
  const completed=drawRecords.length;
  let stage=1;
- if(completed>=10&&ticketSales>=20000)stage=5;
+ if(completed>=20&&ticketSales>=50000)stage=6;
+ else if(completed>=10&&ticketSales>=20000)stage=5;
  else if(completed>=5&&ticketSales>=7500)stage=4;
  else if(completed>=3&&ticketSales>=2500)stage=3;
  else if(completed>=1&&ticketSales>=500)stage=2;
@@ -1817,7 +1819,8 @@ function growthPlannerData(){
   2:{price:0.49,quantity:2500,prize:500,name:"Building"},
   3:{price:0.99,quantity:5000,prize:1500,name:"Growing"},
   4:{price:0.99,quantity:10000,prize:3000,name:"Established"},
-  5:{price:0.99,quantity:25000,prize:7500,name:"Flagship"}
+  5:{price:1.99,quantity:25000,prize:5000,name:"Headline"},
+  6:{price:1.99,quantity:50000,prize:13000,name:"Flagship"}
  };
  const plan=plans[stage];
  const completedReason=completed+" completed draw"+(completed===1?"":"s")+" recorded";
@@ -2257,7 +2260,7 @@ async function buildGrowthCompetitionDraft(){
  try{
   const g=growthPlannerData(),p=g.plan;
   openComp(null);
-  $("cTitle").value=["The Little Paws Big Win","The Paws & Prizes Cash Club","The Golden Paw Giveaway","The Pawsome Prize Party","The Golden Paw Mega Giveaway"][g.stage-1];
+  $("cTitle").value=["The Little Paws Big Win","The Paws & Prizes Cash Club","The Golden Paw Giveaway","The Pawsome Prize Party","The Golden Paw Headline Draw","The Golden Paw Mega Giveaway"][g.stage-1];
   $("cTheme").value="DEMO PREVIEW · Growth Planner Stage "+g.stage;
   $("cDescription").value="DEMO PREVIEW ONLY — This competition has been prepared by the Paws & Prizes Growth Planner for private website testing. It is not open for entry. No tickets can be purchased, no payments are accepted and no real prize is being offered. Prize package: £100 grand prize, two £25 prizes and five £10 prizes in the starter example. The prize breakdown and artwork are editable in Admin.";
   const prizeLines=g.stage===1?"£100 grand prize + 2 × £25 cash prizes + 5 × £10 cash prizes (8 demo prize positions)":
