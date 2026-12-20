@@ -2884,9 +2884,15 @@ export default {
 
       // Public pages stay hidden until the owner deliberately launches the website.
       if (path === "/competition.html") {
-        await ensureTables(env);
-        const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
-        if (mode?.setting_value !== "live") return page(maintenancePage());
+        const previewMode = url.searchParams.get("preview") === "1";
+        if (previewMode) {
+          const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+          if (!ok) return Response.redirect(new URL("/admin/login?return_to=%2Fcompetition.html", url.origin), 302);
+        } else {
+          await ensureTables(env);
+          const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+          if (mode?.setting_value !== "live") return page(maintenancePage());
+        }
       }
 
       // Public website content is editable from the private admin dashboard.
@@ -2919,9 +2925,21 @@ export default {
       // Public website can only retrieve published competitions after launch.
       if (path === "/api/competitions" && method === "GET") {
         await ensureTables(env);
-        const result = await env.DB.prepare(
-          "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
-        ).all();
+        const previewMode = url.searchParams.get("preview") === "1";
+        let result;
+        if (previewMode) {
+          const ok = !!env.SESSION_SECRET && await validSession(request, env.SESSION_SECRET);
+          if (!ok) return json({error:"Admin session required for competition preview."},401);
+          const previewId = Number(url.searchParams.get("id"));
+          if (!Number.isInteger(previewId) || previewId < 1) return json({error:"Choose a valid competition to preview."},400);
+          result = await env.DB.prepare(
+            "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' GROUP BY competition_id) e ON e.competition_id=c.id WHERE c.id=?"
+          ).bind(previewId).all();
+        } else {
+          result = await env.DB.prepare(
+            "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
+          ).all();
+        }
         const competitions = result.results || [];
         if (!competitions.length) return json([]);
         const ids = competitions.map(c => Number(c.id)).filter(Number.isInteger);
