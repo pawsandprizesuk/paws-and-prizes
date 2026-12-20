@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
 import { ROBOT_ROLES } from "../src/robot-registry.js";
 import { scheduledTickPlan } from "../src/demo-business.js";
 
@@ -115,6 +116,11 @@ assert.ok(demoSource.includes("liveFinanceTotals.revenue=ledgerTotals.income") &
 assert.ok(demoSource.includes("const financeLedger=await getDemoFinanceReport(db)") && demoSource.includes("financeLedger,serverTime"), "Robot HQ snapshots must expose the consolidated and individual ledger report.");
 assert.ok(demoSource.includes('entriesByCompetition.get(c.competition_key)||[]).length'), "Demo ticket remaining must derive from the same canonical ticket-entry set as tickets sold.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+const demoStorefrontStart=workerSource.indexOf("const storefront = `");
+const demoStorefrontScriptStart=workerSource.indexOf("<script>",demoStorefrontStart)+8;
+const demoStorefrontScriptEnd=workerSource.indexOf("</script>",demoStorefrontScriptStart);
+assert.ok(demoStorefrontStart>=0&&demoStorefrontScriptStart>=8&&demoStorefrontScriptEnd>demoStorefrontScriptStart,"The private demo storefront script must be present in the Worker page.");
+assert.doesNotThrow(()=>new Script(workerSource.slice(demoStorefrontScriptStart,demoStorefrontScriptEnd)),"The private demo storefront's interactive ticket selector and basket JavaScript must parse successfully.");
 assert.ok(workerSource.includes("Pre-tax / pre-VAT estimate only"), "Admin finance must not present the demo retained result as distributable net profit before tax and VAT configuration.");
 assert.ok(demoSource.includes('action==="business_reinvestment"') && demoSource.includes('action==="equipment_purchase"'), "The owner must be able to allocate retained profit to business growth and record equipment purchases separately.");
 assert.ok(demoSource.includes("backedCash") && demoSource.includes("does not cover that purchase"), "Equipment purchases must be blocked if the cash position cannot cover them after prize and other liabilities.");
