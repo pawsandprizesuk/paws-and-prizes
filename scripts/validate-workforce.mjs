@@ -55,6 +55,10 @@ assert.ok(demoSource.includes("db.batch(taskWrites)") && demoSource.includes("pa
 assert.ok(demoSource.includes("async function getState(db, initialRow=null)") && demoSource.includes("let row=initialRow||await db.prepare"), "The scheduler must reuse its already-read state row.");
 assert.ok(demoSource.includes('action==="paw_contribution"'), "The owner must have a manual Paw Fund contribution control.");
 assert.ok(demoSource.includes('action==="approval"'), "Owner approval decisions must be handled server-side.");
+assert.ok(demoSource.includes("pendingCompetitionKeys") && demoSource.includes("competitionList.filter(c=>pendingCompetitionKeys.has(c.competition_key))"), "Pending competition approvals must remain in the snapshot even when older than the ordinary recent-competition window.");
+assert.ok(demoSource.includes('phoneAlertView.addEventListener("click"') && demoSource.includes("showApprovalPopup(proposal)"), "The phone alert VIEW control must open the pending competition proposal directly.");
+assert.ok(demoSource.includes('pending.find(a=>a.category==="competition_proposal")'), "A pending competition proposal must open automatically when the demo dashboard first loads.");
+assert.ok(demoSource.includes("refreshMissingProposal") && demoSource.includes("needs refreshing"), "A missing competition snapshot must show a recovery action rather than silently ignoring the review click.");
 assert.ok(demoSource.includes("manualPawFund"), "Manual Paw Fund top-ups must be tracked separately.");
 assert.ok(demoSource.includes("createCompetitionDraft"), "Competition Operations must create persistent competition proposals.");
 assert.ok(demoSource.includes("createSocialPack"), "Approved competitions must trigger a Social Media content pack.");
