@@ -164,11 +164,20 @@ async function createSocialPack(db,competitionKey,createdAt){
 }
 async function ensureNextCompetitionDraft(db,state,manual=false){
   if(!manual && state.competitionCreationPaused) return null;
+  // Keep the proposal-to-publication journey strictly one competition at a
+  // time. Existing published competitions may continue selling while the
+  // next proposal is prepared, reviewed and given its final artwork approval.
+  // Manual "extra draft" requests obey the same queue rule as robot automation.
+  const inFlight=await db.prepare(
+    "SELECT id FROM pp_demo_competitions WHERE status IN ('awaiting_owner_review','artwork_pending') LIMIT 1"
+  ).first();
+  if(inFlight) return null;
+  const pendingApproval=await db.prepare(
+    "SELECT id FROM pp_demo_approvals WHERE status='pending' AND category IN ('competition_proposal','competition_artwork') LIMIT 1"
+  ).first();
+  if(pendingApproval) return null;
   const counts=await db.prepare("SELECT COUNT(*) AS total FROM pp_demo_competitions").first();
   const sequence=Number(counts?.total||0)+1;
-  // Each six simulated hours gets its own proposal. Do not hold the whole
-  // competition pipeline behind one pending approval: several competitions
-  // can be reviewed, approved and simulated as selling at the same time.
   // The cycle key makes snapshot refreshes idempotent and prevents duplicates.
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
   const key=manual?"demo-competition-manual-"+Date.now():"demo-competition-cycle-"+cycle;
