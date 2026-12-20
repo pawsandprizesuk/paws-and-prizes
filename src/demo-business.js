@@ -705,7 +705,7 @@ export async function demoSnapshot(db, stateOverride=null) {
         prize_label,prize_value,emoji,winner_name,winner_email,won_at
       FROM pp_demo_instant_wins
     `).all(),
-    db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
+    db.prepare("SELECT o.*,c.title AS competition_title,co.total_amount AS checkout_total,co.status AS checkout_status FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key LEFT JOIN pp_demo_checkout_orders co ON co.order_key=o.checkout_order_key ORDER BY o.created_at DESC LIMIT 30").all(),
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
     db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
   ]);
