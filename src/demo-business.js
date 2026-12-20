@@ -365,19 +365,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
         ORDER BY 3,4
       `).all()
     : {results:[]};
-  const instantWinsByTicket=new Map(),instantPrizeTotalsByCompetition=new Map(),awardedPrizeTotalsByCompetition=new Map(),occupiedTicketsByCompetition=new Map();
+  const instantWinsByTicket=new Map(),occupiedTicketsByCompetition=new Map();
   for(const row of inventoryRows.results||[]){
     if(row.kind==="instant"){
-      instantPrizeTotalsByCompetition.set(row.competition_key,Number(row.total_prize_value||0));
       if(row.status==="available")instantWinsByTicket.set(row.competition_key+":"+row.ticket_number,row);
-      if(row.status==="won")awardedPrizeTotalsByCompetition.set(row.competition_key,Number((Number(awardedPrizeTotalsByCompetition.get(row.competition_key)||0)+Number(row.prize_value||0)).toFixed(2)));
     } else {
       if(!occupiedTicketsByCompetition.has(row.competition_key))occupiedTicketsByCompetition.set(row.competition_key,[]);
       occupiedTicketsByCompetition.get(row.competition_key).push(row);
     }
   }
-  const accruedPrizeRows=await db.prepare("SELECT competition_key,COALESCE(SUM(amount),0) AS accrued FROM pp_demo_finance_ledger WHERE entry_type='expense' AND category='prize_cost' GROUP BY competition_key").all();
-  const accruedPrizeByCompetition=new Map((accruedPrizeRows.results||[]).map(row=>[row.competition_key,Number(row.accrued||0)]));
   let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
@@ -391,9 +387,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     for(let i=available.length-1;i>0;i--){const j=secureRandomIndex(i+1);[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
-    let accruedPrizeCost=Number(accruedPrizeByCompetition.get(comp.competition_key)||0);
-    let awardedPrizeTotal=Number(awardedPrizeTotalsByCompetition.get(comp.competition_key)||0);
     for(const basket of remainingBuyers){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -405,13 +398,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
       const financeAt=nowIso();
       const paymentFee=Number((amount*.015+.20).toFixed(2));
-      const ticketsSoldAfterOrder=sold+(actualTickets-compStartTickets)+quantity;
-      const targetPrizeAccrual=Number((ticketsSoldAfterOrder/Math.max(1,Number(comp.ticket_limit||1))*totalPrizeCommitment).toFixed(2));
-      const prizeAccrual=Number(Math.max(0,targetPrizeAccrual-accruedPrizeCost).toFixed(2));
       await postDemoFinanceEntry(db,{entryKey:"sale:"+orderKey,competitionKey:comp.competition_key,entryType:"income",category:"ticket_sales",amount,description:"Fictional ticket sales recorded against this competition.",sourceKey:orderKey,createdAt:financeAt});
       await postDemoFinanceEntry(db,{entryKey:"payment-fee:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"payment_fees",amount:paymentFee,description:"Simulated payment processing fee using the demo planning assumption.",sourceKey:orderKey,createdAt:financeAt});
-      await postDemoFinanceEntry(db,{entryKey:"prize-accrual:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"prize_cost",amount:prizeAccrual,description:"Pro-rata prize commitment recognised as tickets are sold; not deducted again when fulfilled.",sourceKey:orderKey,createdAt:financeAt});
-      accruedPrizeCost=Number((accruedPrizeCost+prizeAccrual).toFixed(2));
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
@@ -420,19 +408,11 @@ export async function demoTick(db, source="scheduled", initialState=null) {
         if(instantWin){
           instantWinsByTicket.delete(instantWinKey);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
-          awardedPrizeTotal=Number((awardedPrizeTotal+Number(instantWin.prize_value||0)).toFixed(2));
-          const awardAccrual=Number(Math.max(0,awardedPrizeTotal-accruedPrizeCost).toFixed(2));
-          if(awardAccrual>0){
-            await postDemoFinanceEntry(db,{entryKey:"prize-award-accrual:instant:"+instantWin.id,competitionKey:comp.competition_key,entryType:"expense",category:"prize_cost",amount:awardAccrual,description:"Additional prize-cost accrual because this instant-win prize was awarded before the proportional ticket-sales reserve had fully accrued.",sourceKey:String(instantWin.id),createdAt:nowIso()});
-            accruedPrizeCost=Number((accruedPrizeCost+awardAccrual).toFixed(2));
-            cyclePrizeAccrual+=awardAccrual;
-          }
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
       await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=prizeAccrual;
     }
     remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
     const soldNow=sold+(actualTickets-compStartTickets);
