@@ -1622,13 +1622,26 @@ function noticeNewApprovals(approvals){if(!Array.isArray(approvals))return;const
 function closeModal(id){$(id).classList.remove("open");}
 document.querySelectorAll("[data-close-modal]").forEach(b=>b.addEventListener("click",()=>closeModal(b.dataset.closeModal)));
 function openRobot(id){const r=currentDemoData?.robots?.find(x=>x.id===id);if(!r)return;const tasks=(currentDemoData.tasks||[]).filter(t=>t.robot===id);const events=(currentDemoData.events||[]).filter(e=>[e.actor,e.target].some(v=>String(v||"").toLowerCase().includes(String(r.name||"").replace(/ robot$/i,"").toLowerCase())||String(v||"").toLowerCase().includes(String(id).toLowerCase())));const paused=r.status==="paused";$("robotModalTitle").textContent=r.name;$("robotModalBody").innerHTML='<div class="modal-section"><h3>WHAT IT IS DOING NOW</h3><p>'+safe(r.currentTask||"Waiting for its next task")+'</p><p>Status: <b>'+safe(String(r.status).toUpperCase())+'</b></p></div><div class="modal-section"><h3>MANUAL ROBOT CONTROLS</h3><p>Pause this robot without stopping the rest of the simulated business.</p><div class="controls">'+(paused?'<button class="btn primary" data-robot-mode="resume">▶ Resume robot</button>':'<button class="btn" data-robot-mode="pause_1m">Ⅱ Pause for 1 minute</button><button class="btn" data-robot-mode="pause">Ⅱ Pause until I resume</button>')+'</div><p class="fine">These controls affect only this robot in the fictional simulation. No live business actions are enabled.</p></div><div class="modal-section"><h3>TASK HISTORY</h3>'+(tasks.length?tasks.slice(0,12).map(t=>'<p><b>'+safe(t.title)+'</b> · '+safe(t.status)+'<br>'+safe(t.details||"")+'</p>').join(""):'<p>No recorded tasks for this robot yet. Its work appears here as tasks are assigned.</p>')+'</div><div class="modal-section"><h3>RECENT HAND-OVERS & ACTIVITY</h3>'+(events.length?events.slice(0,12).map(e=>'<p><b>'+safe(e.actor)+' → '+safe(e.target)+'</b><br>'+safe(e.message)+'<br><small>'+new Date(e.created_at).toLocaleString()+'</small></p>').join(""):'<p>No direct hand-offs recorded yet.</p>')+'</div>';$("robotModal").classList.add("open");$("robotModalBody").querySelectorAll("[data-robot-mode]").forEach(button=>button.addEventListener("click",async()=>{const mode=button.dataset.robotMode;button.disabled=true;await control("robot_control",{robot_id:id,mode});if(currentDemoData)openRobot(id);}));}
-function showApprovalPopup(a){
+async function showApprovalPopup(a){
  if(!a||a.status!=="pending")return;
  activeApprovalId=Number(a.id);
  const key=String(a.approval_key||"");
  if(key.startsWith("competition:")){
-  const comp=(currentDemoData?.competitions||[]).find(x=>x.competition_key===key.slice(12));
-  if(!comp)return;
+  let comp=(currentDemoData?.competitions||[]).find(x=>x.competition_key===key.slice(12));
+  // Approval rows and competition rows are fetched together, but a newly-created
+  // proposal can briefly be absent from the first snapshot. Retry against a fresh
+  // snapshot instead of silently consuming the notification and losing the popup.
+  if(!comp){
+   try{currentDemoData=await api("/api/admin/demo/state");comp=(currentDemoData?.competitions||[]).find(x=>x.competition_key===key.slice(12));}catch(error){}
+  }
+  if(!comp){
+   $("approvalModalTitle").textContent="Competition proposal not loaded";
+   $("approvalModalBody").innerHTML='<div class="modal-section"><p>The approval request is still waiting, but its competition details have not arrived yet. Nothing has been approved or published.</p><p class="fine">Try loading the proposal again. Your pending approval remains in the queue.</p></div>';
+   $("approvalModalActions").innerHTML='<button class="btn primary" type="button" id="retryCompetitionProposal">Try again</button>';
+   $("approvalModal").classList.add("open");
+   $("retryCompetitionProposal").onclick=()=>showApprovalPopup(a);
+   return false;
+  }
   const plan=(()=>{try{return JSON.parse(comp.financial_json||"{}")}catch{return {}}})();
   const compFinance=(currentDemoData?.competitionFinance||[]).find(x=>x.competition_key===comp.competition_key);
   const instantWins=compFinance?.instant_wins||[];
@@ -1646,12 +1659,12 @@ function showApprovalPopup(a){
   $("approveProposal").disabled=!photoSaved;
   $("approveProposal").onclick=async()=>{if(!imageData||!photoSaved){alert("Add your competition photo and tap Save edits & photo before approving.");return;}try{await api("/api/admin/demo/control",{action:"competition_edit",value:{id:comp.id,title:$("proposalTitle").value,prize:$("proposalPrize").value,prize_value:$("proposalPrizeValue").value,ticket_price:$("proposalTicketPrice").value,ticket_limit:$("proposalTicketLimit").value,description:$("proposalDescription").value,closing_date:$("proposalClosingDate").value,rules:$("proposalRules").value,image_url:imageData}});await api("/api/admin/demo/control",{action:"approval",value:{id:activeApprovalId,decision:"approved"}});activeApprovalId=null;closeModal("approvalModal");await refresh();}catch(e){alert(e.message)}};
   $("rejectProposal").onclick=()=>decidePopupApproval("rejected");
-  $("approvalModal").classList.add("open");return;
+  $("approvalModal").classList.add("open");return true;
  }
  $("approvalModalTitle").textContent=a.title;
  $("approvalModalBody").innerHTML='<div class="modal-section"><h3>WHY THE ROBOTS NEED YOU</h3><p>'+safe(a.details)+'</p></div>';
  $("approvalModalActions").innerHTML='<button class="btn primary" type="button" id="popupApprove">Approve demo only</button><button class="btn" type="button" id="popupReject">Reject</button>';
- $("popupApprove").onclick=()=>decidePopupApproval("approved");$("popupReject").onclick=()=>decidePopupApproval("rejected");$("approvalModal").classList.add("open");
+ $("popupApprove").onclick=()=>decidePopupApproval("approved");$("popupReject").onclick=()=>decidePopupApproval("rejected");$("approvalModal").classList.add("open");return true;
 }
 async function decidePopupApproval(decision){if(!activeApprovalId)return;const id=activeApprovalId;activeApprovalId=null;closeModal("approvalModal");await control("approval",{id,decision});}
 function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
