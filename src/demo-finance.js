@@ -44,37 +44,51 @@ export async function postDemoFinanceEntry(db, entry) {
   return Number(result.meta?.changes || 0) > 0;
 }
 
-export async function syncDemoPawFundAllocation(db, competitionKey, createdAt = new Date().toISOString()) {
+export async function syncDemoPawFundAllocation(db, _competitionKey, createdAt = new Date().toISOString()) {
   await ensureDemoFinanceLedger(db);
-  const totals = await db.prepare(`
-    SELECT
-      COALESCE(SUM(CASE WHEN entry_type='income' THEN amount ELSE 0 END),0) AS income,
-      COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount ELSE 0 END),0) AS expenses,
-      COALESCE(SUM(CASE WHEN entry_type='allocation' AND category='paw_fund' THEN amount ELSE 0 END),0) -
-      COALESCE(SUM(CASE WHEN entry_type='allocation_reversal' AND category='paw_fund' THEN amount ELSE 0 END),0) AS allocated,
-      COALESCE(MAX(id),0) AS last_id
-    FROM pp_demo_finance_ledger WHERE competition_key=?
-  `).bind(competitionKey).first();
-  const target = money(Math.max(0, Number(totals?.income || 0) - Number(totals?.expenses || 0)) * 0.05);
-  const current = money(totals?.allocated || 0);
-  const delta = money(target - current);
-  if (delta > 0) {
-    await postDemoFinanceEntry(db, {
-      entryKey: "paw-fund-adjustment:" + competitionKey + ":" + (Number(totals?.last_id || 0) + 1),
-      competitionKey, entryType: "allocation", category: "paw_fund", amount: delta,
-      description: "5% demo Mission Paw Fund allocation from positive competition profit.",
-      sourceKey: competitionKey, createdAt
-    });
-  } else if (delta < 0) {
-    await postDemoFinanceEntry(db, {
-      entryKey: "paw-fund-adjustment:" + competitionKey + ":" + (Number(totals?.last_id || 0) + 1),
-      competitionKey, entryType: "allocation_reversal", category: "paw_fund", amount: Math.abs(delta),
-      description: "Adjustment to the 5% demo Mission Paw Fund allocation after a finance correction.",
-      sourceKey: competitionKey, createdAt
-    });
+  const [rows,business] = await Promise.all([
+    db.prepare(`
+      SELECT competition_key,
+        COALESCE(SUM(CASE WHEN entry_type='income' THEN amount ELSE 0 END),0) AS income,
+        COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount ELSE 0 END),0) AS expenses,
+        COALESCE(SUM(CASE WHEN entry_type='allocation' AND category='paw_fund' THEN amount ELSE 0 END),0) -
+        COALESCE(SUM(CASE WHEN entry_type='allocation_reversal' AND category='paw_fund' THEN amount ELSE 0 END),0) AS allocated,
+        COALESCE(MAX(id),0) AS last_id
+      FROM pp_demo_finance_ledger
+      WHERE competition_key!='__business__'
+      GROUP BY competition_key
+      ORDER BY competition_key
+    `).all(),
+    db.prepare("SELECT COALESCE(SUM(amount),0) AS expenses FROM pp_demo_finance_ledger WHERE competition_key='__business__' AND entry_type='expense'").first()
+  ]);
+  const competitions=rows.results||[];
+  const totalBeforeAllocation=money(competitions.reduce((sum,row)=>sum+Number(row.income||0)-Number(row.expenses||0),0)-Number(business?.expenses||0));
+  const positiveCompetitionResults=competitions.reduce((sum,row)=>sum+Math.max(0,Number(row.income||0)-Number(row.expenses||0)),0);
+  const target=money(Math.max(0,totalBeforeAllocation)*0.05);
+  let allocated=0;
+  for(let i=0;i<competitions.length;i++){
+    const row=competitions[i],last=i===competitions.length-1;
+    const positiveResult=Math.max(0,Number(row.income||0)-Number(row.expenses||0));
+    const share=last?money(target-allocated):positiveCompetitionResults>0?money(target*positiveResult/positiveCompetitionResults):0;
+    allocated=money(allocated+share);
+    const current=money(row.allocated||0),delta=money(share-current);
+    if(delta>0){
+      await postDemoFinanceEntry(db,{
+        entryKey:"paw-fund-adjustment:"+row.competition_key+":"+(Number(row.last_id||0)+1),
+        competitionKey:row.competition_key,entryType:"allocation",category:"paw_fund",amount:delta,
+        description:"Pro-rata share of the 5% business-wide demo Mission Paw Fund allocation from positive consolidated profit.",
+        sourceKey:row.competition_key,createdAt
+      });
+    }else if(delta<0){
+      await postDemoFinanceEntry(db,{
+        entryKey:"paw-fund-adjustment:"+row.competition_key+":"+(Number(row.last_id||0)+1),
+        competitionKey:row.competition_key,entryType:"allocation_reversal",category:"paw_fund",amount:Math.abs(delta),
+        description:"Adjustment to the competition's share of the 5% business-wide demo Mission Paw Fund allocation after business-wide profit changed.",
+        sourceKey:row.competition_key,createdAt
+      });
+    }
   }
 }
-
 export async function getDemoFinanceReport(db) {
   await ensureDemoFinanceLedger(db);
   const [rows,competitionRows] = await Promise.all([
