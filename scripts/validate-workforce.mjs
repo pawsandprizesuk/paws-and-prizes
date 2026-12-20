@@ -103,6 +103,7 @@ assert.ok(demoSource.includes("const financeAfterTick=await getDemoFinanceReport
 
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key') || demoSource.includes('entryKey:"marketing-spike:"+key+":"+comp.competition_key'), "Simulated campaign and ad-spike spend must be recorded in the finance ledger.");
 assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
+assert.ok(demoSource.includes("SUM(CASE WHEN status IN ('owner_approved_demo','open_demo','completed_demo','archived_demo') THEN 1 ELSE 0 END) AS published"), "Archived competitions must count as completed in the generator lifecycle so new games can be created afterwards.");
 assert.ok(financeSource.includes('row.competition_key === "__business__"') && demoSource.includes('"__business__"'), "Business-wide Paw Fund top-ups must remain separate from individual competition accounts.");
 assert.ok(demoSource.includes('pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at)'), "Manual Mission Paw Fund contributions must be recorded in the append-only ledger.");
 assert.ok(demoSource.includes("s.operatingResult=ledgerTotals.retained_profit") && demoSource.includes("s.sales=ledgerTotals.income"), "Robot HQ headline sales and retained profit must mirror the authoritative ledger.");
