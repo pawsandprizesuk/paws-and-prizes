@@ -704,9 +704,16 @@ export async function demoControl(db,action,value,requestId) {
     if(!s.ownerStarted) {
       s.ownerStarted=true;s.status="running";s.competitionCreationPaused=false;s.startedAt=nowIso();s.lastTickAt=nowIso();s.trialEndsAt=new Date(Date.now()+30*86400000).toISOString();
       await event(db,"demo-owner-start:"+s.startedAt,"demo_started","Owner","All departments","Owner explicitly started the 30-day demo trial. The simulation may now run automatically until paused or the trial ends.",{demoOnly:true,ownerStarted:true});
-      // Prepare the first pre-made competition immediately on a fresh demo start.
-      // It remains an unpublished proposal and still requires explicit owner approval.
-      await ensureNextCompetitionDraft(db,s,false);
+      // Persist the started state before proposal creation. If Cloudflare/D1 is
+      // temporarily throttled, the next dashboard refresh can safely retry.
+      await saveState(db,s);
+      // Prepare the first pre-made competition immediately; it remains unpublished.
+      const firstProposal=await ensureNextCompetitionDraft(db,s,false);
+      if(!firstProposal){
+        const pending=await db.prepare("SELECT id FROM pp_demo_approvals WHERE status='pending' AND category='competition_proposal' LIMIT 1").first();
+        const inFlight=await db.prepare("SELECT id FROM pp_demo_competitions WHERE status IN ('awaiting_owner_review','artwork_pending') LIMIT 1").first();
+        if(!pending&&!inFlight) throw new Error("The demo started, but its first competition could not be saved. Please retry once; if this repeats, check the Cloudflare D1 usage limit.");
+      }
     } else if(s.trialEndsAt && Date.now()<Date.parse(s.trialEndsAt)) s.status="running";
     else throw new Error("This 30-day demo trial has expired. Use the owner reset control only if you intend to start a fresh trial.");
   }
@@ -1503,7 +1510,29 @@ function noticeNewApprovals(approvals){if(!Array.isArray(approvals))return;const
 
 function closeModal(id){$(id).classList.remove("open");}
 document.querySelectorAll("[data-close-modal]").forEach(b=>b.addEventListener("click",()=>closeModal(b.dataset.closeModal)));
-const phoneAlertView=$("phoneAlert")?.querySelector("a");if(phoneAlertView)phoneAlertView.addEventListener("click",event=>{const pending=(currentDemoData?.approvals||[]).filter(a=>a.status==="pending").sort((a,b)=>Number(b.id)-Number(a.id));const proposal=pending.find(a=>a.category==="competition_proposal")||pending[0];if(proposal){event.preventDefault();showApprovalPopup(proposal);}});
+const phoneAlertView=$("phoneAlert")?.querySelector("a");if(phoneAlertView)phoneAlertView.addEventListener("click",async event=>{
+ event.preventDefault();
+ phoneAlertView.setAttribute("aria-busy","true");
+ try{
+  // Always load a fresh server snapshot: the alert can outlive the data it was rendered from.
+  const fresh=await api("/api/admin/demo/state");
+  render(fresh);
+  const pending=(fresh.approvals||[]).filter(a=>a.status==="pending").sort((a,b)=>Number(b.id)-Number(a.id));
+  const proposal=pending.find(a=>a.category==="competition_proposal")||pending[0];
+  if(proposal){showApprovalPopup(proposal);return;}
+  $("approvalModalTitle").textContent="No pending approval found";
+  $("approvalModalBody").textContent="The latest server check did not return a pending approval. Refresh the HQ in a moment. If you expected a competition proposal, the demo has not saved one yet.";
+  $("approvalModalActions").innerHTML='<button class="btn primary" type="button" id="closeNoApproval">Close</button>';
+  $("approvalModal").classList.add("open");
+  $("closeNoApproval").onclick=()=>closeModal("approvalModal");
+ }catch(error){
+  $("approvalModalTitle").textContent="Could not load approvals";
+  $("approvalModalBody").textContent=error?.message||"The approval list could not be refreshed. Check your connection and try again.";
+  $("approvalModalActions").innerHTML='<button class="btn primary" type="button" id="closeApprovalError">Close</button>';
+  $("approvalModal").classList.add("open");
+  $("closeApprovalError").onclick=()=>closeModal("approvalModal");
+ }finally{phoneAlertView.removeAttribute("aria-busy");}
+});
 function openRobot(id){const r=currentDemoData?.robots?.find(x=>x.id===id);if(!r)return;const tasks=(currentDemoData.tasks||[]).filter(t=>t.robot===id);const events=(currentDemoData.events||[]).filter(e=>[e.actor,e.target].some(v=>String(v||"").toLowerCase().includes(String(r.name||"").replace(/ robot$/i,"").toLowerCase())||String(v||"").toLowerCase().includes(String(id).toLowerCase())));const paused=r.status==="paused";$("robotModalTitle").textContent=r.name;$("robotModalBody").innerHTML='<div class="modal-section"><h3>WHAT IT IS DOING NOW</h3><p>'+safe(r.currentTask||"Waiting for its next task")+'</p><p>Status: <b>'+safe(String(r.status).toUpperCase())+'</b></p></div><div class="modal-section"><h3>MANUAL ROBOT CONTROLS</h3><p>Pause this robot without stopping the rest of the simulated business.</p><div class="controls">'+(paused?'<button class="btn primary" data-robot-mode="resume">▶ Resume robot</button>':'<button class="btn" data-robot-mode="pause_1m">Ⅱ Pause for 1 minute</button><button class="btn" data-robot-mode="pause">Ⅱ Pause until I resume</button>')+'</div><p class="fine">These controls affect only this robot in the fictional simulation. No live business actions are enabled.</p></div><div class="modal-section"><h3>TASK HISTORY</h3>'+(tasks.length?tasks.slice(0,12).map(t=>'<p><b>'+safe(t.title)+'</b> · '+safe(t.status)+'<br>'+safe(t.details||"")+'</p>').join(""):'<p>No recorded tasks for this robot yet. Its work appears here as tasks are assigned.</p>')+'</div><div class="modal-section"><h3>RECENT HAND-OVERS & ACTIVITY</h3>'+(events.length?events.slice(0,12).map(e=>'<p><b>'+safe(e.actor)+' → '+safe(e.target)+'</b><br>'+safe(e.message)+'<br><small>'+new Date(e.created_at).toLocaleString()+'</small></p>').join(""):'<p>No direct hand-offs recorded yet.</p>')+'</div>';$("robotModal").classList.add("open");$("robotModalBody").querySelectorAll("[data-robot-mode]").forEach(button=>button.addEventListener("click",async()=>{const mode=button.dataset.robotMode;button.disabled=true;await control("robot_control",{robot_id:id,mode});if(currentDemoData)openRobot(id);}));}
 function showApprovalPopup(a){
  if(!a||a.status!=="pending")return;
