@@ -374,7 +374,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       occupiedTicketsByCompetition.get(row.competition_key).push(row);
     }
   }
-  let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
+  let remainingBuyers=buyerBaskets.slice(),actualTickets=0,cycleTicketRevenue=0,actualOrders=0;
   for(const comp of openComps.results||[]){
     if(!remainingBuyers.length)break;
     const occupiedTickets=occupiedTicketsByCompetition.get(comp.competition_key)||[];
@@ -429,9 +429,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   }
   orders=actualOrders;
   ticketCount=actualTickets;
-  // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
+  // The full advertised prize commitment is reserved once at owner publication; ticket sales do not charge it again.
   const sales=Number(cycleTicketRevenue.toFixed(2));
-  const prizes=Number(cyclePrizeAccrual.toFixed(2));
+  const prizes=0;
   if(actualTickets===0) orders=0;
   const registrations=orders;
   const fees=Number((sales*.015+orders*.20).toFixed(2));
@@ -442,7 +442,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize commitment was reserved on publication (no duplicate charge this cycle); demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
   // Reconcile both main and instant prize fulfilment from one combined read.
   const pendingPrizeRows=await db.prepare(`
     SELECT 'winner' AS kind,w.id,w.competition_key,w.ticket_number,w.customer_name,w.prize,
