@@ -2098,6 +2098,19 @@ async function loadAll(){
   competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
+let demoFinanceRefreshInFlight=false;
+async function refreshDemoFinanceOnly(){
+ if(demoFinanceRefreshInFlight)return;
+ demoFinanceRefreshInFlight=true;
+ try{
+  const demoState=await api("/api/admin/demo/state");
+  renderDemoFinanceMirror(demoState);
+  renderDemoApprovalQueue(demoState);
+ }catch(error){
+  // A temporary demo-state issue must not interrupt the rest of the Admin dashboard.
+ }finally{demoFinanceRefreshInFlight=false;}
+}
+window.setInterval(refreshDemoFinanceOnly,30000);
 async function refreshPotMovementViews(){
  const [movements,recentActivity]=await Promise.all([
   api("/api/admin/pot-movements"),
