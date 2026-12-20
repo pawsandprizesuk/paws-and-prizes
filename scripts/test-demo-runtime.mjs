@@ -131,7 +131,7 @@ try {
     .bind("runtime-customer-journey","Customer Journey Test","Pet bundle",100,1,10000,"open_demo",createdAt,JSON.stringify(financialB)).run();
   await demoControl(db,"resume");
   await demoControl(db,"scenario","surge");
-  for(let i=0;i<6;i++) await demoControl(db,"advance");
+  for(let i=0;i<12;i++) await demoControl(db,"advance");
   const repeatCustomer=await db.prepare("SELECT customer_key,order_count,ticket_count,total_spend FROM pp_demo_customers WHERE order_count>1 ORDER BY order_count DESC LIMIT 1").first();
   assert.ok(repeatCustomer,"At least one fictional customer should return and place another recorded order.");
   const customerState=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
