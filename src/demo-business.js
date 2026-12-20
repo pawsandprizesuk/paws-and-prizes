@@ -457,7 +457,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
   s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize commitment was reserved on publication (no duplicate charge this cycle); demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
+  const registrations=newCustomerCount;
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} new customers, ${returningOrderCount} returning-customer orders, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize commitment was reserved on publication (no duplicate charge this cycle); demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,returningOrders:returningOrderCount,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
   // Reconcile both main and instant prize fulfilment from one combined read.
   const pendingPrizeRows=await db.prepare(`
     SELECT 'winner' AS kind,w.id,w.competition_key,w.ticket_number,w.customer_name,w.prize,
