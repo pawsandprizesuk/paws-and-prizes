@@ -80,6 +80,16 @@ assert.ok(demoSource.includes("withdrawals:withdrawalRows") && demoSource.includ
 for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfilment_idx","pp_demo_instant_wins_fulfilment_idx"]) {
   assert.ok(demoSource.includes(indexName), "The demo schema must create supporting index " + indexName + ".");
 }
+const financeSource = readFileSync(new URL("../src/demo-finance.js", import.meta.url), "utf8");
+assert.ok(financeSource.includes("pp_demo_finance_ledger") && financeSource.includes("entry_key TEXT NOT NULL UNIQUE"), "Demo finance must use a uniquely keyed append-only ledger.");
+assert.ok(financeSource.includes("allocation_reversal") && financeSource.includes("syncDemoPawFundAllocation"), "Paw Fund changes must be recorded as auditable adjustments, not overwritten totals.");
+assert.ok(financeSource.includes("getDemoFinanceReport") && financeSource.includes("retained_profit"), "Demo finance must provide consolidated and per-competition ledger totals.");
+assert.ok(financeSource.includes("entry_type='expense'") && financeSource.includes("entry_type='income'"), "Demo reporting must distinguish revenue from expenses.");
+assert.ok(demoSource.includes('entryKey:"sale:"+orderKey') && demoSource.includes('entryKey:"payment-fee:"+orderKey'), "Every simulated order must create idempotent sales and payment-fee ledger entries.");
+assert.ok(demoSource.includes('entryKey:"prize-accrual:"+orderKey') && demoSource.includes('entryKey:"operating-accrual:"+orderKey'), "Every simulated order must accrue prize commitments and operating costs exactly once.");
+assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
+assert.ok(demoSource.includes("const financeLedger=await getDemoFinanceReport(db)") && demoSource.includes("financeLedger,serverTime"), "Robot HQ snapshots must expose the consolidated and individual ledger report.");
+assert.ok(demoSource.includes('entriesByCompetition.get(c.competition_key)||[]).length'), "Demo ticket remaining must derive from the same canonical ticket-entry set as tickets sold.");
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 for (const indexName of [
   "idx_finance_transactions_date_id",
@@ -96,6 +106,9 @@ for (const indexName of [
 ]) {
   assert.ok(workerSource.includes(indexName), "The main schema must create supporting index " + indexName + ".");
 }
+assert.ok(workerSource.includes('if (!ok) return json({error:"Admin session required."},401)') && workerSource.includes('return Response.redirect(new URL("/admin/login?return_to=%2Fdemo-competitions"'), "The private demo storefront and its feed must require an authenticated admin session.");
+assert.ok(workerSource.includes("window.setInterval(refresh,10000)"), "The private demo storefront must periodically refresh its sales and prize state.");
+assert.ok(workerSource.includes("Append-only demo business ledger") && workerSource.includes("ledgerRows.map"), "Admin HQ must display the overall demo ledger and individual competition results.");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
 assert.ok(workerSource.includes("adminWritesInFlight===0") && workerSource.includes("requestEpoch===adminCacheEpoch"), "Admin cache must bypass writes and discard stale in-flight reads.");
