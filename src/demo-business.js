@@ -172,7 +172,34 @@ async function ensureNextCompetitionDraft(db,state,manual=false){
   const inFlight=await db.prepare(
     "SELECT id FROM pp_demo_competitions WHERE status IN ('awaiting_owner_review','artwork_pending') LIMIT 1"
   ).first();
-  if(inFlight) return null;
+  if(inFlight) {
+    // Recover a partially-created proposal. Competition rows and instant-win
+    // tickets are written before the approval row; if D1 interrupted that
+    // sequence, the existing in-flight competition must not block its own
+    // approval forever.
+    const proposal=await db.prepare("SELECT competition_key,title,financial_json,status FROM pp_demo_competitions WHERE id=?").bind(inFlight.id).first();
+    if(proposal) {
+      const approvalKey="competition:"+proposal.competition_key;
+      const existingApproval=await db.prepare("SELECT id FROM pp_demo_approvals WHERE approval_key=?").bind(approvalKey).first();
+      if(!existingApproval) {
+        let financial={};
+        try { financial=JSON.parse(proposal.financial_json||"{}"); } catch {}
+        const details="RECOVERED COMPETITION PROPOSAL · "+String(financial.viability||"Not checked")+
+          " at the 70% planning case against the 80% target profit margin. Main prize "+
+          Number(financial.mainPrizeCost||0).toFixed(2)+"; instant-win prizes "+
+          Number(financial.instantPrizeCost||0).toFixed(2)+"; total prize commitment "+
+          Number(financial.totalPrizeCost||0).toFixed(2)+". Maximum gross turnover "+
+          Number(financial.maximumGross||0).toFixed(2)+". The competition and its pre-allocated instant-win tickets already exist. "+
+          "This recovery creates the missing owner approval request only; it does not publish or approve the competition. DEMO ONLY.";
+        await db.prepare("INSERT OR IGNORE INTO pp_demo_approvals(approval_key,category,title,details,status,created_at) VALUES(?,?,?,?,?,?)")
+          .bind(approvalKey,"competition_proposal","Approve demo competition: "+proposal.title,details,"pending",nowIso()).run();
+        await event(db,"approval-recovered:"+proposal.competition_key,"approval_requested","Demo recovery","Owner",
+          "Recovered the missing owner approval request for an existing unpublished competition. No publication or approval was performed.",
+          {competitionKey:proposal.competition_key,demoOnly:true,recovered:true});
+      }
+    }
+    return null;
+  }
   const pendingApproval=await db.prepare(
     "SELECT id FROM pp_demo_approvals WHERE status='pending' AND category IN ('competition_proposal','competition_artwork') LIMIT 1"
   ).first();
