@@ -624,7 +624,7 @@ export async function demoSnapshot(db, stateOverride=null) {
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
   const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
-  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,robotControls]=await Promise.all([
+  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,withdrawalTotalsResult,robotControls]=await Promise.all([
     db.prepare(`
       SELECT 'event' AS kind,id,event_type,actor,target,message,NULL AS robot,NULL AS title,NULL AS status,NULL AS priority,NULL AS details,NULL AS approval_key,NULL AS category,created_at,NULL AS updated_at
       FROM (SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25)
@@ -656,6 +656,7 @@ export async function demoSnapshot(db, stateOverride=null) {
     `).all(),
     db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
+    db.prepare("SELECT COUNT(*) AS requests,COALESCE(SUM(CASE WHEN status='manual_review' THEN amount ELSE 0 END),0) AS manual_review,COALESCE(SUM(CASE WHEN status='approved' THEN amount ELSE 0 END),0) AS approved,COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS paid,SUM(CASE WHEN status IN ('auto_queue','manual_review','approved') THEN 1 ELSE 0 END) AS pending_count FROM pp_demo_withdrawals").first(),
     db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
   ]);
   const activity=activityRows.results||[];
@@ -681,7 +682,11 @@ export async function demoSnapshot(db, stateOverride=null) {
   });
   const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
   const withdrawalRows=withdrawals.results||[];
-  const withdrawalTotals={requests:withdrawalRows.length,manualReview:withdrawalRows.filter(x=>x.status==="manual_review").reduce((n,x)=>n+Number(x.amount||0),0),approved:withdrawalRows.filter(x=>x.status==="approved").reduce((n,x)=>n+Number(x.amount||0),0),paid:withdrawalRows.filter(x=>x.status==="paid").reduce((n,x)=>n+Number(x.amount||0),0),pendingCount:withdrawalRows.filter(x=>["auto_queue","manual_review","approved"].includes(x.status)).length};
+  // Keep the on-screen request list deliberately recent, but calculate headline
+  // totals across the complete ledger so older requests never disappear from
+  // lifetime finance figures when the list grows beyond its 50-row display.
+  const withdrawalTotalsRow=withdrawalTotalsResult||{};
+  const withdrawalTotals={requests:Number(withdrawalTotalsRow.requests||0),manualReview:Number(withdrawalTotalsRow.manual_review||0),approved:Number(withdrawalTotalsRow.approved||0),paid:Number(withdrawalTotalsRow.paid||0),pendingCount:Number(withdrawalTotalsRow.pending_count||0)};
   const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2)),withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
