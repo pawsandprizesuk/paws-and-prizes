@@ -703,7 +703,7 @@ export async function demoSnapshot(db, stateOverride=null) {
   s.adSpend=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
   s.operatingCosts=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
   liveFinanceTotals.expenses=ledgerTotals.expenses;
-  liveFinanceTotals.competitions=ledgerTotals.competitions;
+  liveFinanceTotals.competitions=liveFinance.length;
   liveFinanceTotals.revenue=ledgerTotals.income;
   liveFinanceTotals.pawFund=ledgerTotals.paw_fund;
   liveFinanceTotals.profit=ledgerTotals.retained_profit;
