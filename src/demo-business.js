@@ -559,6 +559,13 @@ export async function demoPublicCompetitions(db) {
   await schema(db);
   // Restrict public-facing reads to competitions that are actually visible.
   const result=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY id DESC").all();
+  const recentEntryRows=await db.prepare("SELECT competition_key,ticket_number FROM pp_demo_entries WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo')) ORDER BY id DESC LIMIT 1000").all();
+  const recentTicketsByCompetition=new Map();
+  for(const row of recentEntryRows.results||[]){
+    if(!recentTicketsByCompetition.has(row.competition_key))recentTicketsByCompetition.set(row.competition_key,[]);
+    const numbers=recentTicketsByCompetition.get(row.competition_key);
+    if(numbers.length<30)numbers.push(Number(row.ticket_number));
+  }
   const prizeRows=await db.prepare(`
     SELECT 'winner' AS kind,id AS record_id,competition_key,ticket_number,customer_name,prize,drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
@@ -597,6 +604,7 @@ export async function demoPublicCompetitions(db) {
       instant_won:(instantWins.get(c.competition_key)||[]).filter(w=>w.status==="won").map(w=>Number(w.ticket_number)),
       winning:winners.get(c.competition_key)?[Number(winners.get(c.competition_key).ticket_number)]:[]
     },
+    recent_ticket_numbers:recentTicketsByCompetition.get(c.competition_key)||[],
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
     ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:(entriesByCompetition.get(c.competition_key)||[]).length,
