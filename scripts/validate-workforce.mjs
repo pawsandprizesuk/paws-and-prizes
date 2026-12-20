@@ -122,7 +122,7 @@ assert.ok(demoSource.includes('syncDemoPawFundAllocation(db,"__business__"'), "P
 
 assert.ok(demoSource.includes("allocateReinvestment") && demoSource.includes("recordEquipmentPurchase") && demoSource.includes("reinvestmentAvailable"), "Robot HQ must expose owner controls and balances for business reinvestment.");
 assert.ok(workerSource.includes("Unallocated retained profit") && workerSource.includes("Business reinvestment reserve"), "Admin HQ must display retained profit and the equipment reserve.");
-assert.ok(workerSource.includes("Sales progress") && workerSource.includes("View instant-win ticket register") && workerSource.includes("r.tickets_sold"), "Admin HQ must show each live competition's ticket progress bar and expandable remaining/won instant-win register.");
+assert.ok(workerSource.includes("Sales progress") && workerSource.includes("View instant-win ticket register") && workerSource.includes("r.tickets_sold") && workerSource.includes("no instant prize"), "Admin HQ must show each live competition's ticket progress bar and expandable remaining/won instant-win register.");
 
 
 for (const indexName of [
