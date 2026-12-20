@@ -92,6 +92,8 @@ assert.ok(demoSource.includes('entryKey:"prize-accrual:"+orderKey') && demoSourc
 assert.ok(demoSource.includes('entryKey:"marketing-spike:"+key+":"+comp.competition_key'), "Additional simulated advertising spend must be recorded in the finance ledger.");
 assert.ok(demoSource.includes('entryType:"settlement",category:"prize_settlement"') && demoSource.includes('prize-settlement:instant:') && demoSource.includes('prize-settlement:main:'), "Instant and main prize payouts must be recorded as settlements without double-counting prize expenses.");
 assert.ok(demoSource.includes('prize-award-accrual:instant:') && demoSource.includes('ticketsSoldAfterOrder'), "Early instant-win awards must bring prize-cost accrual up to the amount already awarded.");
+assert.ok(demoSource.includes("const accruedPrizeRows=await db.prepare") && demoSource.includes("awardedPrizeTotalsByCompetition") && demoSource.includes("accruedPrizeCost=Number((accruedPrizeCost+prizeAccrual)"), "Prize accrual totals must be loaded once and tracked in memory through the trading cycle to avoid repeated D1 reads.");
+assert.ok(!demoSource.includes('SELECT COALESCE(SUM(amount),0) AS accrued FROM pp_demo_finance_ledger WHERE competition_key=?'), "The per-order simulation loop must not rescan the finance ledger for prize accruals.");
 assert.ok(demoSource.includes("prizeMix") && demoSource.includes("noInstantWinCount") && demoSource.includes('£444 Cash Prize'), "Competition proposals must reconcile multiple prize tiers and no-instant-win ticket counts.");
 assert.ok(demoSource.includes("Instant-win prize mix:") && demoSource.includes("All '+num(c.ticket_limit)+' ticket outcomes"), "Owner review must show the generated prize mix and full ticket allocation before approval.");
 assert.ok(demoSource.includes("for(const sellThrough of [0.25,0.5,0.75,1])") && demoSource.includes("forecastBasis:\"pre_tax_pre_vat\""), "The built-in calculator must show 25%, 50%, 75% and 100% sell-through cases and clearly label tax exclusions.");
@@ -142,6 +144,7 @@ assert.ok(workerSource.includes("UPDATE competitions SET status='archived' WHERE
 assert.ok(workerSource.includes("Finance transactions are permanent and cannot be deleted") && workerSource.includes("Permanent record"), "The Admin finance ledger must not offer silent transaction deletion.");
 assert.ok(workerSource.includes("Append-only demo business ledger") && workerSource.includes("ledgerRows.map"), "Admin HQ must display the overall demo ledger and individual competition results.");
 assert.ok(workerSource.includes("Prize reserve outstanding") && workerSource.includes("Cash available after reserves") && workerSource.includes("x.prizes_paid"), "Admin finance mirror must show prize reserves, settlements and cash available across the business.");
+assert.ok(workerSource.includes('"completed_demo","archived_demo"'), "Archived demo competitions must remain visible in individual financial history.");
 assert.ok(workerSource.includes("tickets with no instant-win prize") && workerSource.includes("instantCount"), "The demo storefront must show instant-win and no-instant-win ticket counts.");
 
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
