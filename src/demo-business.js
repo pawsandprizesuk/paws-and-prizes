@@ -606,7 +606,7 @@ export async function demoPublicCompetitions(db) {
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
     ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:(entriesByCompetition.get(c.competition_key)||[]).length,
-    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),status:c.status,
+    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-(entriesByCompetition.get(c.competition_key)||[]).length),status:c.status,
     published_at:c.published_at||c.created_at,winner:winners.get(c.competition_key)||null,
     instant_wins:instantWins.get(c.competition_key)||[],financial:JSON.parse(c.financial_json||"{}"),demo_only:true
   }));
