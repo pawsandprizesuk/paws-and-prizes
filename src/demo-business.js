@@ -11,6 +11,8 @@ const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
 const ROBOT_AVATARS={"director":'/assets/robot-avatars/IMG_4724.webp',"competition":'/assets/robot-avatars/IMG_4725.webp',"finance":'/assets/robot-avatars/IMG_4726.webp',"marketing":'/assets/robot-avatars/IMG_4727.webp',"social":'/assets/robot-avatars/IMG_4728.webp',"support":'/assets/robot-avatars/IMG_4729.webp',"website":'/assets/robot-avatars/IMG_4730.webp',"security":'/assets/robot-avatars/IMG_4731.webp',"growth":'/assets/robot-avatars/IMG_4732.webp',"compliance":'/assets/robot-avatars/IMG_4733.webp',"pawfund":'/assets/robot-avatars/IMG_4734.webp',"retention":'/assets/robot-avatars/IMG_4735.webp',"prize_sourcing":'/assets/robot-avatars/IMG_4736.webp',"competition_quality":'/assets/robot-avatars/IMG_4737.webp',"ticket_engine":'/assets/robot-avatars/IMG_4738.webp',"instant_wins":'/assets/robot-avatars/IMG_4739.webp',"draw_integrity":'/assets/robot-avatars/IMG_4740.webp',"member_onboarding":'/assets/robot-avatars/IMG_4741.webp',"pet_profiles":'/assets/robot-avatars/IMG_4742.webp',"community":'/assets/robot-avatars/IMG_4743.webp',"seo_content":'/assets/robot-avatars/IMG_4744.webp',"email_content":'/assets/robot-avatars/IMG_4745.webp',"analytics":'/assets/robot-avatars/IMG_4746.webp',"partnerships":'/assets/robot-avatars/IMG_4747.webp',"prize_fulfilment":'/assets/robot-avatars/IMG_4748.webp',"payment_reconciliation":'/assets/robot-avatars/IMG_4749.webp',"refunds_disputes":'/assets/robot-avatars/IMG_4750.webp',"privacy":'/assets/robot-avatars/IMG_4751.webp',"accessibility":'/assets/robot-avatars/IMG_4752.webp',"reporting":'/assets/robot-avatars/IMG_4753.webp'};
 const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
+const randomUnit = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+const randomInt = (min,max) => min + Math.floor(randomUnit()*(max-min+1));
 const money = n => Math.round(Number(n)||0);
 // Share demo schema setup across requests handled by the same Worker isolate.
 // The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
@@ -253,11 +255,10 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
-  const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours. Traffic rates below are per simulated hour.
-  const visitsPerHour=scenario==="quiet"?45:scenario==="surge"?300:150;
-  const expectedVisits=visitsPerHour*hours;
-  let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
+  // Traffic changes every tick rather than using a fixed visitors-per-hour target.
+  // Visits are sessions, so the same fictional person may return without buying.
+  const trafficRange=scenario==="quiet"?[20,110]:scenario==="surge"?[180,550]:[50,300];
+  const visits=Math.max(0,Math.floor((trafficRange[0]+randomUnit()*(trafficRange[1]-trafficRange[0]+1))*hours));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   // One LEFT JOIN loads active campaigns and their eligible posts together.
@@ -298,24 +299,25 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
-  // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const conversionRate=scenario==="quiet"?.02:scenario==="surge"?.075:.04;
-  let orders=0,ticketCount=0;
+  // Each visit makes its own independent buy / no-buy decision. Conversion is
+  // deliberately uneven, so many visits end without an order.
+  let orders=0,ticketCount=0,newCustomers=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
-    for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      // Vary fictional basket sizes: frequent small orders, regular medium
-      // orders and occasional larger orders up to 20 tickets.
-      // Each basket is one order; customer, order and ticket totals stay distinct.
-      const basketRoll=roll(key+":basket:"+v);
-      const quantity=basketRoll<.45
-        ? 1+Math.floor(roll(key+":basket-small:"+v)*5)
-        : basketRoll<.75
-          ? 6+Math.floor(roll(key+":basket-medium:"+v)*5)
-          : 11+Math.floor(roll(key+":basket-large:"+v)*10);
-      const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
-      buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
+    for(let v=0;v<visits;v++){
+      const buyChance=scenario==="quiet"?.002+randomUnit()*.028:scenario==="surge"?.015+randomUnit()*.105:.005+randomUnit()*.075;
+      if(randomUnit()>=buyChance)continue;
+      // Stable fictional identities allow repeat customers across visits/ticks.
+      // Most baskets are small, with occasional orders all the way up to 100 tickets.
+      const identityId=randomInt(1,25000);
+      const basketRoll=randomUnit();
+      const quantity=basketRoll<.45?randomInt(1,5)
+        :basketRoll<.70?randomInt(6,15)
+        :basketRoll<.85?randomInt(16,30)
+        :basketRoll<.95?randomInt(31,60):randomInt(61,100);
+      const person=fakeNames[identityId%fakeNames.length];
+      buyerBaskets.push({visitor:v,name:person,email:"member"+identityId+"@example.test",quantity});
       orders++;ticketCount+=quantity;
     }
   }
@@ -371,7 +373,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const orderKey="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor+"-"+comp.competition_key;
       const customerKey="demo-customer-"+basket.email.split("@")[0];
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
+      const customerInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
+      if(Number(customerInsert?.meta?.changes||0)>0)newCustomers++;
       await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
@@ -407,9 +410,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const sales=Number(cycleTicketRevenue.toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
   if(actualTickets===0) orders=0;
-  const registrations=orders;
+  const registrations=newCustomers;
   const fees=Number((sales*.015+orders*.20).toFixed(2));
-  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
+  s.visits+=visits;s.customers+=newCustomers;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
   s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.paymentFees=Number((Number(s.paymentFees||0)+fees).toFixed(2));s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
   const periodSurplus=sales-fees-ads-ops-prizes;
   const paw=Math.max(0,periodSurplus)*.05;
