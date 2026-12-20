@@ -73,12 +73,12 @@ async function event(db,key,type,actor,target,message,payload={}) {
 }
 
 const COMPETITION_IDEAS=[
-  {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250,ticketPrice:1.99,ticketLimit:500},
-  {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300,ticketPrice:1.99,ticketLimit:500},
-  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000}
-];
+  {title:"The 4p Mega Cash Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.04,ticketLimit:444444},
+  {title:"The Big £7,500 Cash Draw",prize:"£7,500 cash prize",value:7500,ticketPrice:0.05,ticketLimit:250000},
+  {title:"The £5,000 Lucky Paws Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.09,ticketLimit:111111},
+  {title:"The £5,000 Golden Ticket Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.10,ticketLimit:100000},
+  {title:"The £5,000 Big Win Draw",prize:"£5,000 cash prize",value:5000,ticketPrice:0.20,ticketLimit:50000}
+ ];
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
   const competitionKey=options.competitionKey||"demo-competition-cycle-"+cycle;
@@ -91,11 +91,11 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const createdAt=nowIso();
   const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2));
   const prizeSets=[
-    [...Array.from({length:10},()=>({label:"Pet Treat Voucher",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"Pet Shop Voucher",value:10,emoji:"🐱"}))],
-    [...Array.from({length:5},()=>({label:"Treat Bundle",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"Grooming Voucher",value:10,emoji:"🐩"})),...Array.from({length:2},()=>({label:"Pet Store Bundle",value:25,emoji:"🐾"}))],
-    Array.from({length:15},(_,i)=>({label:i<5?"Grooming Treat":i<10?"Pet Toy Treat":"Healthy Snack Pack",value:5,emoji:["🐹","🐶","🐱"][i%3]})),
-    [...Array.from({length:5},()=>({label:"Adventure Pet Voucher",value:10,emoji:"🐕"})),...Array.from({length:2},()=>({label:"Adventure Accessories Pack",value:25,emoji:"🦮"}))],
-    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))]
+    [...Array.from({length:20},()=>({label:"£25 Cash Bonus",value:25,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))],
+    [...Array.from({length:20},()=>({label:"£25 Cash Bonus",value:25,emoji:"💷"})),...Array.from({length:10},()=>({label:"£50 Cash Bonus",value:50,emoji:"💷"}))],
+    [...Array.from({length:15},()=>({label:"£25 Cash Bonus",value:25,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))],
+    [...Array.from({length:10},()=>({label:"£50 Cash Bonus",value:50,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))],
+    [...Array.from({length:10},()=>({label:"£50 Cash Bonus",value:50,emoji:"💷"})),...Array.from({length:5},()=>({label:"£100 Cash Bonus",value:100,emoji:"💷"}))]
   ];
   const instantPrizes=prizeSets[ideaIndex];
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
