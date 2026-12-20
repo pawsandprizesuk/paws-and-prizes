@@ -324,8 +324,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     if(cycleOperating>0)await postDemoFinanceEntry(db,{entryKey:"operating-cycle:"+key+":business",competitionKey:"__business__",entryType:"expense",category:"operating_costs",amount:cycleOperating,description:"Simulated business operating overhead incurred during a demo trading cycle with no active competition.",sourceKey:key,createdAt:nowIso()});
     if(cycleAdSpike>0)await postDemoFinanceEntry(db,{entryKey:"marketing-spike:"+key+":business",competitionKey:"__business__",entryType:"expense",category:"marketing",amount:cycleAdSpike,description:"Additional fictional advertising spend from the demo ad-spike scenario when no competition is active.",sourceKey:key,createdAt:nowIso()});
   }
-  await syncDemoPawFundAllocation(db,"__business__",nowIso());
-  // Higher but variable demo conversion; no pretend sales without an approved demo competition.
+  // The complete trading cycle reconciles Paw Fund once after sales and costs are posted.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
