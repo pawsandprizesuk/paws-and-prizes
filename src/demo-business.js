@@ -920,8 +920,8 @@ export async function demoControl(db,action,value,requestId) {
     const expectedState=current?.state_json;
     if(expectedState!==JSON.stringify(s)) throw new Error("The demo figures changed. Refresh the dashboard and try again.");
     const currentFinance=await getDemoFinanceReport(db);
-    const available=Math.max(0,Number(currentFinance.totals.retained_profit||0));
-    if(rounded>available) throw new Error("That is more than the available simulated retained profit. You can contribute up to "+available.toFixed(2)+".");
+    const available=Math.max(0,Number(currentFinance.totals.unallocated_retained_profit??currentFinance.totals.retained_profit??0));
+    if(rounded>available) throw new Error("That is more than the unallocated simulated retained profit. You can contribute up to "+available.toFixed(2)+".");
     s.operatingResult=Math.round((available-rounded)*100)/100;
     s.pawFund=Math.round((Number(s.pawFund||0)+rounded)*100)/100;
     s.manualPawFund=Math.round((Number(s.manualPawFund||0)+rounded)*100)/100;
@@ -936,6 +936,63 @@ export async function demoControl(db,action,value,requestId) {
         .bind(eventKey,"__business__","allocation","paw_fund",rounded,"Owner-approved additional demo Mission Paw Fund contribution from retained business profit.",requestId,recordedAt)
     ]);
     if(results[0]?.meta?.changes!==1) throw new Error("The demo figures changed before the contribution was recorded. Refresh and try again.");
+    return s;
+  }
+  else if(action==="business_reinvestment") {
+    const amount=Number(value);
+    if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter an equipment or business reinvestment allocation greater than £0.");
+    const rounded=Math.round(amount*100)/100;
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9_-]{8,100}$/.test(requestId))throw new Error("Please retry the reinvestment allocation.");
+    const eventKey="business-reinvestment:"+requestId;
+    const alreadyRecorded=await db.prepare("SELECT id FROM pp_demo_events WHERE event_key=?").bind(eventKey).first();
+    if(alreadyRecorded)return s;
+    const current=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+    const expectedState=current?.state_json;
+    if(expectedState!==JSON.stringify(s))throw new Error("The demo figures changed. Refresh the dashboard and try again.");
+    const currentFinance=await getDemoFinanceReport(db);
+    const available=Math.max(0,Number(currentFinance.totals.unallocated_retained_profit||0));
+    if(rounded>available)throw new Error("That is more than the unallocated retained profit. You can allocate up to "+available.toFixed(2)+".");
+    s.reinvestmentReserve=Number((Number(currentFinance.totals.reinvestment_reserve||0)+rounded).toFixed(2));
+    s.lastReinvestmentRequestId=requestId;
+    const recordedAt=nowIso();
+    await ensureDemoFinanceLedger(db);
+    const results=await db.batch([
+      db.prepare("UPDATE pp_demo_state SET state_json=?,updated_at=? WHERE id=1 AND state_json=?").bind(JSON.stringify(s),recordedAt,expectedState),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) SELECT ?,?,?,?,?,?,? FROM pp_demo_state WHERE id=1 AND json_extract(state_json,'$.lastReinvestmentRequestId')=?")
+        .bind(eventKey,"business_reinvestment","Owner","Business Equipment & Growth","Owner allocated £"+rounded.toFixed(2)+" of unallocated demo retained profit to the business reinvestment reserve. This is an internal allocation, not an expense or personal withdrawal.",JSON.stringify({amount:rounded,source:"retained_profit_allocation",demoOnly:true}),recordedAt,requestId),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(eventKey,"__business__","allocation","business_reinvestment",rounded,"Owner-approved allocation of retained demo profit to the business equipment and growth reserve.",requestId,recordedAt)
+    ]);
+    if(results[0]?.meta?.changes!==1)throw new Error("The demo figures changed before reinvestment was recorded. Refresh and try again.");
+    return s;
+  }
+  else if(action==="equipment_purchase") {
+    const amount=Number(value?.amount),description=String(value?.description||"Business equipment purchase").trim().slice(0,300);
+    if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter an equipment purchase amount greater than £0.");
+    const rounded=Math.round(amount*100)/100;
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9_-]{8,100}$/.test(requestId))throw new Error("Please retry the equipment purchase record.");
+    const eventKey="equipment-purchase:"+requestId;
+    const alreadyRecorded=await db.prepare("SELECT id FROM pp_demo_events WHERE event_key=?").bind(eventKey).first();
+    if(alreadyRecorded)return s;
+    const current=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
+    const expectedState=current?.state_json;
+    if(expectedState!==JSON.stringify(s))throw new Error("The demo figures changed. Refresh the dashboard and try again.");
+    const currentFinance=await getDemoFinanceReport(db);
+    const available=Math.max(0,Number(currentFinance.totals.reinvestment_reserve||0));
+    if(rounded>available)throw new Error("That is more than the equipment reserve. You can record up to "+available.toFixed(2)+".");
+    s.reinvestmentReserve=Number((available-rounded).toFixed(2));
+    s.equipmentPurchased=Number((Number(s.equipmentPurchased||0)+rounded).toFixed(2));
+    s.lastEquipmentPurchaseRequestId=requestId;
+    const recordedAt=nowIso();
+    await ensureDemoFinanceLedger(db);
+    const results=await db.batch([
+      db.prepare("UPDATE pp_demo_state SET state_json=?,updated_at=? WHERE id=1 AND state_json=?").bind(JSON.stringify(s),recordedAt,expectedState),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) SELECT ?,?,?,?,?,?,? FROM pp_demo_state WHERE id=1 AND json_extract(state_json,'$.lastEquipmentPurchaseRequestId')=?")
+        .bind(eventKey,"equipment_purchase","Owner","Business Equipment & Growth","Owner recorded a fictional £"+rounded.toFixed(2)+" equipment purchase from the demo reinvestment reserve: "+description+". No real purchase or payment occurred.",JSON.stringify({amount:rounded,description,source:"demo_equipment_purchase",demoOnly:true}),recordedAt,requestId),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(eventKey,"__business__","settlement","equipment_purchase",rounded,"Simulated equipment purchase from the previously allocated business reinvestment reserve: "+description+". Recorded as a cash settlement, not an immediate operating expense.",requestId,recordedAt)
+    ]);
+    if(results[0]?.meta?.changes!==1)throw new Error("The demo figures changed before the equipment purchase was recorded. Refresh and try again.");
     return s;
   }
   else if(action==="create_extra_competition") {
