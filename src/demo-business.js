@@ -447,6 +447,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("UPDATE pp_demo_winners SET status='winner_notified_demo',notified_at=COALESCE(notified_at,?),fulfilment_status=? WHERE id=?").bind(nowIso(),next,winner.id).run();
       if(next==="mock_delivered"){
         paidAmount=Number(winner.prize_value||0);
+        await postDemoFinanceEntry(db,{entryKey:"prize-settlement:main:"+winner.competition_key,competitionKey:winner.competition_key,entryType:"settlement",category:"prize_settlement",amount:paidAmount,description:"Simulated settlement of the main competition prize. The prize cost was already accrued as tickets sold, so this records cash settlement without double-counting the expense.",sourceKey:winner.competition_key,createdAt:nowIso()});
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paidAmount).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paidAmount).toFixed(2));
         prizePaymentsChanged=true;
@@ -463,6 +464,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("UPDATE pp_demo_instant_wins SET fulfilment_status=? WHERE id=?").bind(next,win.id).run();
       if(next==="mock_delivered"){
         paid=Number(win.prize_value||0);
+        await postDemoFinanceEntry(db,{entryKey:"prize-settlement:instant:"+win.id,competitionKey:win.competition_key,entryType:"settlement",category:"prize_settlement",amount:paid,description:"Simulated settlement of an instant-win prize. Its cost was already accrued as tickets sold, so this records cash settlement without double-counting the expense.",sourceKey:String(win.id),createdAt:nowIso()});
         s.prizeReserve=Math.max(0,Number((Number(s.prizeReserve||0)-paid).toFixed(2)));
         s.prizesPaid=Number((Number(s.prizesPaid||0)+paid).toFixed(2));
         await saveState(db,s);
@@ -690,6 +692,10 @@ export async function demoSnapshot(db, stateOverride=null) {
     row.marketing_spend=Number(ledgerRow.expenses_by_category.marketing||0);
     row.operating_cost_estimate=Number(ledgerRow.expenses_by_category.operating_costs||0);
     row.prize_cost_recognized=Number(ledgerRow.expenses_by_category.prize_cost||0);
+    row.prize_paid=ledgerRow.prizes_paid;
+    row.prize_reserve=ledgerRow.prize_reserve;
+    row.cash_available=ledgerRow.cash_available;
+    row.cash_received=ledgerRow.cash_received;
     row.ledger_paw_fund=ledgerRow.paw_fund;
     row.paw_fund_estimate=ledgerRow.paw_fund;
     row.profit_estimate=ledgerRow.retained_profit;
@@ -703,6 +709,10 @@ export async function demoSnapshot(db, stateOverride=null) {
   s.adSpend=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
   s.operatingCosts=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
   liveFinanceTotals.expenses=ledgerTotals.expenses;
+  liveFinanceTotals.prizeReserve=ledgerTotals.prize_reserve;
+  liveFinanceTotals.prizesPaid=ledgerTotals.prizes_paid;
+  liveFinanceTotals.cashReceived=ledgerTotals.cash_received;
+  liveFinanceTotals.cashAvailable=ledgerTotals.cash_available;
   liveFinanceTotals.competitions=liveFinance.length;
   liveFinanceTotals.revenue=ledgerTotals.income;
   liveFinanceTotals.pawFund=ledgerTotals.paw_fund;
