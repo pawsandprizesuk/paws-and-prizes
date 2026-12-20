@@ -1,4 +1,4 @@
-import { postDemoFinanceEntry, syncDemoPawFundAllocation, getDemoFinanceReport } from "./demo-finance.js";
+import { ensureDemoFinanceLedger, postDemoFinanceEntry, syncDemoPawFundAllocation, getDemoFinanceReport } from "./demo-finance.js";
 import { ROBOT_ROLES } from "./robot-registry.js";
 const DEMO_PREFIX = "pp_demo_";
 const SEED = {
@@ -870,17 +870,21 @@ export async function demoControl(db,action,value,requestId) {
     const current=await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first();
     const expectedState=current?.state_json;
     if(expectedState!==JSON.stringify(s)) throw new Error("The demo figures changed. Refresh the dashboard and try again.");
-    const available=Math.max(0,Math.round(Number(s.operatingResult||0)*100)/100);
-    if(rounded>available) throw new Error("That is more than the available simulated profit. You can contribute up to "+available.toFixed(2)+".");
+    const currentFinance=await getDemoFinanceReport(db);
+    const available=Math.max(0,Number(currentFinance.totals.retained_profit||0));
+    if(rounded>available) throw new Error("That is more than the available simulated retained profit. You can contribute up to "+available.toFixed(2)+".");
     s.operatingResult=Math.round((available-rounded)*100)/100;
     s.pawFund=Math.round((Number(s.pawFund||0)+rounded)*100)/100;
     s.manualPawFund=Math.round((Number(s.manualPawFund||0)+rounded)*100)/100;
     s.lastPawContributionRequestId=requestId;
     const recordedAt=nowIso();
+    await ensureDemoFinanceLedger(db);
     const results=await db.batch([
       db.prepare("UPDATE pp_demo_state SET state_json=?,updated_at=? WHERE id=1 AND state_json=?").bind(JSON.stringify(s),recordedAt,expectedState),
       db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) SELECT ?,?,?,?,?,?,? FROM pp_demo_state WHERE id=1 AND json_extract(state_json,'$.lastPawContributionRequestId')=?")
-        .bind(eventKey,"paw_fund_contribution","Owner","Mission Paw Fund","Owner added £"+rounded.toFixed(2)+" from simulated operating profit to Mission Paw Fund.",JSON.stringify({amount:rounded,source:"manual_profit_contribution",demoOnly:true}),recordedAt,requestId)
+        .bind(eventKey,"paw_fund_contribution","Owner","Mission Paw Fund","Owner added £"+rounded.toFixed(2)+" from simulated retained profit to Mission Paw Fund.",JSON.stringify({amount:rounded,source:"manual_profit_contribution",demoOnly:true}),recordedAt,requestId),
+      db.prepare("INSERT OR IGNORE INTO pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(eventKey,"__business__","allocation","paw_fund",rounded,"Owner-approved additional demo Mission Paw Fund contribution from retained business profit.",requestId,recordedAt)
     ]);
     if(results[0]?.meta?.changes!==1) throw new Error("The demo figures changed before the contribution was recorded. Refresh and try again.");
     return s;
