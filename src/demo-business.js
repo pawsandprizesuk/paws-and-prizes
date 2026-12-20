@@ -305,9 +305,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      // One fictional customer can place an order for 1–10 tickets.
-      // Customer, order and ticket totals remain separate measures.
-      const quantity=1+Math.floor(roll(key+":basket:"+v)*10);
+      // Vary fictional basket sizes: frequent small orders, regular medium
+      // orders and occasional larger orders up to 20 tickets.
+      // Each basket is one order; customer, order and ticket totals stay distinct.
+      const basketRoll=roll(key+":basket:"+v);
+      const quantity=basketRoll<.45
+        ? 1+Math.floor(roll(key+":basket-small:"+v)*5)
+        : basketRoll<.75
+          ? 6+Math.floor(roll(key+":basket-medium:"+v)*5)
+          : 11+Math.floor(roll(key+":basket-large:"+v)*10);
       const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
       buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
       orders++;ticketCount+=quantity;
