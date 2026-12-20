@@ -4,7 +4,7 @@ import { demoControl, demoPublicCompetitions } from "../src/demo-business.js";
 import { getDemoFinanceReport, postDemoFinanceEntry, syncDemoPawFundAllocation } from "../src/demo-finance.js";
 import worker from "../src/index.js";
 
-// SQLite-backed D1 adapter. This exercises the real schema and business functions
+// SQLite-backed D1 adapter.\n// Runs only against an in-memory database; no Cloudflare credentials or production data. This exercises the real schema and business functions
 // against an isolated SQL database without connecting to Cloudflare or production.
 class SQLiteD1Statement {
   constructor(db, sql) { this.db=db; this.sql=sql; this.values=[]; }
