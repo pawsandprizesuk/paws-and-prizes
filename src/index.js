@@ -641,6 +641,24 @@ body{background:linear-gradient(135deg,#fbf8ef 0%,#fffefa 55%,#fff2c2 100%)!impo
 .note{border:1px solid #e9e2d2!important;background:#fff8e5!important}
 .pp-admin-brandline{background:linear-gradient(90deg,#171b18,#f4c84b,#fff2c2)!important}
 @media(max-width:700px){.top{background:#fffefa!important;border-color:#f4c84b!important}.top .out{color:#fff2c2!important}}
+
+/* Unified midnight-blue technology theme shared across every owner HQ. */
+body{background:radial-gradient(ellipse at 50% -15%,#1b5275 0,#07182d 48%,#030914 100%)!important;color:#eef8ff!important}
+.top{border:1px solid #347eae!important;background:linear-gradient(100deg,#07172b,#102e4e)!important;box-shadow:0 8px 28px #0007!important}
+.paw,.icon{background:linear-gradient(145deg,#17466a,#0a1d34)!important;border:1px solid #55c8f2!important;color:#eaf8ff!important}
+.brand strong,.hero h1,.card h2,.how h2,.step b{color:#f0faff!important}
+.brand small,.eyebrow,.num{color:#72d8ff!important}
+.out{border:1px solid #397fa8!important;background:linear-gradient(120deg,#123d5e,#0b2742)!important;color:#eaf8ff!important}
+.intro,.card p,.step,.note{color:#a9c2da!important}
+.card,.how{border:1px solid #285f86!important;background:linear-gradient(145deg,#102e4d,#081b31)!important;color:#eef8ff!important;box-shadow:0 12px 30px #0005!important}
+.card.robot{border-color:#397fa8!important;background:linear-gradient(145deg,#123b59,#0a2038)!important}
+.card .icon,.robot .icon{background:linear-gradient(145deg,#17466a,#0a1d34)!important;border:1px solid #55c8f2!important}
+.tag,.robot .tag{border:1px solid #397fa8!important;background:#102b46!important;color:#a9e9ff!important}
+.open,.robot .open{background:linear-gradient(100deg,#247eaa,#145278)!important;color:#fff!important;box-shadow:0 0 18px #168dff35!important}
+.card-shortcut{color:#8edfff!important}
+.note{border:1px solid #285f86!important;background:linear-gradient(110deg,#102b46,#091b30)!important}
+.pp-admin-brandline{background:linear-gradient(90deg,#123d5e,#55c8f2,#d6b15c)!important}
+@media(max-width:700px){.top{background:linear-gradient(100deg,#07172b,#102e4e)!important;border-color:#347eae!important}.top .out{color:#eaf8ff!important}}
 </style></head><body><div class="wrap">
 <header class="top"><div class="brand"><div class="paw">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout">Sign out</button></header>
 <section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Two simple workspaces. Manual Admin is where you manage the business; Robot HQ is where you supervise the automated workforce and its simulator.</p></section>
@@ -690,6 +708,25 @@ body{background:radial-gradient(ellipse at 50% -20%,#30352d 0,#171b18 52%,#0e100
 .agent:hover,.agent:focus{border-color:#f4c84b!important}
 .detail-block,.event{background:#171b18!important;border-color:#514b39!important}
 .detail-block h3,.eyebrow,.brand small{color:#f4c84b!important}
+
+/* Unified midnight-blue technology theme; retain gold only as a restrained brand accent. */
+:root{--bg:#07182d!important;--panel:#102e4d!important;--panel2:#17466a!important;--line:#285f86!important;--gold:#72d8ff!important;--gold2:#397fa8!important;--text:#f0faff!important;--muted:#a9c2da!important}
+body{background:radial-gradient(ellipse at 50% -15%,#1b5275 0,#07182d 48%,#030914 100%)!important;color:#eef8ff!important}
+.top{background:linear-gradient(100deg,#07172b,#102e4e)!important;border-bottom:1px solid #347eae!important;box-shadow:0 8px 28px #0007!important}
+.brand small,.eyebrow,.detail-block h3{color:#72d8ff!important}
+.btn{border:1px solid #397fa8!important;background:linear-gradient(120deg,#123d5e,#0b2742)!important;color:#eaf8ff!important}
+.btn.gold{background:linear-gradient(120deg,#247eaa,#145278)!important;border-color:#55c8f2!important;color:#fff!important}
+.banner{border-color:#397fa8!important;background:linear-gradient(110deg,#102e4d,#0a2038)!important;color:#dff7ff!important}
+.banner small{color:#a9c2da!important}
+.hero{border-color:#347eae!important;background:linear-gradient(115deg,#0d3156,#10284a 56%,#17466a)!important;box-shadow:0 0 28px #168dff25!important}
+.stat,.panel,.agent,.detail{background:linear-gradient(145deg,#102e4d,#081b31)!important;border-color:#285f86!important;color:#eef8ff!important}
+.business-stat{background:linear-gradient(145deg,#123d5e,#0b2038)!important;border-color:#397fa8!important}
+.tools input,.tools select{background:#07182d!important;border-color:#397fa8!important;color:#eef8ff!important}
+.avatar{background:#123d5e!important;border:1px solid #397fa8!important}
+.event,.detail-block{background:#091b30!important;border-color:#285f86!important}
+.event b{color:#f0faff!important}
+.pill{background:#173b5a!important;color:#c9efff!important}
+.agent:hover,.agent:focus{border-color:#64d9ff!important;box-shadow:0 0 18px #168dff25!important}
 </style></style></head><body><div class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>BOT WORKFORCE HQ</small></div><div class="tools"><a class="btn" href="/admin">← Command Centre</a><a class="btn gold" href="/admin/demo">◈ Business Simulator</a><button class="btn" id="refresh">↻ Refresh</button></div></header>
 <div class="banner"><b>DEMO MODE — FICTIONAL ACTIVITY ONLY</b><small>This dashboard reports recorded simulator tasks and events. A bot is not shown as working unless a task record supports that status. It does not operate real-money systems or contact customers.</small></div>
