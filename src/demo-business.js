@@ -604,7 +604,7 @@ export async function demoPublicCompetitions(db) {
       instant_won:(instantWins.get(c.competition_key)||[]).filter(w=>w.status==="won").map(w=>Number(w.ticket_number)),
       winning:winners.get(c.competition_key)?[Number(winners.get(c.competition_key).ticket_number)]:[]
     },
-    recent_ticket_numbers:recentTicketsByCompetition.get(c.competition_key)||[],
+    recent_ticket_numbers:(recentTicketsByCompetition.get(c.competition_key)||[]).map(n=>({ticket_number:n,won:(winners.get(c.competition_key)&&Number(winners.get(c.competition_key).ticket_number)===n)||(instantWins.get(c.competition_key)||[]).some(w=>Number(w.ticket_number)===n&&w.status==="won")})),
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
     ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:(entriesByCompetition.get(c.competition_key)||[]).length,
