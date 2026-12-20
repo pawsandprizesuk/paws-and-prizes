@@ -94,6 +94,10 @@ assert.ok(demoSource.includes('entryType:"settlement",category:"prize_settlement
 assert.ok(demoSource.includes('prize-award-accrual:instant:') && demoSource.includes('ticketsSoldAfterOrder'), "Early instant-win awards must bring prize-cost accrual up to the amount already awarded.");
 assert.ok(demoSource.includes("prizeMix") && demoSource.includes("noInstantWinCount") && demoSource.includes('£444 Cash Prize'), "Competition proposals must reconcile multiple prize tiers and no-instant-win ticket counts.");
 assert.ok(demoSource.includes("Instant-win prize mix:") && demoSource.includes("All '+num(c.ticket_limit)+' ticket outcomes"), "Owner review must show the generated prize mix and full ticket allocation before approval.");
+assert.ok(demoSource.includes("for(const sellThrough of [0.25,0.5,0.75,1])") && demoSource.includes("forecastBasis:\"pre_tax_pre_vat\""), "The built-in calculator must show 25%, 50%, 75% and 100% sell-through cases and clearly label tax exclusions.");
+assert.ok(demoSource.includes("refundChargebackStatus:\"not_configured\"") && demoSource.includes("freeEntryCostStatus:\"not_configured\""), "Unconfigured refunds, chargebacks and free-entry costs must be disclosed rather than silently treated as zero.");
+assert.ok(workerSource.includes("Pre-tax / pre-VAT estimate only"), "Admin finance must not present the demo retained result as distributable net profit before tax and VAT configuration.");
+
 assert.ok(demoSource.includes("s.prizeReserve=ledgerTotals.prize_reserve") && demoSource.includes("s.prizesPaid=ledgerTotals.prizes_paid"), "Robot HQ reserve and payout figures must mirror the authoritative ledger.");
 
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
