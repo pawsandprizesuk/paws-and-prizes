@@ -37,6 +37,10 @@ assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
 assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30 robots must receive exactly one task in each demo cycle.");
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
+assert.ok(demoSource.includes('scenario==="quiet"?30:scenario==="surge"?180:100'), "Balanced demo traffic must target 100 visitors per simulated hour, with quiet and surge scenarios at 30 and 180.");
+assert.ok(demoSource.includes('scenario==="quiet"?.015:scenario==="surge"?.055:.035'), "Demo conversion assumptions must vary by traffic scenario.");
+assert.ok(demoSource.includes('basketRoll<.38?1:basketRoll<.66?2:basketRoll<.83?3:basketRoll<.95?5:10'), "Demo orders must model varied multi-ticket baskets, including occasional larger purchases.");
+
 const firstCatchup = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.parse("2026-12-18T20:00:00.000Z"));
 assert.deepEqual(firstCatchup, { scheduleSlot: "2026-12-18T20", duplicate: false, hours: 6, pendingCatchupHours: 4 }, "A long outage must catch up in bounded six-hour batches.");
 const secondCatchup = scheduledTickPlan("2026-12-18T20:00:00.000Z", firstCatchup.pendingCatchupHours, Date.parse("2026-12-18T21:00:00.000Z"));
