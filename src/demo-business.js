@@ -337,11 +337,24 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   let orders=0,ticketCount=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
+  // Returning visitors are drawn from the persistent fictional customer register.
+  // This makes repeat purchases real linked records, rather than a new identity
+  // being invented for every simulated order.
+  const existingCustomerRows=(openComps.results||[]).length
+    ? await db.prepare("SELECT customer_key,customer_name,customer_email,order_count FROM pp_demo_customers ORDER BY order_count DESC,created_at DESC LIMIT 250").all()
+    : {results:[]};
+  const existingCustomers=existingCustomerRows.results||[];
+  const safeCycleKey=String(key).replace(/[^a-z0-9]/gi,"").slice(-32)||"cycle";
+  let newCustomerCount=0,returningOrderCount=0;
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
       const quantity=1+Math.floor(roll(key+":basket:"+v)*4);
-      const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
-      buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
+      const returning=existingCustomers.length>0&&roll(key+":return:"+v)<.38;
+      const previous=returning?existingCustomers[Math.floor(roll(key+":returning-customer:"+v)*existingCustomers.length)]:null;
+      const person=previous?.customer_name||fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
+      const customerKey=previous?.customer_key||("demo-customer-"+safeCycleKey+"-"+v);
+      const email=previous?.customer_email||("member-"+safeCycleKey+"-"+v+"@example.test");
+      buyerBaskets.push({visitor:v,name:person,email,customerKey,quantity,isReturning:!!previous});
       orders++;ticketCount+=quantity;
     }
   }
@@ -393,7 +406,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const quantity=Math.min(basket.quantity,available.length-cursor);
       if(quantity<1)continue;
       const orderKey="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor+"-"+comp.competition_key;
-      const customerKey="demo-customer-"+basket.email.split("@")[0];
+      const customerKey=basket.customerKey;
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
       await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
@@ -412,7 +425,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
-      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
+      const customerUpdate=await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
+      if(Number(customerUpdate?.meta?.changes||0)>0&&!basket.isReturning)newCustomerCount++;
+      if(basket.isReturning)returningOrderCount++;
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
     }
     remainingBuyers=remainingBuyers.slice(actualOrders-compStartOrders);
@@ -434,9 +449,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const sales=Number(cycleTicketRevenue.toFixed(2));
   const prizes=0;
   if(actualTickets===0) orders=0;
-  const registrations=orders;
   const fees=Number((sales*.015+orders*.20).toFixed(2));
-  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
+  s.visits+=visits;s.customers+=newCustomerCount;s.newCustomers=Number(s.newCustomers||0)+newCustomerCount;s.returningOrders=Number(s.returningOrders||0)+returningOrderCount;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
   s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.paymentFees=Number((Number(s.paymentFees||0)+fees).toFixed(2));s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
   const periodSurplus=sales-fees-ads-ops-prizes;
   const paw=Math.max(0,periodSurplus)*.05;
