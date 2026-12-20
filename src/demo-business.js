@@ -764,6 +764,14 @@ export async function demoControl(db,action,value,requestId) {
       .bind(decision,decision,nowIso(),decision,nowIso()," · Owner action: "+decision+".",id).run();
     await event(db,"withdrawal-decision:"+id+":"+decision,"demo_withdrawal_"+decision,"Owner","Finance & Reconciliation","Owner "+decision+" the fictional £"+Number(row.amount).toFixed(2)+" withdrawal for "+row.customer_name+". This is demo bookkeeping only; no payment was sent.",{withdrawalId:id,amount:Number(row.amount),decision,source:row.source,demoOnly:true});
   }
+  else if(action==="competition_archive") {
+    const competitionKey=String(value?.competition_key||"");
+    const competition=await db.prepare("SELECT competition_key,title,status FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
+    if(!competition)throw new Error("The demo competition could not be found.");
+    if(competition.status!=="completed_demo")throw new Error("Only a finished demo competition can be archived.");
+    await db.prepare("UPDATE pp_demo_competitions SET status='archived_demo' WHERE competition_key=? AND status='completed_demo'").bind(competitionKey).run();
+    await event(db,"competition-archived:"+competitionKey,"competition_archived","Owner","Competition Archive","Finished demo competition "+competition.title+" was removed from the active demo storefront. Its ticket, prize and append-only finance history remain preserved.",{competitionKey,financialHistoryRetained:true,demoOnly:true});
+  }
   else if(action==="competition_creation") {
     if(typeof value!=="boolean") throw new Error("Choose whether competition creation is paused.");
     s.competitionCreationPaused=value;
@@ -889,7 +897,7 @@ export async function demoControl(db,action,value,requestId) {
     return await demoTick(db,"manual");
   }
   else if(action==="reset") {
-    await db.prepare("DELETE FROM pp_demo_withdrawals").run();await db.prepare("DELETE FROM pp_demo_robot_controls").run();await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
+    await db.prepare("DELETE FROM pp_demo_withdrawals").run();await db.prepare("DELETE FROM pp_demo_robot_controls").run();await db.prepare("DELETE FROM pp_demo_events").run();await db.prepare("DELETE FROM pp_demo_tasks").run();await db.prepare("DELETE FROM pp_demo_approvals").run();await db.prepare("DELETE FROM pp_demo_winners").run();await db.prepare("DELETE FROM pp_demo_orders").run();await db.prepare("DELETE FROM pp_demo_customers").run();await db.prepare("DELETE FROM pp_demo_entries").run();await db.prepare("DELETE FROM pp_demo_posts").run();await db.prepare("DELETE FROM pp_demo_campaigns").run();await db.prepare("DELETE FROM pp_demo_instant_wins").run();await db.prepare("DELETE FROM pp_demo_finance_ledger").run();await db.prepare("DELETE FROM pp_demo_competitions").run();await db.prepare("DELETE FROM pp_demo_state").run();
     const fresh=await getState(db);
     fresh.competitionCreationPaused=true;fresh.ownerStarted=false;fresh.status="paused";fresh.startedAt=null;fresh.lastTickAt=null;fresh.trialEndsAt=null;
     await saveState(db,fresh);
