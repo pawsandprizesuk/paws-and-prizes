@@ -1613,7 +1613,7 @@ function compTable(items,compact=false){
 function transactionTable(items){
  if(!items.length)return '<div class="empty">No finance transactions recorded yet.</div>';
  return '<table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Competition</th><th>Amount</th><th></th></tr></thead><tbody>'+
- items.map(t=>'<tr><td>'+esc(t.transaction_date)+'</td><td>'+esc(t.type)+'</td><td>'+esc(t.category)+'</td><td>'+esc(t.description)+'</td><td>'+esc(t.competition_id||"—")+'</td><td>'+money(t.amount)+'</td><td><button class="btn danger" data-txdelete="'+t.id+'">Delete</button></td></tr>').join("")+'</tbody></table>';
+ items.map(t=>'<tr><td>'+esc(t.transaction_date)+'</td><td>'+esc(t.type)+'</td><td>'+esc(t.category)+'</td><td>'+esc(t.description)+'</td><td>'+esc(t.competition_id||"—")+'</td><td>'+money(t.amount)+'</td><td><span class="small">Permanent record</span></td></tr>').join("")+'</tbody></table>';
 }
 function renderFundPayments(){
  const approved=applications.filter(a=>["approved","paid"].includes(a.status));
@@ -2336,7 +2336,7 @@ document.addEventListener("click",async e=>{
  const edit=e.target.closest("[data-edit]");
  const duplicate=e.target.closest("[data-duplicate]");
  const del=e.target.closest("[data-delete]");
- const txdel=e.target.closest("[data-txdelete]");
+ const txdel=null;
  const appsave=e.target.closest("[data-appsave]");
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
  if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
@@ -2347,10 +2347,7 @@ document.addEventListener("click",async e=>{
    catch(err){alert(err.message)}
   }
  }
- if(txdel&&confirm("Delete this transaction record?")){
-  try{await api("/api/admin/transactions/"+txdel.dataset.txdelete,{method:"DELETE"});await loadAll()}
-  catch(err){alert(err.message)}
- }
+
  if(appsave){
   const id=appsave.dataset.appsave;
   const status=document.querySelector('[data-appstatus="'+id+'"]').value;
@@ -3398,12 +3395,9 @@ export default {
 
         const txMatch = path.match(/^\/api\/admin\/transactions\/(\d+)$/);
         if (txMatch && method === "DELETE") {
-          const result = await env.DB.prepare(
-            "DELETE FROM finance_transactions WHERE id = ?"
-          ).bind(Number(txMatch[1])).run();
-          if (!result.meta?.changes) return json({ error: "Transaction not found." }, 404);
-          await logActivity(env,"Finance transaction deleted","Transaction #"+Number(txMatch[1]));
-          return json({ ok: true });
+          const exists = await env.DB.prepare("SELECT id FROM finance_transactions WHERE id=?").bind(Number(txMatch[1])).first();
+          if (!exists) return json({ error: "Transaction not found." }, 404);
+          return json({ error: "Finance transactions are permanent and cannot be deleted. Record a correcting entry so the audit history remains intact." }, 409);
         }
 
         if (adminApplications && method === "GET") {
