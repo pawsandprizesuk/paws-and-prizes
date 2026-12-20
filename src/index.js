@@ -1066,6 +1066,12 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cExtraPrizeCost">Other prize costs (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Add the combined cost of instant-win and runner-up prizes.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
+  <div class="field"><label for="cMarketing">Marketing costs (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="84"></div>
+  <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
+  <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
+  <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
+  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="2"></div>
+  <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
@@ -2249,7 +2255,7 @@ $("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$(
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0));
- const marketing=84,operating=84,feeRate=.015,orderFee=.20,averagePerOrder=2,pawRate=.05;
+ const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||mainPrize<=0){panel.innerHTML="<strong>Pricing adviser</strong><p>Enter a ticket quantity greater than zero and a main prize value to calculate recommendations.</p>";return;}
  const prizeCost=mainPrize+extraPrize;
@@ -2274,7 +2280,7 @@ function updateCompetitionPricingAdvice(){
  panel.innerHTML="<strong>Pricing adviser · estimate only</strong><p>"+advice+"</p><p>At your current price "+fmt(chosen)+", maximum turnover is "+fmt(quantity*chosen)+".</p><p><strong>Prize package guide:</strong> At the suggested price, the combined main + instant-win prize budget would need to stay around "+fmt(maxPrizeBudget)+" to target that margin. After your main prize value, that leaves "+fmt(remainingPrizeBudget)+" for additional prizes. Your entered prize costs total "+fmt(prizeCost)+".</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sold</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Profit</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Assumptions: prize costs "+fmt(prizeCost)+", marketing £84, operating £84, payment fees 1.5% + £0.20/order, 2 tickets/order, Paw Fund 5% of positive surplus. VAT, tax, free-entry route costs and legal requirements need separate review. Not guaranteed profit or provider quotes.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
