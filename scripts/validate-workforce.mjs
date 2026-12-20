@@ -158,6 +158,7 @@ assert.ok(workerSource.includes('"completed_demo","archived_demo"'), "Archived d
 assert.ok(workerSource.includes("tickets with no instant-win prize") && workerSource.includes("instantCount"), "The demo storefront must show instant-win and no-instant-win ticket counts.");
 assert.ok(workerSource.includes('data-add-to-basket') && workerSource.includes('previewCheckout') && workerSource.includes('Checkout preview only') && workerSource.includes('data-remove-basket') && workerSource.includes('document.addEventListener("click"'), "The private demo storefront must offer a working local ticket selector, basket removal and checkout preview.");
 assert.ok(workerSource.includes('No ticket is reserved, no order is created and no payment is taken.'), "The demo basket must remain a local preview and must not create entries, orders or payments.");
+assert.ok(workerSource.includes("remainingByKey") && workerSource.includes("basket=basket.map"), "The local demo basket must reconcile its preview quantities when bot sales reduce tickets remaining.");
 
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
