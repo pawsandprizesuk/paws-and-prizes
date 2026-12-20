@@ -309,6 +309,23 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
+  const costPools=openComps.results||[],cycleOperating=Number(Number(ops||0).toFixed(2)),cycleAdSpike=Number(Math.max(0,Number(ads||0)-Number(socialSpend||0)).toFixed(2));
+  if(costPools.length){
+    let operatingAllocated=0,adAllocated=0;
+    for(let i=0;i<costPools.length;i++){
+      const comp=costPools[i],last=i===costPools.length-1;
+      const operatingShare=last?Number((cycleOperating-operatingAllocated).toFixed(2)):Number((cycleOperating/costPools.length).toFixed(2));
+      const adShare=last?Number((cycleAdSpike-adAllocated).toFixed(2)):Number((cycleAdSpike/costPools.length).toFixed(2));
+      operatingAllocated=Number((operatingAllocated+operatingShare).toFixed(2));
+      adAllocated=Number((adAllocated+adShare).toFixed(2));
+      if(operatingShare>0)await postDemoFinanceEntry(db,{entryKey:"operating-cycle:"+key+":"+comp.competition_key,competitionKey:comp.competition_key,entryType:"expense",category:"operating_costs",amount:operatingShare,description:"Simulated business operating overhead allocated to this active demo competition for the current trading cycle.",sourceKey:key,createdAt:nowIso()});
+      if(adShare>0)await postDemoFinanceEntry(db,{entryKey:"marketing-spike:"+key+":"+comp.competition_key,competitionKey:comp.competition_key,entryType:"expense",category:"marketing",amount:adShare,description:"Additional fictional advertising spend from the demo ad-spike scenario, allocated to this active competition.",sourceKey:key,createdAt:nowIso()});
+      if(operatingShare>0||adShare>0)await syncDemoPawFundAllocation(db,comp.competition_key,nowIso());
+    }
+  }else{
+    if(cycleOperating>0)await postDemoFinanceEntry(db,{entryKey:"operating-cycle:"+key+":business",competitionKey:"__business__",entryType:"expense",category:"operating_costs",amount:cycleOperating,description:"Simulated business operating overhead incurred during a demo trading cycle with no active competition.",sourceKey:key,createdAt:nowIso()});
+    if(cycleAdSpike>0)await postDemoFinanceEntry(db,{entryKey:"marketing-spike:"+key+":business",competitionKey:"__business__",entryType:"expense",category:"marketing",amount:cycleAdSpike,description:"Additional fictional advertising spend from the demo ad-spike scenario when no competition is active.",sourceKey:key,createdAt:nowIso()});
+  }
   // Higher but variable demo conversion; no pretend sales without an approved demo competition.
   const conversionRate=scenario==="quiet"?.012:scenario==="surge"?.055:.028;
   let orders=0,ticketCount=0;
@@ -382,11 +399,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const currentPrizeAccrual=await db.prepare("SELECT COALESCE(SUM(amount),0) AS accrued FROM pp_demo_finance_ledger WHERE competition_key=? AND entry_type='expense' AND category='prize_cost'").bind(comp.competition_key).first();
       const targetPrizeAccrual=Number((ticketsSoldAfterOrder/Math.max(1,Number(comp.ticket_limit||1))*totalPrizeCommitment).toFixed(2));
       const prizeAccrual=Number(Math.max(0,targetPrizeAccrual-Number(currentPrizeAccrual?.accrued||0)).toFixed(2));
-      const operatingAccrual=Number((quantity*84/Math.max(1,Number(comp.ticket_limit||1))).toFixed(2));
       await postDemoFinanceEntry(db,{entryKey:"sale:"+orderKey,competitionKey:comp.competition_key,entryType:"income",category:"ticket_sales",amount,description:"Fictional ticket sales recorded against this competition.",sourceKey:orderKey,createdAt:financeAt});
       await postDemoFinanceEntry(db,{entryKey:"payment-fee:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"payment_fees",amount:paymentFee,description:"Simulated payment processing fee using the demo planning assumption.",sourceKey:orderKey,createdAt:financeAt});
       await postDemoFinanceEntry(db,{entryKey:"prize-accrual:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"prize_cost",amount:prizeAccrual,description:"Pro-rata prize commitment recognised as tickets are sold; not deducted again when fulfilled.",sourceKey:orderKey,createdAt:financeAt});
-      await postDemoFinanceEntry(db,{entryKey:"operating-accrual:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"operating_costs",amount:operatingAccrual,description:"Allocated simulated operating overhead using the illustrative £84 competition assumption.",sourceKey:orderKey,createdAt:financeAt});
       await syncDemoPawFundAllocation(db,comp.competition_key,financeAt);
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
@@ -720,6 +735,8 @@ export async function demoSnapshot(db, stateOverride=null) {
   s.sales=ledgerTotals.income;
   s.operatingResult=ledgerTotals.retained_profit;
   s.pawFund=ledgerTotals.paw_fund;
+  s.prizeReserve=ledgerTotals.prize_reserve;
+  s.prizesPaid=ledgerTotals.prizes_paid;
   s.paymentFees=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0).toFixed(2));
   s.adSpend=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
   s.operatingCosts=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
