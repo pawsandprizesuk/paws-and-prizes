@@ -93,6 +93,9 @@ assert.ok(demoSource.includes('entryKey:"marketing-spike:"+key+":"+comp.competit
 assert.ok(demoSource.includes('entryType:"settlement",category:"prize_settlement"') && demoSource.includes('prize-settlement:instant:') && demoSource.includes('prize-settlement:main:'), "Instant and main prize payouts must be recorded as settlements without double-counting prize expenses.");
 assert.ok(demoSource.includes('prize-award-accrual:instant:') && demoSource.includes('ticketsSoldAfterOrder'), "Early instant-win awards must bring prize-cost accrual up to the amount already awarded.");
 assert.ok(demoSource.includes("prizeMix") && demoSource.includes("noInstantWinCount") && demoSource.includes('£444 Cash Prize'), "Competition proposals must reconcile multiple prize tiers and no-instant-win ticket counts.");
+assert.ok(demoSource.includes("Instant-win prize mix:") && demoSource.includes("All '+num(c.ticket_limit)+' ticket outcomes"), "Owner review must show the generated prize mix and full ticket allocation before approval.");
+assert.ok(demoSource.includes("s.prizeReserve=ledgerTotals.prize_reserve") && demoSource.includes("s.prizesPaid=ledgerTotals.prizes_paid"), "Robot HQ reserve and payout figures must mirror the authoritative ledger.");
+
 assert.ok(demoSource.includes('entryKey:"marketing:"+campaign.campaign_key+":"+key'), "Simulated campaign spend must be recorded against its originating competition.");
 assert.ok(demoSource.includes('action==="competition_archive"') && demoSource.includes("financialHistoryRetained:true"), "Finished demo competitions must be archived without deleting their financial history.");
 assert.ok(financeSource.includes('row.competition_key === "__business__"') && demoSource.includes('"__business__"'), "Business-wide Paw Fund top-ups must remain separate from individual competition accounts.");
