@@ -115,6 +115,7 @@ for (const indexName of [
 assert.ok(workerSource.includes('if (!ok) return json({error:"Admin session required."},401)') && workerSource.includes('return Response.redirect(new URL("/admin/login?return_to=%2Fdemo-competitions"'), "The private demo storefront and its feed must require an authenticated admin session.");
 assert.ok(workerSource.includes("window.setInterval(refresh,10000)"), "The private demo storefront must periodically refresh its sales and prize state.");
 assert.ok(workerSource.includes("UPDATE competitions SET status='archived' WHERE id = ?") && !workerSource.includes("DELETE FROM competitions WHERE id = ?"), "Removing a finished competition must archive it instead of deleting its ticket and financial history.");
+assert.ok(workerSource.includes("Finance transactions are permanent and cannot be deleted") && workerSource.includes("Permanent record"), "The Admin finance ledger must not offer silent transaction deletion.");
 assert.ok(workerSource.includes("Append-only demo business ledger") && workerSource.includes("ledgerRows.map"), "Admin HQ must display the overall demo ledger and individual competition results.");
 assert.ok(workerSource.includes("Winner withdrawal ledger · demo only") && workerSource.includes("withdrawalsManualReview"), "Manual Admin finance must mirror the Bot HQ winner withdrawal ledger.");
 assert.ok(workerSource.includes("adminCacheEpoch++") && workerSource.includes("adminReadCache.clear()"), "Admin mutations must invalidate cached reads.");
