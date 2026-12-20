@@ -908,8 +908,18 @@ export async function demoControl(db,action,value,requestId) {
       await event(db,"competition-artwork-stage:"+competitionKey,"owner_approval","Owner","Creative Studio","Initial proposal accepted. The competition has moved to artwork preparation and remains unpublished until final owner approval.",{competitionKey,demoOnly:true,approvalRequired:true});
     } else if(decision==="approved"&&existing.category==="competition_artwork"){
       const competitionKey=existing.approval_key.slice("competition-artwork:".length);
-      const result=await db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo',published_at=? WHERE competition_key=? AND status='artwork_pending'").bind(decidedAt,competitionKey).run();
-      if(result.meta?.changes!==1) throw new Error("This competition has already moved on or is no longer awaiting final approval.");
+      const proposal=await db.prepare("SELECT title,financial_json FROM pp_demo_competitions WHERE competition_key=? AND status='artwork_pending'").bind(competitionKey).first();
+      if(!proposal)throw new Error("This competition is no longer awaiting final artwork approval.");
+      const financial=JSON.parse(proposal.financial_json||"{}");
+      const prizeCommitment=Number(financial.totalPrizeCost||0);
+      if(!Number.isFinite(prizeCommitment)||prizeCommitment<=0)throw new Error("The complete prize commitment is missing from the approved competition forecast.");
+      await ensureDemoFinanceLedger(db);
+      const publishResults=await db.batch([
+        db.prepare("UPDATE pp_demo_competitions SET status='owner_approved_demo',published_at=? WHERE competition_key=? AND status='artwork_pending'").bind(decidedAt,competitionKey),
+        db.prepare("INSERT OR IGNORE INTO pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at) VALUES(?,?,?,?,?,?,?,?)").bind("prize-commitment:"+competitionKey,competitionKey,"expense","prize_cost",Number(prizeCommitment.toFixed(2)),"Full advertised main and instant-win prize commitment reserved when the owner publishes this competition. Prize settlements reduce the outstanding reserve without charging the expense twice.",competitionKey,decidedAt)
+      ]);
+      if(publishResults[0]?.meta?.changes!==1) throw new Error("This competition has already moved on or is no longer awaiting final approval.");
+      await syncDemoPawFundAllocation(db,competitionKey,decidedAt);
       await createSocialPack(db,competitionKey,decidedAt);
       await db.prepare("UPDATE pp_demo_tasks SET status='completed',details=details||' · Owner gave final approval and the demo competition was published.',updated_at=? WHERE task_key=?").bind(decidedAt,"creative-studio:"+competitionKey).run();
       await event(db,"competition-published:"+competitionKey,"owner_approval","Owner","Competition Operations","Owner gave final approval after artwork preparation. The fictional competition is now published in the demo storefront.",{competitionKey,demoOnly:true});
