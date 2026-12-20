@@ -378,7 +378,10 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
       const financeAt=nowIso();
       const paymentFee=Number((amount*.015+.20).toFixed(2));
-      const prizeAccrual=Number((quantity*totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1))).toFixed(2));
+      const ticketsSoldAfterOrder=sold+(actualTickets-compStartTickets)+quantity;
+      const currentPrizeAccrual=await db.prepare("SELECT COALESCE(SUM(amount),0) AS accrued FROM pp_demo_finance_ledger WHERE competition_key=? AND entry_type='expense' AND category='prize_cost'").bind(comp.competition_key).first();
+      const targetPrizeAccrual=Number((ticketsSoldAfterOrder/Math.max(1,Number(comp.ticket_limit||1))*totalPrizeCommitment).toFixed(2));
+      const prizeAccrual=Number(Math.max(0,targetPrizeAccrual-Number(currentPrizeAccrual?.accrued||0)).toFixed(2));
       const operatingAccrual=Number((quantity*84/Math.max(1,Number(comp.ticket_limit||1))).toFixed(2));
       await postDemoFinanceEntry(db,{entryKey:"sale:"+orderKey,competitionKey:comp.competition_key,entryType:"income",category:"ticket_sales",amount,description:"Fictional ticket sales recorded against this competition.",sourceKey:orderKey,createdAt:financeAt});
       await postDemoFinanceEntry(db,{entryKey:"payment-fee:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"payment_fees",amount:paymentFee,description:"Simulated payment processing fee using the demo planning assumption.",sourceKey:orderKey,createdAt:financeAt});
@@ -393,6 +396,13 @@ export async function demoTick(db, source="scheduled", initialState=null) {
         if(instantWin){
           instantWinsByTicket.delete(instantWinKey);
           await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
+          const awardedPrizes=await db.prepare("SELECT COALESCE(SUM(prize_value),0) AS value FROM pp_demo_instant_wins WHERE competition_key=? AND status='won'").bind(comp.competition_key).first();
+          const accruedPrizes=await db.prepare("SELECT COALESCE(SUM(amount),0) AS value FROM pp_demo_finance_ledger WHERE competition_key=? AND entry_type='expense' AND category='prize_cost'").bind(comp.competition_key).first();
+          const awardAccrual=Number(Math.max(0,Number(awardedPrizes?.value||0)-Number(accruedPrizes?.value||0)).toFixed(2));
+          if(awardAccrual>0){
+            await postDemoFinanceEntry(db,{entryKey:"prize-award-accrual:instant:"+instantWin.id,competitionKey:comp.competition_key,entryType:"expense",category:"prize_cost",amount:awardAccrual,description:"Additional prize-cost accrual because this instant-win prize was awarded before the proportional ticket-sales reserve had fully accrued.",sourceKey:String(instantWin.id),createdAt:nowIso()});
+            cyclePrizeAccrual+=awardAccrual;
+          }
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
