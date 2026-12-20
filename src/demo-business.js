@@ -1,3 +1,4 @@
+import { postDemoFinanceEntry, syncDemoPawFundAllocation, getDemoFinanceReport } from "./demo-finance.js";
 import { ROBOT_ROLES } from "./robot-registry.js";
 const DEMO_PREFIX = "pp_demo_";
 const SEED = {
@@ -287,6 +288,11 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       await db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=?").bind(reach,clicks,nowIso(),post.id).run();
     }
     await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
+    if(spend>0){
+      const marketingAt=nowIso();
+      await postDemoFinanceEntry(db,{entryKey:"marketing:"+campaign.campaign_key+":"+key,competitionKey:campaign.competition_key,entryType:"expense",category:"marketing",amount:spend,description:"Fictional marketing spend from this competition's approved demo campaign.",sourceKey:campaign.campaign_key,createdAt:marketingAt});
+      await syncDemoPawFundAllocation(db,campaign.competition_key,marketingAt);
+    }
     if(campaign.status==="scheduled_demo"){
       await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaignPosts.map(p=>p.platform),demoOnly:true});
       await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
@@ -365,6 +371,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
       await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      const financeAt=nowIso();
+      const paymentFee=Number((amount*.015+.20).toFixed(2));
+      const prizeAccrual=Number((quantity*totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1))).toFixed(2));
+      const operatingAccrual=Number((quantity*84/Math.max(1,Number(comp.ticket_limit||1))).toFixed(2));
+      await postDemoFinanceEntry(db,{entryKey:"sale:"+orderKey,competitionKey:comp.competition_key,entryType:"income",category:"ticket_sales",amount,description:"Fictional ticket sales recorded against this competition.",sourceKey:orderKey,createdAt:financeAt});
+      await postDemoFinanceEntry(db,{entryKey:"payment-fee:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"payment_fees",amount:paymentFee,description:"Simulated payment processing fee using the demo planning assumption.",sourceKey:orderKey,createdAt:financeAt});
+      await postDemoFinanceEntry(db,{entryKey:"prize-accrual:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"prize_cost",amount:prizeAccrual,description:"Pro-rata prize commitment recognised as tickets are sold; not deducted again when fulfilled.",sourceKey:orderKey,createdAt:financeAt});
+      await postDemoFinanceEntry(db,{entryKey:"operating-accrual:"+orderKey,competitionKey:comp.competition_key,entryType:"expense",category:"operating_costs",amount:operatingAccrual,description:"Allocated simulated operating overhead using the illustrative £84 competition assumption.",sourceKey:orderKey,createdAt:financeAt});
+      await syncDemoPawFundAllocation(db,comp.competition_key,financeAt);
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
         await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
@@ -589,7 +604,7 @@ export async function demoPublicCompetitions(db) {
     competition_key:c.competition_key,title:c.title,prize:c.prize,prize_value:Number(c.prize_value||0),
     description:c.description||"",image_url:c.image_url||"",closing_date:c.closing_date||"",rules:c.rules||"",
     ticket_price:Number(c.ticket_price||0),ticket_limit:Number(c.ticket_limit||0),tickets_sold:(entriesByCompetition.get(c.competition_key)||[]).length,
-    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-Number(c.tickets_sold||0)),status:c.status,
+    tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-(entriesByCompetition.get(c.competition_key)||[]).length),status:c.status,
     published_at:c.published_at||c.created_at,winner:winners.get(c.competition_key)||null,
     instant_wins:instantWins.get(c.competition_key)||[],financial:JSON.parse(c.financial_json||"{}"),demo_only:true
   }));
@@ -664,10 +679,11 @@ export async function demoSnapshot(db, stateOverride=null) {
   const withdrawalRows=withdrawals.results||[];
   const withdrawalTotals={requests:withdrawalRows.length,manualReview:withdrawalRows.filter(x=>x.status==="manual_review").reduce((n,x)=>n+Number(x.amount||0),0),approved:withdrawalRows.filter(x=>x.status==="approved").reduce((n,x)=>n+Number(x.amount||0),0),paid:withdrawalRows.filter(x=>x.status==="paid").reduce((n,x)=>n+Number(x.amount||0),0),pendingCount:withdrawalRows.filter(x=>["auto_queue","manual_review","approved"].includes(x.status)).length};
   const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2)),withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
+  const financeLedger=await getDemoFinanceReport(db);
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   const controlsByRobot=new Map((robotControls.results||[]).map(x=>[x.robot_id,x]));
-  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id),control=controlsByRobot.get(id),isPaused=!!control?.is_paused&&(!control.paused_until||Date.parse(control.paused_until)>Date.now());return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:isPaused?"paused":s.status==="running"?(task?.status==="paused"?"waiting":task?.status||"waiting"):s.status,currentTask:isPaused?"Paused by owner"+(control.paused_until?" until "+new Date(control.paused_until).toLocaleTimeString():" until resumed"):task?.status==="paused"?"Ready for next task":task?.title||"Awaiting first simulation cycle",pausedUntil:isPaused?control.paused_until:null};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],competitions:competitions.results||[],competitionFinance,winners:winners.results||[],withdrawals:withdrawalRows,withdrawalTotals,campaigns:campaigns.results||[],posts:posts.results||[],orders:orders.results||[],liveFinanceTotals,serverTime:nowIso()};
+  return {demo:true,label:"DEMO — FICTIONAL DATA",state:s,robots:ROBOTS.map(([id,emoji,name,job])=>{const task=latestByRobot.get(id),control=controlsByRobot.get(id),isPaused=!!control?.is_paused&&(!control.paused_until||Date.parse(control.paused_until)>Date.now());return {id,emoji,name,job,role:ROBOT_ROLES.find(r=>r.id===id),status:isPaused?"paused":s.status==="running"?(task?.status==="paused"?"waiting":task?.status||"waiting"):s.status,currentTask:isPaused?"Paused by owner"+(control.paused_until?" until "+new Date(control.paused_until).toLocaleTimeString():" until resumed"):task?.status==="paused"?"Ready for next task":task?.title||"Awaiting first simulation cycle",pausedUntil:isPaused?control.paused_until:null};}),events:events.results||[],tasks:tasks.results||[],approvals:approvals.results||[],competitions:competitions.results||[],competitionFinance,winners:winners.results||[],withdrawals:withdrawalRows,withdrawalTotals,campaigns:campaigns.results||[],posts:posts.results||[],orders:orders.results||[],liveFinanceTotals,financeLedger,serverTime:nowIso()};
 }
 export async function demoControl(db,action,value,requestId) {
   let s=await getState(db);
