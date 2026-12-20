@@ -1,0 +1,110 @@
+const money = value => Number((Number(value || 0)).toFixed(2));
+
+export async function ensureDemoFinanceLedger(db) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS pp_demo_finance_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_key TEXT NOT NULL UNIQUE,
+      competition_key TEXT NOT NULL,
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('income','expense','allocation','allocation_reversal')),
+      category TEXT NOT NULL,
+      amount REAL NOT NULL CHECK(amount >= 0),
+      description TEXT NOT NULL,
+      source_key TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )
+  `).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_finance_comp_date_idx ON pp_demo_finance_ledger(competition_key,created_at,id)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS pp_demo_finance_type_category_idx ON pp_demo_finance_ledger(entry_type,category)").run();
+}
+
+export async function postDemoFinanceEntry(db, entry) {
+  await ensureDemoFinanceLedger(db);
+  const amount = money(entry.amount);
+  if (!entry.entryKey || !entry.competitionKey || !entry.category || !entry.description ||
+      !['income','expense','allocation','allocation_reversal'].includes(entry.entryType) ||
+      !Number.isFinite(amount) || amount < 0) {
+    throw new Error("Invalid demo finance ledger entry.");
+  }
+  if (amount === 0) return false;
+  const result = await db.prepare(
+    "INSERT OR IGNORE INTO pp_demo_finance_ledger(entry_key,competition_key,entry_type,category,amount,description,source_key,created_at) VALUES(?,?,?,?,?,?,?,?)"
+  ).bind(entry.entryKey,entry.competitionKey,entry.entryType,entry.category,amount,
+    entry.description,entry.sourceKey || "",entry.createdAt || new Date().toISOString()).run();
+  return Number(result.meta?.changes || 0) > 0;
+}
+
+export async function syncDemoPawFundAllocation(db, competitionKey, createdAt = new Date().toISOString()) {
+  await ensureDemoFinanceLedger(db);
+  const totals = await db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN entry_type='income' THEN amount ELSE 0 END),0) AS income,
+      COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount ELSE 0 END),0) AS expenses,
+      COALESCE(SUM(CASE WHEN entry_type='allocation' AND category='paw_fund' THEN amount ELSE 0 END),0) -
+      COALESCE(SUM(CASE WHEN entry_type='allocation_reversal' AND category='paw_fund' THEN amount ELSE 0 END),0) AS allocated
+    FROM pp_demo_finance_ledger WHERE competition_key=?
+  `).bind(competitionKey).first();
+  const target = money(Math.max(0, Number(totals?.income || 0) - Number(totals?.expenses || 0)) * 0.05);
+  const current = money(totals?.allocated || 0);
+  const delta = money(target - current);
+  if (delta > 0) {
+    await postDemoFinanceEntry(db, {
+      entryKey: "paw-fund-accrual:" + competitionKey + ":" + target.toFixed(2),
+      competitionKey, entryType: "allocation", category: "paw_fund", amount: delta,
+      description: "5% demo Mission Paw Fund allocation from positive competition profit.",
+      sourceKey: competitionKey, createdAt
+    });
+  } else if (delta < 0) {
+    await postDemoFinanceEntry(db, {
+      entryKey: "paw-fund-reversal:" + competitionKey + ":" + target.toFixed(2),
+      competitionKey, entryType: "allocation_reversal", category: "paw_fund", amount: Math.abs(delta),
+      description: "Adjustment to the 5% demo Mission Paw Fund allocation after a finance correction.",
+      sourceKey: competitionKey, createdAt
+    });
+  }
+}
+
+export async function getDemoFinanceReport(db) {
+  await ensureDemoFinanceLedger(db);
+  const rows = await db.prepare(`
+    SELECT competition_key,entry_type,category,
+      COALESCE(SUM(amount),0) AS amount,COUNT(*) AS entries
+    FROM pp_demo_finance_ledger
+    GROUP BY competition_key,entry_type,category
+    ORDER BY competition_key,entry_type,category
+  `).all();
+  const byCompetition = new Map();
+  for (const row of rows.results || []) {
+    if (!byCompetition.has(row.competition_key)) byCompetition.set(row.competition_key, {
+      competition_key: row.competition_key, income: 0, expenses: 0, paw_fund: 0,
+      revenue_by_category: {}, expenses_by_category: {}, ledger_entries: 0
+    });
+    const item = byCompetition.get(row.competition_key);
+    const amount = money(row.amount);
+    item.ledger_entries += Number(row.entries || 0);
+    if (row.entry_type === "income") {
+      item.income = money(item.income + amount);
+      item.revenue_by_category[row.category] = amount;
+    } else if (row.entry_type === "expense") {
+      item.expenses = money(item.expenses + amount);
+      item.expenses_by_category[row.category] = amount;
+    } else if (row.category === "paw_fund") {
+      item.paw_fund = money(item.paw_fund + (row.entry_type === "allocation" ? amount : -amount));
+    }
+  }
+  const competitions = [...byCompetition.values()].map(item => ({
+    ...item,
+    pre_allocation_profit: money(item.income - item.expenses),
+    retained_profit: money(item.income - item.expenses - item.paw_fund)
+  }));
+  const totals = competitions.reduce((sum, item) => ({
+    competitions: sum.competitions + 1,
+    income: money(sum.income + item.income),
+    expenses: money(sum.expenses + item.expenses),
+    paw_fund: money(sum.paw_fund + item.paw_fund),
+    pre_allocation_profit: money(sum.pre_allocation_profit + item.pre_allocation_profit),
+    retained_profit: money(sum.retained_profit + item.retained_profit),
+    ledger_entries: sum.ledger_entries + item.ledger_entries
+  }), {competitions:0,income:0,expenses:0,paw_fund:0,pre_allocation_profit:0,retained_profit:0,ledger_entries:0});
+  return {demo_only:true,accounting_basis:"simulated_event_ledger",totals,competitions};
+}
