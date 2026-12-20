@@ -680,6 +680,24 @@ export async function demoSnapshot(db, stateOverride=null) {
   const withdrawalTotals={requests:withdrawalRows.length,manualReview:withdrawalRows.filter(x=>x.status==="manual_review").reduce((n,x)=>n+Number(x.amount||0),0),approved:withdrawalRows.filter(x=>x.status==="approved").reduce((n,x)=>n+Number(x.amount||0),0),paid:withdrawalRows.filter(x=>x.status==="paid").reduce((n,x)=>n+Number(x.amount||0),0),pendingCount:withdrawalRows.filter(x=>["auto_queue","manual_review","approved"].includes(x.status)).length};
   const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2)),withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
   const financeLedger=await getDemoFinanceReport(db);
+  const ledgerByCompetition=new Map(financeLedger.competitions.map(row=>[row.competition_key,row]));
+  for(const row of competitionFinance){
+    const ledgerRow=ledgerByCompetition.get(row.competition_key);
+    if(!ledgerRow)continue;
+    row.revenue=ledgerRow.income;
+    row.ledger_expenses=ledgerRow.expenses;
+    row.ledger_paw_fund=ledgerRow.paw_fund;
+    row.profit_estimate=ledgerRow.retained_profit;
+    row.ledger_entries=ledgerRow.ledger_entries;
+  }
+  const ledgerTotals=financeLedger.totals;
+  liveFinanceTotals.competitions=ledgerTotals.competitions;
+  liveFinanceTotals.revenue=ledgerTotals.income;
+  liveFinanceTotals.pawFund=ledgerTotals.paw_fund;
+  liveFinanceTotals.profit=ledgerTotals.retained_profit;
+  liveFinanceTotals.fees=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.payment_fees||0),0).toFixed(2));
+  liveFinanceTotals.marketing=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.marketing||0),0).toFixed(2));
+  liveFinanceTotals.operating=Number(financeLedger.competitions.reduce((sum,row)=>sum+Number(row.expenses_by_category.operating_costs||0),0).toFixed(2));
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   const controlsByRobot=new Map((robotControls.results||[]).map(x=>[x.robot_id,x]));
