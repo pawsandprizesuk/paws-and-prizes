@@ -13,6 +13,29 @@ const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
 const roundPrizeDown = value => { const n=Math.max(0,Number(value)||0); const step=n>=10000?1000:n>=1000?500:n>=100?50:5; return Math.floor(n/step)*step; };
+// Exact break-even search using the same per-order fee and cost assumptions as the forecast.
+// Returns null when even a complete sell-out cannot cover the known costs.
+function calculateBreakEvenTickets({ticketLimit,ticketPrice,totalPrizeCost,paymentFeePercent,perOrderFee,averageTicketsPerOrder,marketing=0,operating=0}) {
+  const limit=Math.max(0,Math.floor(Number(ticketLimit)||0));
+  const price=Math.max(0,Number(ticketPrice)||0);
+  const avg=Math.max(1,Number(averageTicketsPerOrder)||1);
+  const fixed=Math.max(0,Number(totalPrizeCost)||0)+Math.max(0,Number(marketing)||0)+Math.max(0,Number(operating)||0);
+  const feeRate=Math.max(0,Number(paymentFeePercent)||0)/100;
+  const orderFee=Math.max(0,Number(perOrderFee)||0);
+  const netAt=tickets=>{
+    if(tickets<=0)return -fixed;
+    const orders=Math.ceil(tickets/avg);
+    const revenue=tickets*price;
+    return revenue-revenue*feeRate-orders*orderFee-fixed;
+  };
+  if(!limit||netAt(limit)<0)return null;
+  let low=1,high=limit;
+  while(low<high){
+    const mid=Math.floor((low+high)/2);
+    if(netAt(mid)>=0)high=mid;else low=mid+1;
+  }
+  return low;
+}
 // Share demo schema setup across requests handled by the same Worker isolate.
 // The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
 // getState() ran, including every simulator tick and Robot HQ refresh.
@@ -112,7 +135,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:0,operating:0,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:0,operating:0,pawFundPercent:5},forecasts:expected,breakEvenTickets:calculateBreakEvenTickets({ticketLimit,ticketPrice,totalPrizeCost,paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:0,operating:0}),viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
@@ -829,7 +852,7 @@ export async function demoControl(db,action,value,requestId) {
     });
     const maximumGross=Number((ticketLimit*ticketPrice).toFixed(2));
     const viability=forecasts[1].profit<=0?"RED":forecasts[1].margin>=80?"GREEN":"AMBER";
-    const breakEvenTickets=Math.min(ticketLimit,Math.ceil((totalPrizeCost+168)/(ticketPrice*(1-assumptions.paymentFeePercent/100)-assumptions.perOrderFee/assumptions.averageTicketsPerOrder)));
+    const breakEvenTickets=calculateBreakEvenTickets({ticketLimit,ticketPrice,totalPrizeCost,...assumptions});
     Object.assign(plan,{maximumGross,mainPrizeCost:prizeValue,instantPrizeCost,totalPrizeCost,assumptions,forecasts,breakEvenTickets,viability,checkedAt:nowIso()});
     const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
     for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
@@ -837,7 +860,7 @@ export async function demoControl(db,action,value,requestId) {
     const winStatements=wins.map((w,i)=>db.prepare("INSERT INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(comp.competition_key,pool[i],w.prize_label,Number(w.prize_value||0),w.emoji||"🐾"));
     if(winStatements.length)await db.batch(winStatements);
     await db.prepare("UPDATE pp_demo_competitions SET title=?,prize=?,prize_value=?,ticket_price=?,ticket_limit=?,description=?,image_url=?,closing_date=?,rules=?,financial_json=? WHERE id=?").bind(title,prize,prizeValue,ticketPrice,ticketLimit,description,imageUrl,closingDate,rules,JSON.stringify(plan),id).run();
-    const detail="EDITED COMPETITION FINANCIAL CHECK · "+viability+" at 70% against the 80% target margin. Main prize £"+prizeValue.toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Ticket £"+ticketPrice.toFixed(2)+"; cap "+ticketLimit+"; maximum gross £"+maximumGross.toFixed(2)+". "+forecasts.map(f=>Math.round(f.sellThrough*100)+"% sold ("+f.tickets+") £"+f.revenue.toFixed(2)+" revenue / £"+f.profit.toFixed(2)+" estimated profit / £"+f.pawFund.toFixed(2)+" Paw Fund").join("; ")+". Break-even "+breakEvenTickets+" tickets. Ticket allocation and forecasts recalculated. "+(closingDate?"Proposed closing date: "+closingDate+". ":"")+"Owner must approve. Demo only.";
+    const detail="EDITED COMPETITION FINANCIAL CHECK · "+viability+" at 70% against the 80% target margin. Main prize £"+prizeValue.toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Ticket £"+ticketPrice.toFixed(2)+"; cap "+ticketLimit+"; maximum gross £"+maximumGross.toFixed(2)+". "+forecasts.map(f=>Math.round(f.sellThrough*100)+"% sold ("+f.tickets+") £"+f.revenue.toFixed(2)+" revenue / £"+f.profit.toFixed(2)+" estimated profit / £"+f.pawFund.toFixed(2)+" Paw Fund").join("; ")+". Break-even "+(breakEvenTickets===null?"not reached, even at sell-out":breakEvenTickets+" tickets")+". Ticket allocation and forecasts recalculated. "+(closingDate?"Proposed closing date: "+closingDate+". ":"")+"Owner must approve. Demo only.";
     const approvalKey=comp.status==="artwork_pending"?"competition-artwork:"+comp.competition_key:"competition:"+comp.competition_key;
     await db.prepare("UPDATE pp_demo_approvals SET title=?,details=? WHERE approval_key=? AND status='pending'").bind(comp.status==="artwork_pending"?"Final artwork approval: "+title:"Approve demo competition proposal: "+title,detail,approvalKey).run();
     await event(db,"competition-edited:"+comp.competition_key+":"+Date.now(),"owner_edit","Owner","Competition Operations","Owner edited the proposal and saved its photo and financial details. It remains unpublished pending explicit approval.",{competitionKey:comp.competition_key,demoOnly:true});
