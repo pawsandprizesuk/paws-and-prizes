@@ -35,3 +35,8 @@ The simulator now forecasts 30%, 50%, 70% and 100% sell-through. The 50% forecas
 
 ## Explicitly not done
 No live competition, payment, prize budget, public website or production deployment was changed. The code changes are on `build/complete-business-system` only and have not been deployed. The separate pull request #72 remains unmerged; its changes have not been treated as automatically applied to this branch.
+
+## Missing-cost safeguards added
+The demo proposal now starts with seven unconfirmed cost checks: VAT treatment, refunds/chargebacks, free-entry administration, hosting/software/API, prize fulfilment/shipping, insurance/professional costs and other operating costs. Each check must be deliberately confirmed by the owner after including any relevant amount in the editable cost assumptions or confirming it genuinely does not apply.
+
+The proposal's displayed viability is held at AMBER while any required check remains unconfirmed, even where the entered figures would otherwise qualify for GREEN. A loss-making 50% forecast remains RED. The owner confirmation state is stored inside the proposal's financial JSON and recalculated on every save. The server rejects initial approval and final artwork approval while any required cost check is missing; a client-side checkbox alone cannot bypass this rule. These confirmations are not legal, tax or accounting clearance and do not replace a full live-liability model.
