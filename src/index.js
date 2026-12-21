@@ -3364,6 +3364,7 @@ export default {
           if (method === "POST") {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
+            if (data.status === "live") return json({ error: "Direct publishing is disabled. A competition must pass the owner approval process before it can go live." }, 409);
 
             const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
             const result = await env.DB.prepare(
@@ -3385,6 +3386,7 @@ export default {
           if (method === "PUT" || method === "PATCH") {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
+            if (data.status === "live") return json({ error: "Direct publishing is disabled. A competition must pass the owner approval process before it can go live." }, 409);
 
             const fields = FIELDS.filter(f => f in data);
             if (!fields.length) return json({ error: "No changes to save." }, 400);
