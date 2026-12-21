@@ -854,7 +854,7 @@ export async function demoControl(db,action,value,requestId) {
     const maximumGross=Number((ticketLimit*ticketPrice).toFixed(2));
     const viability=forecasts[1].profit<=0?"RED":forecasts[1].margin>=15?"GREEN":"AMBER";
     const breakEvenTickets=calculateBreakEvenTickets({ticketLimit,ticketPrice,totalPrizeCost,...assumptions});
-    Object.assign(plan,{maximumGross,mainPrizeCost:prizeValue,instantPrizeCost,totalPrizeCost,assumptions,forecasts,breakEvenTickets,viability,checkedAt:nowIso()});
+    Object.assign(plan,{maximumGross,mainPrizeCost:prizeValue,instantPrizeCost,totalPrizeCost,targetProfitMarginPercent:15,targetSellThroughPercent:50,assumptions,forecasts,breakEvenTickets,viability,checkedAt:nowIso()});
     const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
     for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
     await db.prepare("DELETE FROM pp_demo_instant_wins WHERE competition_key=?").bind(comp.competition_key).run();
