@@ -19,10 +19,11 @@ The simulator now forecasts 30%, 50%, 70% and 100% sell-through. The 50% forecas
 1. The earlier 80% target at 70% sell-through was an extremely demanding margin threshold for cash-prize competitions and could encourage unrealistic ticket economics. It has been replaced by the owner-selected 15% indicative net-surplus target at 50% sell-through.
 2. The proposal generator and proposal editor now use the same 30%, 50%, 70% and 100% forecast points and apply the 15% target to the 50% forecast.
 3. The break-even calculation now uses a binary search against the same ticket-price, payment-fee, prize-cost and entered-cost assumptions as the forecast. It returns an explicit not-reached result if even a sell-out cannot cover known costs.
-4. Marketing and operating costs default to £0 because no paid advertising or paid staff are assumed. Actual costs must be entered when known; £0 defaults are not evidence that the business has no overheads.
-5. Forecasts still do not comprehensively include every live-business liability: VAT where applicable, refunds, chargebacks, free-entry administration costs, technology costs unless entered, prize fulfilment/shipping, insurance/professional costs and other actual costs.
-6. Forecasts use assumed provider fees, not a selected provider's confirmed pricing. Fee assumptions must remain editable and labelled estimates until provider pricing is known.
-7. A GREEN result is a preliminary planning estimate only. It is not a guarantee, legal approval, tax calculation or permission to publish.
+4. The owner approval screen now shows a line-by-line forecast at 30%, 50%, 70% and 100% sold: ticket revenue, payment fees, total prize commitment, marketing, operating costs, Paw Fund and estimated net surplus/margin. Its live editor recalculates the same breakdown, break-even estimate and 50% traffic-light result as figures are changed.
+5. Marketing and operating costs default to £0 because no paid advertising or paid staff are assumed. Actual costs must be entered when known; £0 defaults are not evidence that the business has no overheads.
+6. Forecasts still do not comprehensively include every live-business liability: VAT where applicable, refunds, chargebacks, free-entry administration costs, technology costs unless entered, prize fulfilment/shipping, insurance/professional costs and other actual costs.
+7. Forecasts use assumed provider fees, not a selected provider's confirmed pricing. Fee assumptions must remain editable and labelled estimates until provider pricing is known.
+8. A GREEN result is a preliminary planning estimate only. It is not a guarantee, legal approval, tax calculation or permission to publish.
 
 ## Required behaviour still outstanding
 - Use one shared deterministic calculation function for initial generation, edits, approval review and reporting; eliminate duplicate formulas as the calculator is developed further.
