@@ -22,6 +22,7 @@ function calculateBreakEvenTickets({ticketLimit,ticketPrice,totalPrizeCost,payme
   const fixed=Math.max(0,Number(totalPrizeCost)||0)+Math.max(0,Number(marketing)||0)+Math.max(0,Number(operating)||0);
   const feeRate=Math.max(0,Number(paymentFeePercent)||0)/100;
   const orderFee=Math.max(0,Number(perOrderFee)||0);
+  if(fixed<=0)return 0;
   const netAt=tickets=>{
     if(tickets<=0)return -fixed;
     const orders=Math.ceil(tickets/avg);
