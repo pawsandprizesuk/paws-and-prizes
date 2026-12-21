@@ -10,6 +10,7 @@ on:
       - feature/ai-workforce-foundation
       - feature/iphone-hq-creative-studio
       - feature/robot-controls-winner-withdrawals
+      - build/complete-business-system
 
 permissions:
   contents: read
