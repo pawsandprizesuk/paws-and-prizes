@@ -477,18 +477,29 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   await db.prepare("UPDATE pp_demo_customers SET order_count=(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),ticket_count=(SELECT COALESCE(SUM(ticket_quantity),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),total_spend=(SELECT COALESCE(SUM(amount),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo')").run();
   orders=actualOrders;
   ticketCount=actualTickets;
-  // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
-  const sales=Number(cycleTicketRevenue.toFixed(2));
+  // Rebuild cumulative sales and prize commitments from the persisted ledgers.
+  // This also repairs the finance state if a prior invocation committed orders
+  // but was interrupted before its state snapshot was saved.
+  const [cumulativeOrders,cumulativeEntries,prizeCommitmentRow,paidPrizeRow]=await Promise.all([
+    db.prepare("SELECT COUNT(*) AS order_count,COUNT(DISTINCT customer_key) AS customer_count,COALESCE(SUM(ticket_quantity),0) AS ordered_tickets,COALESCE(SUM(amount),0) AS revenue FROM pp_demo_orders WHERE status='paid_demo'").first(),
+    db.prepare("SELECT COUNT(*) AS allocated_tickets FROM pp_demo_entries").first(),
+    db.prepare("SELECT COALESCE(SUM(o.ticket_quantity*((c.prize_value+COALESCE(i.total_prize_value,0))/NULLIF(c.ticket_limit,0))),0) AS committed FROM pp_demo_orders o JOIN pp_demo_competitions c ON c.competition_key=o.competition_key LEFT JOIN (SELECT competition_key,SUM(prize_value) AS total_prize_value FROM pp_demo_instant_wins GROUP BY competition_key) i ON i.competition_key=c.competition_key WHERE o.status='paid_demo'").first(),
+    db.prepare("SELECT COALESCE(SUM(amount),0) AS paid FROM (SELECT c.prize_value AS amount FROM pp_demo_winners w JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.fulfilment_status='mock_delivered' UNION ALL SELECT prize_value AS amount FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status='mock_delivered')").first()
+  ]);
+  const sales=Number(Number(cumulativeOrders?.revenue||0).toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
-  if(actualTickets===0) orders=0;
-  const registrations=orders;
-  const fees=Number((sales*.015+orders*.20).toFixed(2));
-  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
-  s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.paymentFees=Number((Number(s.paymentFees||0)+fees).toFixed(2));s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
-  const periodSurplus=sales-fees-ads-ops-prizes;
+  const fees=Number((sales*.015+Number(cumulativeOrders?.order_count||0)*.20).toFixed(2));
+  s.visits+=visits;s.customers=Number(cumulativeOrders?.customer_count||0);s.followers+=newFollowers;
+  s.orders=Number(cumulativeOrders?.order_count||0);s.ticketEntries=Number(cumulativeEntries?.allocated_tickets||0);
+  s.sales=sales;s.paymentFees=fees;
+  s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));
+  s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
+  s.prizesPaid=Number(Number(paidPrizeRow?.paid||0).toFixed(2));
+  s.prizeReserve=Math.max(0,Number((Number(prizeCommitmentRow?.committed||0)-s.prizesPaid).toFixed(2)));
+  const periodSurplus=actualTickets>0?cycleTicketRevenue-fees-ads-ops-prizes:-ads-ops;
   const paw=Math.max(0,periodSurplus)*.05;
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
-  s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
+  s.operatingResult=Number((sales-fees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-s.prizeReserve-s.prizesPaid-Number(s.pawFund||0)).toFixed(2));
   await saveState(db,s);
   await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
   // Reconcile both main and instant prize fulfilment from one combined read.
