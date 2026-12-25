@@ -403,7 +403,10 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+    // Deterministic shuffle means a retry of the same tick gets the same
+    // ticket allocation, so INSERT OR IGNORE cannot create a second set of
+    // tickets for an already-recorded order.
+    for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":ticket-shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
     const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
@@ -412,7 +415,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     // Queue writes and send them to D1 in bounded batches: one request per
     // batch instead of one request per customer and ticket.
     const competitionBaskets=buyerBaskets.filter((_,index)=>index%activeCompetitions.length===compIndex);
-    const writeStatements=[];
     for(const basket of competitionBaskets){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
@@ -421,30 +423,32 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const customerKey="demo-customer-"+basket.email.split("@")[0];
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       const createdAt=nowIso();
-      writeStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,createdAt));
-      writeStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",createdAt));
+      const orderStatements=[
+        db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,createdAt),
+        db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",createdAt)
+      ];
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
-        writeStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,createdAt,orderKey));
+        orderStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,createdAt,orderKey));
         const instantWinKey=comp.competition_key+":"+ticket;
         const instantWin=instantWinsByTicket.get(instantWinKey);
         if(instantWin){
-          instantWinsByTicket.delete(instantWinKey);
-          writeStatements.push(db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,createdAt,Number(s.simulatedHours||0),instantWin.id));
           const eventKey="instant-win:"+comp.competition_key+":"+ticket;
           const message="A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".";
-          writeStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(eventKey,"instant_win_won","Competition Operations","Customer Support",message,JSON.stringify({competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true}),createdAt));
+          orderStatements.push(db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,createdAt,Number(s.simulatedHours||0),instantWin.id));
+          orderStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(eventKey,"instant_win_won","Competition Operations","Customer Support",message,JSON.stringify({competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true}),createdAt));
         }
       }
-      // Customer aggregates are rebuilt from the order ledger after the
-      // cycle, so retrying an idempotent order never increments them twice.
+      // One atomic D1 batch per purchase: order, all its tickets and any
+      // instant-win updates commit together or not at all. The bounded basket
+      // size keeps each transaction small; retries reuse deterministic IDs.
+      await db.batch(orderStatements);
+      for(let j=0;j<quantity;j++){
+        const ticket=available[cursor-quantity+j];
+        instantWinsByTicket.delete(comp.competition_key+":"+ticket);
+      }
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
       cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
-    }
-    // Keep each D1 batch deliberately small to avoid oversized requests while
-    // reducing thousands of individual calls to a small number of batch calls.
-    for(let batchStart=0;batchStart<writeStatements.length;batchStart+=50){
-      await db.batch(writeStatements.slice(batchStart,batchStart+50));
     }
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
