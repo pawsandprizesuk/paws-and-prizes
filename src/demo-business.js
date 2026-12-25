@@ -49,6 +49,7 @@ async function initializeDemoSchema(db) {
   try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaign_ticks (campaign_key TEXT NOT NULL, tick_key TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(campaign_key,tick_key))").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
   // Create indexes only after every table exists; this also supports clean first-time installs.
@@ -330,14 +331,19 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
+    const campaignTickWrites=[];
     for(const post of campaignPosts){
       const postRoll=roll(key+":"+post.post_key);
       const reach=Math.max(1,Math.round((22+postRoll*68)*campaignHours));
       const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
       socialClicks+=clicks;
-      await db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=?").bind(reach,clicks,nowIso(),post.id).run();
+      campaignTickWrites.push(db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM pp_demo_campaign_ticks WHERE campaign_key=? AND tick_key=?)").bind(reach,clicks,nowIso(),post.id,campaign.campaign_key,key));
     }
-    await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
+    campaignTickWrites.push(db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=? AND NOT EXISTS (SELECT 1 FROM pp_demo_campaign_ticks WHERE campaign_key=? AND tick_key=?)").bind(s.day,spendDay+spend,spend,campaign.id,campaign.campaign_key,key));
+    // Insert the tick marker last in the same atomic batch. On a retry, the
+    // marker exists and the guarded campaign/post updates are skipped.
+    campaignTickWrites.push(db.prepare("INSERT OR IGNORE INTO pp_demo_campaign_ticks(campaign_key,tick_key,created_at) VALUES(?,?,?)").bind(campaign.campaign_key,key,nowIso()));
+    await db.batch(campaignTickWrites);
     if(campaign.status==="scheduled_demo"){
       await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaignPosts.map(p=>p.platform),demoOnly:true});
       await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
