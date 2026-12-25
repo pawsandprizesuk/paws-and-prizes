@@ -292,7 +292,11 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     s.pendingCatchupHours=plan.pendingCatchupHours;
   }
   hours=Math.min(hours,remainingHours);
-  const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
+  // Manual runs use the persisted pre-tick state as their identity. If an
+  // invocation is interrupted before saveState, pressing Run again reuses
+  // the same key and safely skips purchases that already committed.
+  const manualRunIdentity=[s.lastTickAt||s.startedAt||"initial",Number(s.simulatedHours||0),Number(s.pendingCatchupHours||0),Number(s.speed||1),s.scenario||"balanced"].join(":");
+  const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+manualRunIdentity;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
