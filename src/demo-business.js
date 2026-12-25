@@ -489,6 +489,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const sales=Number(Number(cumulativeOrders?.revenue||0).toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
   const fees=Number((sales*.015+Number(cumulativeOrders?.order_count||0)*.20).toFixed(2));
+  const cycleFees=Number((cycleTicketRevenue*.015+actualOrders*.20).toFixed(2));
   s.visits+=visits;s.customers=Number(cumulativeOrders?.customer_count||0);s.followers+=newFollowers;
   s.orders=Number(cumulativeOrders?.order_count||0);s.ticketEntries=Number(cumulativeEntries?.allocated_tickets||0);
   s.sales=sales;s.paymentFees=fees;
@@ -496,7 +497,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
   s.prizesPaid=Number(Number(paidPrizeRow?.paid||0).toFixed(2));
   s.prizeReserve=Math.max(0,Number((Number(prizeCommitmentRow?.committed||0)-s.prizesPaid).toFixed(2)));
-  const periodSurplus=actualTickets>0?cycleTicketRevenue-fees-ads-ops-prizes:-ads-ops;
+  const periodSurplus=actualTickets>0?cycleTicketRevenue-cycleFees-ads-ops-prizes:-ads-ops;
   const paw=Math.max(0,periodSurplus)*.05;
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
   s.operatingResult=Number((sales-fees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-s.prizeReserve-s.prizesPaid-Number(s.pawFund||0)).toFixed(2));
