@@ -666,7 +666,7 @@ export async function demoSnapshot(db, stateOverride=null) {
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
   const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
-  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,withdrawalTotalsResult,robotControls]=await Promise.all([
+  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,withdrawalTotalsResult,robotControls,orderLedger,entryLedger]=await Promise.all([
     db.prepare(`
       SELECT 'event' AS kind,id,event_type,actor,target,message,NULL AS robot,NULL AS title,NULL AS status,NULL AS priority,NULL AS details,NULL AS approval_key,NULL AS category,created_at,NULL AS updated_at
       FROM (SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25)
@@ -699,7 +699,11 @@ export async function demoSnapshot(db, stateOverride=null) {
     db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
     db.prepare("SELECT COUNT(*) AS requests,COALESCE(SUM(CASE WHEN status='manual_review' THEN amount ELSE 0 END),0) AS manual_review,COALESCE(SUM(CASE WHEN status='approved' THEN amount ELSE 0 END),0) AS approved,COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS paid,SUM(CASE WHEN status IN ('auto_queue','manual_review','approved') THEN 1 ELSE 0 END) AS pending_count FROM pp_demo_withdrawals").first(),
-    db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
+    db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all(),
+    // The order and entry tables are the sales ledger. Rebuild headline totals
+    // from them instead of trusting cached counters that may pre-date a repair.
+    db.prepare("SELECT COUNT(*) AS order_count,COUNT(DISTINCT customer_key) AS customer_count,COALESCE(SUM(ticket_quantity),0) AS ordered_tickets,COALESCE(SUM(amount),0) AS revenue FROM pp_demo_orders WHERE status='paid_demo'").first(),
+    db.prepare("SELECT COUNT(*) AS allocated_tickets FROM pp_demo_entries").first()
   ]);
   const activity=activityRows.results||[];
   const events={results:activity.filter(row=>row.kind==="event").map(row=>({id:row.id,event_type:row.event_type,actor:row.actor,target:row.target,message:row.message,created_at:row.created_at})).sort((a,b)=>b.id-a.id)};
@@ -729,7 +733,14 @@ export async function demoSnapshot(db, stateOverride=null) {
   // lifetime finance figures when the list grows beyond its 50-row display.
   const withdrawalTotalsRow=withdrawalTotalsResult||{};
   const withdrawalTotals={requests:Number(withdrawalTotalsRow.requests||0),manualReview:Number(withdrawalTotalsRow.manual_review||0),approved:Number(withdrawalTotalsRow.approved||0),paid:Number(withdrawalTotalsRow.paid||0),pendingCount:Number(withdrawalTotalsRow.pending_count||0)};
-  const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2)),withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
+  const ledgerRevenue=Number(Number(orderLedger?.revenue||0).toFixed(2));
+  const ledgerOrders=Number(orderLedger?.order_count||0);
+  const ledgerCustomers=Number(orderLedger?.customer_count||0);
+  const ledgerOrderedTickets=Number(orderLedger?.ordered_tickets||0);
+  const ledgerAllocatedTickets=Number(entryLedger?.allocated_tickets||0);
+  const ledgerFees=Number((ledgerRevenue*.015+ledgerOrders*.20).toFixed(2));
+  const ledgerProfit=Number((ledgerRevenue-ledgerFees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-Number(s.prizeReserve||0)-Number(s.prizesPaid||0)-Number(s.pawFund||0)).toFixed(2));
+  const liveFinanceTotals={competitions:liveFinance.length,customers:ledgerCustomers,orders:ledgerOrders,ticketsSold:ledgerAllocatedTickets,orderedTickets:ledgerOrderedTickets,reconciliationGap:ledgerAllocatedTickets-ledgerOrderedTickets,revenue:ledgerRevenue,fees:ledgerFees,prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:ledgerProfit,withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   const controlsByRobot=new Map((robotControls.results||[]).map(x=>[x.robot_id,x]));
