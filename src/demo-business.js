@@ -415,11 +415,17 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     // Queue writes and send them to D1 in bounded batches: one request per
     // batch instead of one request per customer and ticket.
     const competitionBaskets=buyerBaskets.filter((_,index)=>index%activeCompetitions.length===compIndex);
+    // A tick may have committed some complete orders before Cloudflare stopped
+    // it. On retry, skip those stable order keys before allocating new tickets.
+    const orderPrefix="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-";
+    const priorOrders=await db.prepare("SELECT order_key FROM pp_demo_orders WHERE competition_key=? AND order_key LIKE ?").bind(comp.competition_key,orderPrefix+"%").all();
+    const priorOrderKeys=new Set((priorOrders.results||[]).map(row=>row.order_key));
     for(const basket of competitionBaskets){
       if(cursor>=available.length)break;
       const quantity=Math.min(basket.quantity,available.length-cursor);
       if(quantity<1)continue;
-      const orderKey="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor+"-"+comp.competition_key;
+      const orderKey=orderPrefix+basket.visitor+"-"+comp.competition_key;
+      if(priorOrderKeys.has(orderKey))continue;
       const customerKey="demo-customer-"+basket.email.split("@")[0];
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       const createdAt=nowIso();
