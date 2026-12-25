@@ -72,11 +72,11 @@ async function event(db,key,type,actor,target,message,payload={}) {
 }
 
 const COMPETITION_IDEAS=[
-  {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250,ticketPrice:1.99,ticketLimit:500},
-  {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300,ticketPrice:1.99,ticketLimit:500},
-  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000}
+  {title:"The Little Paws Cash Draw",prize:"£100 cash prize",value:100,ticketPrice:.99,ticketLimit:500},
+  {title:"Paws & Prizes £250 Cash",prize:"£250 cash prize",value:250,ticketPrice:1.49,ticketLimit:600},
+  {title:"The Big Paws £500 Cash",prize:"£500 cash prize",value:500,ticketPrice:1.99,ticketLimit:750},
+  {title:"Lucky Paws £750 Cash",prize:"£750 cash prize",value:750,ticketPrice:2.49,ticketLimit:800},
+  {title:"The Headline £1,000 Cash Prize",prize:"£1,000 cash prize",value:1000,ticketPrice:2.99,ticketLimit:1000}
 ];
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
@@ -90,11 +90,11 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const createdAt=nowIso();
   const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2));
   const prizeSets=[
-    [...Array.from({length:10},()=>({label:"Pet Treat Voucher",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"Pet Shop Voucher",value:10,emoji:"🐱"}))],
-    [...Array.from({length:5},()=>({label:"Treat Bundle",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"Grooming Voucher",value:10,emoji:"🐩"})),...Array.from({length:2},()=>({label:"Pet Store Bundle",value:25,emoji:"🐾"}))],
-    Array.from({length:15},(_,i)=>({label:i<5?"Grooming Treat":i<10?"Pet Toy Treat":"Healthy Snack Pack",value:5,emoji:["🐹","🐶","🐱"][i%3]})),
-    [...Array.from({length:5},()=>({label:"Adventure Pet Voucher",value:10,emoji:"🐕"})),...Array.from({length:2},()=>({label:"Adventure Accessories Pack",value:25,emoji:"🦮"}))],
-    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))]
+    [...Array.from({length:10},()=>({label:"£5 cash bonus",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"£10 cash bonus",value:10,emoji:"🐱"}))],
+    [...Array.from({length:10},()=>({label:"£5 cash bonus",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"£10 cash bonus",value:10,emoji:"🐩"}))],
+    [...Array.from({length:10},()=>({label:"£10 cash bonus",value:10,emoji:"🐹"})),...Array.from({length:5},()=>({label:"£20 cash bonus",value:20,emoji:"🐶"}))],
+    [...Array.from({length:10},()=>({label:"£10 cash bonus",value:10,emoji:"🐕"})),...Array.from({length:5},()=>({label:"£25 cash bonus",value:25,emoji:"🦮"}))],
+    [...Array.from({length:10},()=>({label:"£10 cash bonus",value:10,emoji:"🐾"})),...Array.from({length:5},()=>({label:"£20 cash bonus",value:20,emoji:"🐶"}))]
   ];
   const instantPrizes=prizeSets[ideaIndex];
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
@@ -301,7 +301,10 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   // Campaign clicks are added on top of the organic/direct visitor baseline below.
   const visitsPerHour=scenario==="quiet"?300:scenario==="surge"?3000:1200;
   const expectedVisits=visitsPerHour*hours;
-  let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
+  // Hard per-invocation ceiling: a speed-up or catch-up must never turn one
+  // Worker request into tens of thousands of synthetic visitor operations.
+  const MAX_VISITS_PER_INVOCATION=3000;
+  let visits=Math.min(MAX_VISITS_PER_INVOCATION,Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   // One LEFT JOIN loads active campaigns and their eligible posts together.
@@ -349,9 +352,10 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      // Baskets vary from single tickets to larger 10, 20 and occasional 25-ticket purchases.
+      // Match the owner's requested buyer mix: mostly single tickets,
+      // with occasional 10, 13, 20 and rare 100-ticket baskets.
       const basketRoll=roll(key+":basket:"+v);
-      const quantity=basketRoll<.38?1:basketRoll<.66?2:basketRoll<.83?3:basketRoll<.93?5:basketRoll<.98?10:basketRoll<.995?20:25;
+      const quantity=basketRoll<.70?1:basketRoll<.86?10:basketRoll<.95?13:basketRoll<.99?20:100;
       const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
       buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
       orders++;ticketCount+=quantity;
@@ -432,7 +436,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
           writeStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(eventKey,"instant_win_won","Competition Operations","Customer Support",message,JSON.stringify({competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true}),createdAt));
         }
       }
-      writeStatements.push(db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey));
+      // Customer aggregates are rebuilt from the order ledger after the
+      // cycle, so retrying an idempotent order never increments them twice.
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
       cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
     }
@@ -453,6 +458,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       }
     }
   }
+  // Rebuild customer lifetime counters from persisted orders. This is
+  // safe after retries and prevents duplicate counter increments.
+  await db.prepare("UPDATE pp_demo_customers SET order_count=(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),ticket_count=(SELECT COALESCE(SUM(ticket_quantity),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),total_spend=(SELECT COALESCE(SUM(amount),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo')").run();
   orders=actualOrders;
   ticketCount=actualTickets;
   // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
