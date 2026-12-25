@@ -740,6 +740,9 @@ export async function demoSnapshot(db, stateOverride=null) {
   const ledgerAllocatedTickets=Number(entryLedger?.allocated_tickets||0);
   const ledgerFees=Number((ledgerRevenue*.015+ledgerOrders*.20).toFixed(2));
   const ledgerProfit=Number((ledgerRevenue-ledgerFees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-Number(s.prizeReserve||0)-Number(s.prizesPaid||0)-Number(s.pawFund||0)).toFixed(2));
+  // Keep every Robot HQ headline card on the same reconciled ledger totals.
+  s.sales=ledgerRevenue;s.orders=ledgerOrders;s.customers=ledgerCustomers;
+  s.ticketEntries=ledgerAllocatedTickets;s.paymentFees=ledgerFees;s.operatingResult=ledgerProfit;
   const liveFinanceTotals={competitions:liveFinance.length,customers:ledgerCustomers,orders:ledgerOrders,ticketsSold:ledgerAllocatedTickets,orderedTickets:ledgerOrderedTickets,reconciliationGap:ledgerAllocatedTickets-ledgerOrderedTickets,revenue:ledgerRevenue,fees:ledgerFees,prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:ledgerProfit,withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
