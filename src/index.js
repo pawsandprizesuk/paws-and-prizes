@@ -676,6 +676,26 @@ function cleanCompetition(input) {
   return out;
 }
 
+function testerRegisterPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Registration</title>
+  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:460px;background:#fff;border:1px solid #ead99f;border-radius:20px;padding:30px;box-shadow:0 12px 35px #3327000c}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}p{color:#666}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}button:disabled{opacity:.6}#message{overflow-wrap:anywhere;color:#a12727}.demo{padding:10px;background:#fff8dd;border-radius:8px;font-size:13px}</style></head><body><main>
+  <div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Join our private practice</h1><p>This is a private pre-launch testing account. It uses fictional demo credit only and cannot take real payments.</p>
+  <div class="demo">DEMO ONLY · You must be 18 or over. Your personal invitation is single-use and linked to your email address.</div>
+  <form id="register"><label for="name">Your name</label><input id="name" maxlength="100" autocomplete="name" required>
+  <label for="email">Invited email address</label><input id="email" type="email" maxlength="200" autocomplete="email" required>
+  <label for="password">Create a password (at least 12 characters)</label><input id="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+  <label style="display:flex;gap:9px;align-items:flex-start;font-weight:400"><input id="age" type="checkbox" style="width:auto;margin-top:4px" required> I confirm I am 18 or over.</label>
+  <button id="submit">Create my practice account</button><p id="message" role="alert"></p></form></main>
+  <script>
+  const invite=new URLSearchParams(location.search).get("invite")||"";
+  document.getElementById("register").addEventListener("submit",async function(e){
+    e.preventDefault();const button=document.getElementById("submit"),message=document.getElementById("message");button.disabled=true;message.textContent="Creating your private account…";
+    try{const response=await fetch("/api/test/register",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,password:document.getElementById("password").value,age_confirmed:document.getElementById("age").checked,invite_token:invite})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Registration failed.");location.replace("/test/account");}
+    catch(error){message.textContent=error.message||"Unable to create your account."}finally{button.disabled=false}
+  });
+  </script></body></html>`;
+}
+
 function loginPage(returnTo = "/admin") {
   return `<!doctype html>
 <html lang="en">
@@ -3005,6 +3025,10 @@ export default {
         return json({ ok: true, service: "paws-and-prizes" });
       }
 
+      if ((path === "/test/register" || path === "/test/register/") && method === "GET") {
+        return adminPage(testerRegisterPage());
+      }
+
       if ((path === "/admin/login" || path === "/admin/login/") &&
           method === "GET") {
         const requested = url.searchParams.get("return_to") || "/admin";
@@ -3287,6 +3311,14 @@ export default {
           }
           if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
           const data=await body(request);
+          if(data?.action==="revoke"){
+            const inviteId=Number(data.invite_id);
+            if(!Number.isSafeInteger(inviteId)||inviteId<1)return json({error:"Choose a valid invitation."},400);
+            const result=await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteId).run();
+            if(Number(result?.meta?.changes||0)!==1)return json({error:"That invitation has already been used, revoked or does not exist."},409);
+            await logActivity(env,"Private tester invitation revoked","Invitation #"+inviteId);
+            return json({ok:true});
+          }
           const inviteEmail=String(data?.email||"").trim().toLowerCase();
           if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)||inviteEmail.length>200) return json({error:"Enter a valid tester email address."},400);
           const existing=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(inviteEmail).first();
