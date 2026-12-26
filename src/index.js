@@ -676,6 +676,12 @@ function cleanCompetition(input) {
   return out;
 }
 
+function testerLoginPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Tester Login</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:420px;background:#fff;border:1px solid #ead99f;border-radius:18px;padding:30px}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}label{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}#message{color:#a12727}.demo{padding:10px;background:#fff4c8;border-radius:8px;font-size:13px}</style></head><body><main><div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Private tester sign in</h1><div class="demo"><strong>DEMO ONLY</strong> · This account uses fictional practice credit.</div><form id="login"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Sign in</button><p id="message" role="alert"></p></form></main><script>
+  document.getElementById("login").addEventListener("submit",async function(e){e.preventDefault();const button=this.querySelector("button"),message=document.getElementById("message");button.disabled=true;message.textContent="Signing in…";try{const r=await fetch("/api/test/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("email").value,password:document.getElementById("password").value})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in failed.");location.replace("/test/account");}catch(err){message.textContent=err.message||"Unable to sign in."}finally{button.disabled=false}});
+  </script></body></html>`;
+}
+
 function testerAccountPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Practice Account</title>
   <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;padding:22px}.wrap{max-width:760px;margin:30px auto}.panel{background:#fff;border:1px solid #ead99f;border-radius:18px;padding:22px;margin:16px 0}.logo{font-size:24px;font-weight:800}.paw{color:#b58a19}.demo{background:#fff4c8;padding:12px;border-radius:10px}.balance{font-size:36px;font-weight:800}.muted{color:#666}button{padding:11px 16px;border:0;border-radius:8px;background:#f2cf58;font-weight:700;cursor:pointer}#error{color:#a12727}</style></head><body><div class="wrap"><div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Your practice account</h1><div class="demo"><strong>DEMO ONLY</strong> · Your balance is fictional and has no cash value. No real payments or prizes are involved.</div><section class="panel"><p class="muted">Welcome, <strong id="memberName">tester</strong></p><p class="muted">Your practice wallet</p><div class="balance" id="balance">Loading…</div><p class="muted">Fictional practice credit</p><p id="error" role="alert"></p></section><section class="panel"><h2>Practice activity</h2><p>Competition browsing, basket, demo checkout, ticket allocation and order history are being connected next.</p><button id="logout">Sign out</button></section></div>
@@ -3038,8 +3044,12 @@ export default {
         if(!env.DB)return json({error:"Private tester accounts are unavailable."},503);
         await ensureTables(env);
         const member=await testMember(request,env);
-        if(!member)return Response.redirect(new URL("/test/register",url.origin),302);
+        if(!member)return Response.redirect(new URL("/test/login",url.origin),302);
         return adminPage(testerAccountPage());
+      }
+
+      if ((path === "/test/login" || path === "/test/login/") && method === "GET") {
+        return adminPage(testerLoginPage());
       }
 
       if ((path === "/test/register" || path === "/test/register/") && method === "GET") {
