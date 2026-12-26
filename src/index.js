@@ -572,6 +572,10 @@ function cleanCompetition(input) {
     return null;
   }
 
+  if (("payment_fee_percent" in out && out.payment_fee_percent > 100) ||
+      ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
+      ("average_tickets_per_order" in out && out.average_tickets_per_order < 1)) return null;
+
   for (const field of ["start_date", "closing_date"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
@@ -2463,7 +2467,10 @@ $("compForm").addEventListener("submit",async e=>{
   const result=await api(id?"/api/admin/competitions/"+id:"/api/admin/competitions",{
    method:id?"PUT":"POST",body:JSON.stringify(data)
   });
-  setMessage("compMessage",id?"Competition updated successfully.":"Competition created successfully.",true);
+  const successMessage = result.follow_on_draft_id
+   ? (id?"Competition published and next draft #":"Competition published and next draft #")+result.follow_on_draft_id+" created for your review."
+   : (id?"Competition updated successfully.":"Competition created successfully.");
+  setMessage("compMessage",successMessage,true);
   await loadAll();$("compFormPanel").classList.add("hidden");
   showView("competitions");
  }catch(err){setMessage("compMessage",err.message)}
