@@ -676,6 +676,15 @@ function cleanCompetition(input) {
   return out;
 }
 
+function testerAccountPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Practice Account</title>
+  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;padding:22px}.wrap{max-width:760px;margin:30px auto}.panel{background:#fff;border:1px solid #ead99f;border-radius:18px;padding:22px;margin:16px 0}.logo{font-size:24px;font-weight:800}.paw{color:#b58a19}.demo{background:#fff4c8;padding:12px;border-radius:10px}.balance{font-size:36px;font-weight:800}.muted{color:#666}button{padding:11px 16px;border:0;border-radius:8px;background:#f2cf58;font-weight:700;cursor:pointer}#error{color:#a12727}</style></head><body><div class="wrap"><div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Your practice account</h1><div class="demo"><strong>DEMO ONLY</strong> · Your balance is fictional and has no cash value. No real payments or prizes are involved.</div><section class="panel"><p class="muted">Welcome, <strong id="memberName">tester</strong></p><p class="muted">Your practice wallet</p><div class="balance" id="balance">Loading…</div><p class="muted">Fictional practice credit</p><p id="error" role="alert"></p></section><section class="panel"><h2>Practice activity</h2><p>Competition browsing, basket, demo checkout, ticket allocation and order history are being connected next.</p><button id="logout">Sign out</button></section></div>
+  <script>
+  (async function(){try{const [me,wallet]=await Promise.all([fetch("/api/test/me",{credentials:"same-origin"}),fetch("/api/test/wallet",{credentials:"same-origin"})]);if(!me.ok||!wallet.ok)throw new Error("Please sign in to view your practice account.");const a=await me.json(),w=await wallet.json();document.getElementById("memberName").textContent=a.member.name;document.getElementById("balance").textContent=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(w.balance||0);}catch(e){document.getElementById("error").textContent=e.message;setTimeout(()=>location.replace("/test/register"),1200);}})();
+  document.getElementById("logout").addEventListener("click",async()=>{await fetch("/api/test/logout",{method:"POST",credentials:"same-origin"});location.replace("/");});
+  </script></body></html>`;
+}
+
 function testerRegisterPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Registration</title>
   <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:460px;background:#fff;border:1px solid #ead99f;border-radius:20px;padding:30px;box-shadow:0 12px 35px #3327000c}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}p{color:#666}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}button:disabled{opacity:.6}#message{overflow-wrap:anywhere;color:#a12727}.demo{padding:10px;background:#fff8dd;border-radius:8px;font-size:13px}</style></head><body><main>
@@ -3023,6 +3032,14 @@ export default {
 
       if (path === "/api/health" && method === "GET") {
         return json({ ok: true, service: "paws-and-prizes" });
+      }
+
+      if ((path === "/test/account" || path === "/test/account/") && method === "GET") {
+        if(!env.DB)return adminPage(loginPage("/test/account"));
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/test/register",url.origin),302);
+        return adminPage(testerAccountPage());
       }
 
       if ((path === "/test/register" || path === "/test/register/") && method === "GET") {
