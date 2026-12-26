@@ -1395,6 +1395,7 @@ th{background:#10243d;color:#91a9c3}
  </div>
  <div class="grid" id="customerSummary"></div>
  <div class="panel"><div class="panel-head"><h2>Customer directory</h2><span class="small">Customers grouped by email from saved order records</span></div><div id="customersTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Invite a private tester</h2><span class="small">Personal invitation · one use · 7 days</span></div><form id="testInviteForm"><div class="form-grid"><div class="field"><label for="testInviteEmail">Friend or family email address</label><input id="testInviteEmail" type="email" maxlength="200" required placeholder="name@example.com"></div><div class="field" style="align-self:end"><button class="btn primary" type="submit">Create personal invitation</button></div></div><p class="small">The invitation is tied to their email. You will need to copy and send the link to them yourself; it does not send an email yet.</p><div id="testInviteMessage" class="notice" role="status" hidden></div></form><div id="testInvitesTable" class="table-wrap"></div></div>
  <div class="panel"><div class="panel-head"><h2>Founding member testers</h2><span class="small" id="testMemberCount">Loading…</span></div><p class="small">Private pre-launch accounts only. These members have not made purchases or received real competition entries.</p><div id="testMembersTable" class="table-wrap"></div></div>
  <div class="panel"><div class="panel-head"><h2>Orders</h2><span id="orderCount" class="small">0 records</span></div><div class="form-grid" style="margin-bottom:14px"><div class="field full"><label for="orderSearch">Search orders or customers</label><input id="orderSearch" type="search" placeholder="Search name, email, order reference or competition"></div></div><div id="ordersTable" class="table-wrap"></div></div>
 </section>
@@ -1756,7 +1757,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],testInvites=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 // Cache short-lived Admin HQ reads to avoid duplicate D1-backed requests on tab changes.
@@ -1898,6 +1899,13 @@ function renderPayouts(){
  const counts={auto_queue:0,manual_review:0,approved:0,processing:0,paid:0,rejected:0};payouts.forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++});
  $("payoutSummary").innerHTML=[["Automatic queue",counts.auto_queue],["Manual review",counts.manual_review],["Approved",counts.approved],["Processing",counts.processing],["Paid",counts.paid]].map(([k,v])=>'<div class="card"><div class="metric-label">'+k+'</div><div class="metric">'+v+'</div></div>').join("");
  $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
+}
+function renderTestInvites(){
+ const target=$("testInvitesTable");if(!target)return;
+ target.innerHTML=testInvites.length?
+  '<h3>Recent invitations</h3><table><thead><tr><th>Email</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+
+  testInvites.map(inv=>{const status=inv.used_at?"Used":inv.revoked_at?"Revoked":Number(inv.expires_at)<=Math.floor(Date.now()/1000)?"Expired":"Awaiting registration";return '<tr><td>'+esc(inv.email)+'</td><td>'+statusPill(status)+'</td><td>'+esc(new Date(Number(inv.expires_at)*1000).toLocaleString("en-GB"))+'</td><td>'+(!inv.used_at&&!inv.revoked_at&&Number(inv.expires_at)>Math.floor(Date.now()/1000)?'<button class="btn" type="button" data-test-invite-revoke="'+inv.id+'">Revoke</button>':'—')+'</td></tr>';}).join("")+
+  '</tbody></table>':'<div class="empty">No personal invitations created yet.</div>';
 }
 function renderTestMembers(){
  const count=$("testMemberCount"),target=$("testMembersTable");
@@ -2300,9 +2308,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/test-invites"),api("/api/admin/demo/state").catch(()=>null)
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];testInvites=results[16].invites||[];renderTestMembers();renderTestInvites();renderDemoFinanceMirror(results[17]);renderDemoApprovalQueue(results[17]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 async function refreshPotMovementViews(){
@@ -2566,6 +2574,21 @@ $("compForm").addEventListener("submit",async e=>{
   await loadAll();$("compFormPanel").classList.add("hidden");
   showView("competitions");
  }catch(err){setMessage("compMessage",err.message)}
+});
+$("testInviteForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=e.submitter,output=$("testInviteMessage");button.disabled=true;output.hidden=false;output.textContent="Creating a personal invitation…";
+ try{
+  const result=await api("/api/admin/test-invites",{method:"POST",body:JSON.stringify({email:value("testInviteEmail").trim()})});
+  const link=location.origin+"/test/register?invite="+encodeURIComponent(result.invite.token);
+  output.innerHTML='<strong>Invitation created for '+esc(result.invite.email)+'.</strong><p>Copy this private link and send it to them. It expires in 7 days and can only be used once.</p><input readonly id="testInviteLink" value="'+esc(link)+'" style="width:100%"><button class="btn" type="button" id="copyTestInviteLink">Copy invitation link</button>';
+  $("testInviteEmail").value="";await loadAll();
+ }catch(err){output.textContent=err.message}finally{button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const copy=e.target.closest("#copyTestInviteLink");
+ if(copy){const input=$("testInviteLink");input.select();try{await navigator.clipboard.writeText(input.value);copy.textContent="Copied";}catch{copy.textContent="Select and copy the link above";}return;}
+ const revoke=e.target.closest("[data-test-invite-revoke]");
+ if(revoke){if(!confirm("Revoke this unused tester invitation?"))return;revoke.disabled=true;try{await api("/api/admin/test-invites",{method:"POST",body:JSON.stringify({action:"revoke",invite_id:Number(revoke.dataset.testInviteRevoke)})});await loadAll();}catch(err){alert(err.message)}finally{revoke.disabled=false}return;}
 });
 document.addEventListener("click",async e=>{
  const edit=e.target.closest("[data-edit]");
