@@ -302,9 +302,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
   const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
   // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours. Traffic rates below are per simulated hour.
-  // Traffic targets represent a busy online competition business, not a hard ceiling.
+  // Traffic scenarios are deliberately more modest for an early-stage competition business; surge demand remains available for stress testing.
   // Campaign clicks are added on top of the organic/direct visitor baseline below.
-  const visitsPerHour=scenario==="quiet"?300:scenario==="surge"?3000:1200;
+  const visitsPerHour=scenario==="quiet"?20:scenario==="surge"?180:75;
   const expectedVisits=visitsPerHour*hours;
   // Hard per-invocation ceiling: a speed-up or catch-up must never turn one
   // Worker request into tens of thousands of synthetic visitor operations.
