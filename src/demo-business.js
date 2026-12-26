@@ -13,6 +13,18 @@ const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
 const roundPrizeDown = value => { const n=Math.max(0,Number(value)||0); const step=n>=10000?1000:n>=1000?500:n>=100?50:5; return Math.floor(n/step)*step; };
+ // Price-sensitive demo baskets. Competitor pages disclose ticket prices and entry caps,
+ // not average basket sizes; these are test assumptions, not competitor sales data.
+const basketProfileForPrice = price => {
+  const p=Math.max(0,Number(price)||0), quantities=[1,2,3,5,10,20,50,100];
+  const weights=p<=.25?[.18,.12,.10,.15,.18,.15,.08,.04]:p<=.50?[.22,.16,.14,.17,.14,.10,.05,.02]:p<=1?[.28,.20,.15,.16,.11,.07,.025,.005]:p<=2?[.35,.22,.15,.14,.08,.045,.01,.005]:[.45,.22,.13,.10,.06,.03,.009,.001];
+  return {quantities,weights,average:Number(quantities.reduce((sum,q,i)=>sum+q*weights[i],0).toFixed(2))};
+};
+const pickBasketQuantity = (price,rollValue) => {
+  const profile=basketProfileForPrice(price); let cumulative=0;
+  for(let i=0;i<profile.weights.length;i++){cumulative+=profile.weights[i];if(rollValue<cumulative)return profile.quantities[i];}
+  return profile.quantities[profile.quantities.length-1];
+};
 // Share demo schema setup across requests handled by the same Worker isolate.
 // The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
 // getState() ran, including every simulator tick and Robot HQ refresh.
@@ -103,7 +115,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-    const averageTicketsPerOrder=3.245;
+    const averageTicketsPerOrder=basketProfileForPrice(ticketPrice).average;
     const estimatedOrders=Math.max(1,Math.ceil(tickets/averageTicketsPerOrder));
     const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
     const operating=84;
@@ -114,7 +126,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:3.245,marketing:0,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84)/(ticketPrice*(1-.015)-.20/3.245))),viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:basketProfileForPrice(ticketPrice).average,marketing:0,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84)/(ticketPrice*(1-.015)-.20/basketProfileForPrice(ticketPrice).average))),viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
@@ -366,7 +378,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       // Ticket baskets are weighted towards small purchases, with larger
       // quantities increasingly uncommon. The 100-ticket basket is rare.
       const basketRoll=roll(key+":basket:"+v);
-      const quantity=basketRoll<.45?1:basketRoll<.67?2:basketRoll<.80?3:basketRoll<.90?5:basketRoll<.96?10:basketRoll<.985?13:basketRoll<.997?20:100;
+      const quantityRoll=basketRoll;
       // A minority of purchasers return under a stable fictional customer ID.
       // New customers receive a tick-specific ID so retries recreate the same person.
       const isReturning=roll(key+":returning:"+v)<.20;
@@ -374,8 +386,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const customerKey=isReturning?"demo-returning-customer-"+returningId:"demo-new-customer-"+key.replace(/[^a-z0-9]/gi,"")+"-"+v;
       const person=isReturning?fakeNames[(returningId-1)%fakeNames.length]:fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
       const email=isReturning?"returning"+returningId+"@example.test":"new"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"-"+key.replace(/[^a-z0-9]/gi,"")+"@example.test";
-      buyerBaskets.push({visitor:v,customerKey,name:person,email,quantity,isReturning});
-      orders++;ticketCount+=quantity;
+      buyerBaskets.push({visitor:v,customerKey,name:person,email,quantityRoll,isReturning});
+      orders++;
     }
   }
   const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
@@ -440,7 +452,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const priorOrderKeys=new Set((priorOrders.results||[]).map(row=>row.order_key));
     for(const basket of competitionBaskets){
       if(cursor>=available.length)break;
-      const quantity=Math.min(basket.quantity,available.length-cursor);
+      const requestedQuantity=pickBasketQuantity(comp.ticket_price,basket.quantityRoll);
+      const quantity=Math.min(requestedQuantity,available.length-cursor);
       if(quantity<1)continue;
       const orderKey=orderPrefix+basket.visitor+"-"+comp.competition_key;
       if(priorOrderKeys.has(orderKey))continue;
@@ -898,7 +911,7 @@ export async function demoControl(db,action,value,requestId) {
     if(wins.some(w=>!w.prize_label||w.prize_label.length>120||!Number.isFinite(Number(w.prize_value))||Number(w.prize_value)<=0||Number(w.prize_value)>1000000))throw new Error("Every instant-win prize needs a description and a value greater than £0.");
     const instantPrizeCost=wins.reduce((sum,w)=>sum+roundPrizeDown(w.prize_value||0),0);
     const totalPrizeCost=Number((prizeValue+instantPrizeCost).toFixed(2));
-    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??3.245),marketing:Number(value?.marketing_cost??0),operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
+    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??basketProfileForPrice(ticketPrice).average),marketing:Number(value?.marketing_cost??0),operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
     if(Object.values(assumptions).some(n=>!Number.isFinite(n)||n<0)||assumptions.averageTicketsPerOrder<1||assumptions.pawFundPercent>100||assumptions.paymentFeePercent>100)throw new Error("Check the editable fee, cost and Paw Fund assumptions.");
     const forecasts=[0.5,0.7,1].map(sellThrough=>{
       const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
