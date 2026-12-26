@@ -3177,9 +3177,10 @@ export default {
       const adminDraws = path === "/api/admin/draws";
       const adminLaunch = path === "/api/admin/launch";
       const adminTestMembers = path === "/api/admin/test-members";
+      const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminMetrics ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminMetrics ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -3215,6 +3216,60 @@ export default {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
           const rows=await env.DB.prepare("SELECT id,display_name,email,status,created_at,last_login_at FROM test_members ORDER BY id DESC LIMIT 250").all();
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
+        }
+
+        if (adminTestWallets) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare(`
+              SELECT m.id,m.display_name,m.email,m.status,
+                COALESCE(w.balance_pence,0) AS balance_pence,
+                w.updated_at
+              FROM test_members m
+              LEFT JOIN test_wallet_accounts w ON w.member_id=m.id
+              ORDER BY m.id DESC LIMIT 250
+            `).all();
+            return json({mode:"private_test",members:rows.results||[],notice:"DEMO ONLY — balances are fictional and have no cash value."});
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          const memberId = Number(data?.member_id);
+          if (!Number.isSafeInteger(memberId) || memberId < 1) return json({error:"Choose a valid tester account."},400);
+          const member = await env.DB.prepare("SELECT id,display_name,status FROM test_members WHERE id=?").bind(memberId).first();
+          if (!member || member.status !== "active") return json({error:"That tester account is not active."},404);
+          await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,0)").bind(memberId).run();
+          const reference = "owner-demo-wallet:" + crypto.randomUUID();
+          if (data.action === "credit") {
+            const amount = Number(data.amount_pence);
+            if (!Number.isSafeInteger(amount) || amount < 100 || amount > 100000) return json({error:"Enter a top-up between £1 and £1,000."},400);
+            const description = String(data.description || "Owner practice-credit top-up").trim().slice(0,160) || "Owner practice-credit top-up";
+            const results = await env.DB.batch([
+              env.DB.prepare(`INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key)
+                SELECT w.member_id,?,w.balance_pence+?,'demo_credit',?,?
+                FROM test_wallet_accounts w JOIN test_members m ON m.id=w.member_id
+                WHERE w.member_id=? AND m.status='active' AND w.balance_pence+? <= 100000000`)
+                .bind(amount,amount,description,reference,memberId,amount),
+              env.DB.prepare(`UPDATE test_wallet_accounts SET balance_pence=balance_pence+?,updated_at=CURRENT_TIMESTAMP
+                WHERE member_id=? AND balance_pence+? <= 100000000
+                  AND EXISTS(SELECT 1 FROM test_members WHERE id=? AND status='active')`)
+                .bind(amount,memberId,amount,memberId)
+            ]);
+            if (Number(results?.[1]?.meta?.changes||0)!==1) return json({error:"Top-up could not be applied. Check the balance limit and try again."},409);
+          } else if (data.action === "reset") {
+            const results = await env.DB.batch([
+              env.DB.prepare(`INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key)
+                SELECT member_id,-balance_pence,0,'owner_adjustment','Owner reset practice balance',?
+                FROM test_wallet_accounts WHERE member_id=? AND balance_pence>0`)
+                .bind(reference,memberId),
+              env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=0,updated_at=CURRENT_TIMESTAMP WHERE member_id=?")
+                .bind(memberId)
+            ]);
+            if (Number(results?.[1]?.meta?.changes||0)!==1) return json({error:"The practice balance could not be reset."},409);
+          } else {
+            return json({error:"Choose a valid wallet action."},400);
+          }
+          const updated = await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(memberId).first();
+          await logActivity(env,"Private tester wallet updated",member.display_name+" · "+data.action+" · "+(Number(updated?.balance_pence||0)/100).toFixed(2)+" fictional GBP");
+          return json({ok:true,mode:"private_test",member_id:memberId,balance_pence:Number(updated?.balance_pence||0),balance:Number(updated?.balance_pence||0)/100,notice:"DEMO ONLY — fictional funds have no cash value."});
         }
 
         if (adminLaunch) {
