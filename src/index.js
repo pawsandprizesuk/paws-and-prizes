@@ -1177,7 +1177,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
   <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
-  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="3.25"></div>
+  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="0.25" value="3.25"></div>
   <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Live financial forecast</strong><p>As you change ticket numbers, ticket price, cash prize tiers or costs, this forecast recalculates automatically. Nothing is saved or published until you choose to save and approve the competition.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
