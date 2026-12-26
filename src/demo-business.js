@@ -410,6 +410,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     }
   }
   let actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
+  const newCustomerKeys=new Set(),returningCustomerKeys=new Set();
   const activeCompetitions=openComps.results||[];
   for(let compIndex=0;compIndex<activeCompetitions.length;compIndex++){
     const comp=activeCompetitions[compIndex];
@@ -466,6 +467,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       // instant-win updates commit together or not at all. The bounded basket
       // size keeps each transaction small; retries reuse deterministic IDs.
       await db.batch(orderStatements);
+      if(basket.isReturning)returningCustomerKeys.add(basket.customerKey);else newCustomerKeys.add(basket.customerKey);
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor-quantity+j];
         instantWinsByTicket.delete(comp.competition_key+":"+ticket);
@@ -490,7 +492,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   await db.prepare("UPDATE pp_demo_customers SET order_count=(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),ticket_count=(SELECT COALESCE(SUM(ticket_quantity),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),total_spend=(SELECT COALESCE(SUM(amount),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo')").run();
   orders=actualOrders;
   ticketCount=actualTickets;
-  const registrations=actualOrders;
+  const registrations=newCustomerKeys.size;
+  const repeatPurchasers=returningCustomerKeys.size;
   // Rebuild cumulative sales and prize commitments from the persisted ledgers.
   // This also repairs the finance state if a prior invocation committed orders
   // but was interrupted before its state snapshot was saved.
@@ -516,7 +519,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
   s.operatingResult=Number((sales-fees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-s.prizeReserve-s.prizesPaid-Number(s.pawFund||0)).toFixed(2));
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} new customers and ${repeatPurchasers} returning customers, ${newFollowers} mock followers, ${actualOrders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
   // Reconcile both main and instant prize fulfilment from one combined read.
   const pendingPrizeRows=await db.prepare(`
     SELECT 'winner' AS kind,w.id,w.competition_key,w.ticket_number,w.customer_name,w.prize,
