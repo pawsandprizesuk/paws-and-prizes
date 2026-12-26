@@ -2922,8 +2922,8 @@ export default {
           if(!/^[A-Za-z0-9_-]{32,100}$/.test(inviteToken)) return json({error:"That personal invitation is not valid."},403);
           const claimed=await env.DB.prepare("UPDATE test_invites SET used_at=CURRENT_TIMESTAMP WHERE token_hash=? AND email=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?").bind(await testTokenHash(inviteToken),email,Math.floor(Date.now()/1000)).run();
           if(Number(claimed?.meta?.changes||0)!==1) return json({error:"That personal invitation has expired, been used or does not match this email address."},403);
-        } else if(!env.PP_TEST_INVITE_CODE || data?.invite_code!==env.PP_TEST_INVITE_CODE) {
-          return json({error:"Enter your personal invitation or a valid private testing code."},403);
+        } else {
+          return json({error:"A personal invitation from the Paws & Prizes owner is required."},403);
         }
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
@@ -3035,7 +3035,7 @@ export default {
       }
 
       if ((path === "/test/account" || path === "/test/account/") && method === "GET") {
-        if(!env.DB)return adminPage(loginPage("/test/account"));
+        if(!env.DB)return json({error:"Private tester accounts are unavailable."},503);
         await ensureTables(env);
         const member=await testMember(request,env);
         if(!member)return Response.redirect(new URL("/test/register",url.origin),302);
