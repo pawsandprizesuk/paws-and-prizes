@@ -405,6 +405,28 @@ async function initializeTables(env) {
     )
   `).run();
 
+  // Fictional customer wallet, isolated from live and business finance records.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_accounts (
+      member_id INTEGER PRIMARY KEY REFERENCES test_members(id) ON DELETE CASCADE,
+      balance_pence INTEGER NOT NULL DEFAULT 0 CHECK(balance_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      amount_pence INTEGER NOT NULL,
+      balance_after_pence INTEGER NOT NULL CHECK(balance_after_pence >= 0),
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('demo_credit','demo_purchase','demo_refund','demo_prize','owner_adjustment')),
+      description TEXT NOT NULL,
+      reference_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
   // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
   // Keep them after table creation so a fresh database can initialise safely.
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date_id ON finance_transactions(transaction_date DESC,id DESC)").run();
@@ -2759,6 +2781,9 @@ export default {
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
         const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
+        // Each private tester receives £100 in fictional practice credit.
+        await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(result.meta.last_row_id).run();
+        await env.DB.prepare("INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key) VALUES(?,10000,10000,'demo_credit','Opening practice balance — fictional funds only',?)").bind(result.meta.last_row_id,"opening-demo-credit:"+result.meta.last_row_id).run();
         const token=await newTestSession(env,result.meta.last_row_id);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
@@ -2787,6 +2812,18 @@ export default {
         if(!member)return json({authenticated:false},401);
         const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
         return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/api/test/wallet"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        // Legacy test accounts receive a zero balance, never a repeat opening credit.
+        await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,0)").bind(member.id).run();
+        const account=await env.DB.prepare("SELECT balance_pence,updated_at FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const ledger=await env.DB.prepare("SELECT amount_pence,balance_after_pence,entry_type,description,created_at FROM test_wallet_ledger WHERE member_id=? ORDER BY id DESC LIMIT 30").bind(member.id).all();
+        return json({mode:"private_test",currency:"GBP",balance_pence:Number(account?.balance_pence||0),balance:Number(account?.balance_pence||0)/100,updated_at:account?.updated_at||null,ledger:ledger.results||[],notice:"DEMO ONLY — fictional funds have no cash value and cannot be withdrawn."});
       }
 
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
