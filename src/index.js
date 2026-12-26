@@ -10,7 +10,8 @@ const PLATFORM_LAUNCH_READY = false;
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
-  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons"
+  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent"
 ];
 
 const HEADERS = {
@@ -216,6 +217,17 @@ async function initializeTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  // Persist calculator assumptions per competition so edits restore every input.
+  for (const column of [
+    "extra_prize_cost REAL NOT NULL DEFAULT 0",
+    "operating_cost REAL NOT NULL DEFAULT 84",
+    "payment_fee_percent REAL NOT NULL DEFAULT 1.5",
+    "order_fee REAL NOT NULL DEFAULT 0.20",
+    "average_tickets_per_order REAL NOT NULL DEFAULT 3.25",
+    "paw_fund_percent REAL NOT NULL DEFAULT 5"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
+  }
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS finance_pot_movements (
@@ -331,6 +343,76 @@ async function initializeTables(env) {
       last_login_at TEXT
     )
   `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_invites_email_expiry ON test_invites(email,expires_at)").run();
+
+  // Separate named admin identities and least-privilege roles. These tables are
+  // deliberately only the storage foundation: no team login is enabled until
+  // every admin page/API is protected by the same role-aware authorization.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('owner','competition_manager','support')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
+      created_by INTEGER REFERENCES admin_users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_login_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('competition_manager','support')),
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      admin_user_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_admin_user_id INTEGER REFERENCES admin_users(id),
+      actor_label TEXT NOT NULL DEFAULT 'owner',
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL DEFAULT '',
+      target_id TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_users_status_role ON admin_users(status,role,email)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_invites_email_expiry ON admin_invites(email,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_user_expiry ON admin_sessions(admin_user_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created ON admin_audit_log(created_at DESC,id DESC)").run();
+
   const testMemberColumns = await env.DB.prepare("PRAGMA table_info(test_members)").all();
   const testMemberColumnNames = new Set((testMemberColumns.results || []).map(column => column.name));
   if (testMemberColumnNames.size && !testMemberColumnNames.has("age_confirmed_at")) {
@@ -393,6 +475,73 @@ async function initializeTables(env) {
     )
   `).run();
 
+  // Fictional customer wallet, isolated from live and business finance records.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_accounts (
+      member_id INTEGER PRIMARY KEY REFERENCES test_members(id) ON DELETE CASCADE,
+      balance_pence INTEGER NOT NULL DEFAULT 0 CHECK(balance_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      amount_pence INTEGER NOT NULL,
+      balance_after_pence INTEGER NOT NULL CHECK(balance_after_pence >= 0),
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('demo_credit','demo_purchase','demo_refund','demo_prize','owner_adjustment')),
+      description TEXT NOT NULL,
+      reference_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  // Private practice shop order ledger. These records are deliberately separate
+  // from live competition_entries, orders, finance_transactions and payment tables.
+  // Unique ticket ownership and idempotency keys protect against duplicate checkout.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_key TEXT NOT NULL UNIQUE,
+      member_id INTEGER NOT NULL REFERENCES test_members(id),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      currency TEXT NOT NULL DEFAULT 'GBP' CHECK(currency='GBP'),
+      subtotal_pence INTEGER NOT NULL CHECK(subtotal_pence >= 0),
+      status TEXT NOT NULL DEFAULT 'completed' CHECK(status IN ('pending','completed','refunded','cancelled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES test_orders(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      competition_title TEXT NOT NULL,
+      ticket_price_pence INTEGER NOT NULL CHECK(ticket_price_pence >= 0),
+      quantity INTEGER NOT NULL CHECK(quantity > 0),
+      line_total_pence INTEGER NOT NULL CHECK(line_total_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_order_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES test_orders(id) ON DELETE CASCADE,
+      item_id INTEGER NOT NULL REFERENCES test_order_items(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_number INTEGER NOT NULL CHECK(ticket_number > 0),
+      member_id INTEGER NOT NULL REFERENCES test_members(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(competition_key,ticket_number)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_orders_member_created ON test_orders(member_id,created_at DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_items_order ON test_order_items(order_id,id)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_tickets_member ON test_order_tickets(member_id,created_at DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_tickets_competition ON test_order_tickets(competition_key,ticket_number)").run();
+
   // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
   // Keep them after table creation so a fresh database can initialise safely.
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date_id ON finance_transactions(transaction_date DESC,id DESC)").run();
@@ -447,6 +596,58 @@ async function logActivity(env, action, details = "") {
     .bind(String(action).slice(0,100), String(details).slice(0,500)).run();
 }
 
+async function createFollowOnCompetitionDraft(env, source) {
+  if (!source || !Number.isInteger(Number(source.id))) return null;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS competition_followups (
+    source_competition_id INTEGER PRIMARY KEY,
+    draft_competition_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  const claim = await env.DB.prepare(
+    "INSERT OR IGNORE INTO competition_followups (source_competition_id) VALUES (?)"
+  ).bind(Number(source.id)).run();
+  if (!claim.meta?.changes) {
+    const existing = await env.DB.prepare(
+      "SELECT draft_competition_id FROM competition_followups WHERE source_competition_id=?"
+    ).bind(Number(source.id)).first();
+    return Number(existing?.draft_competition_id) || null;
+  }
+  const title = ("Next draft after #" + source.id + ": " + String(source.title || "Cash competition")).slice(0,200);
+  const draft = {
+    title,
+    theme: source.theme || "",
+    description: "BOT-PREPARED FOLLOW-ON DRAFT. Based on competition #" + source.id + ". Review and edit every section, including the prize breakdown, ticket quantity, ticket price, costs, dates, artwork and rules, before approval. This draft is not published automatically.",
+    prize: source.prize || "",
+    prize_value: Number(source.prize_value || 0),
+    ticket_quantity: Number(source.ticket_quantity || 1000),
+    ticket_price: Number(source.ticket_price || 0),
+    start_date: "",
+    closing_date: "",
+    status: "draft",
+    image_url: source.image_url || "",
+    gallery_images: source.gallery_images || "",
+    rules: source.rules || "",
+    prize_icons: source.prize_icons || "[]",
+    extra_prize_cost: Number(source.extra_prize_cost || 0),
+    operating_cost: Number(source.operating_cost ?? 84),
+    payment_fee_percent: Number(source.payment_fee_percent ?? 1.5),
+    order_fee: Number(source.order_fee ?? 0.20),
+    average_tickets_per_order: Number(source.average_tickets_per_order || 3.25),
+    paw_fund_percent: Number(source.paw_fund_percent ?? 5)
+  };
+  const fields = FIELDS.filter(field => field in draft);
+  const saved = await env.DB.prepare(
+    "INSERT INTO competitions (" + fields.join(",") + ") VALUES (" + fields.map(() => "?").join(",") + ")"
+  ).bind(...fields.map(field => draft[field])).run();
+  const draftId = Number(saved.meta?.last_row_id);
+  if (!draftId) throw new Error("The follow-on draft could not be created.");
+  await env.DB.prepare(
+    "UPDATE competition_followups SET draft_competition_id=? WHERE source_competition_id=?"
+  ).bind(draftId, Number(source.id)).run();
+  await logActivity(env, "Competition generator prepared next draft", "Draft #" + draftId + " created after competition #" + source.id + " went live. Owner approval required.");
+  return draftId;
+}
+
 function cleanCompetition(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return null;
@@ -485,7 +686,9 @@ function cleanCompetition(input) {
     out.prize_icons = JSON.stringify(markers.map(marker => ({rank:Number(marker.rank),emoji:marker.emoji.trim(),label:marker.label.trim()})).sort((a,b)=>a.rank-b.rank));
   }
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
-                       "prize_value"]) {
+                       "prize_value", "extra_prize_cost", "operating_cost",
+                       "payment_fee_percent", "order_fee", "average_tickets_per_order",
+                       "paw_fund_percent"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -506,12 +709,51 @@ function cleanCompetition(input) {
     return null;
   }
 
+  if (("payment_fee_percent" in out && out.payment_fee_percent > 100) ||
+      ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
+      ("average_tickets_per_order" in out && out.average_tickets_per_order <= 0)) return null;
+
   for (const field of ["start_date", "closing_date"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
 
   return out;
+}
+
+function testerLoginPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Tester Login</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:420px;background:#fff;border:1px solid #ead99f;border-radius:18px;padding:30px}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}label{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}#message{color:#a12727}.demo{padding:10px;background:#fff4c8;border-radius:8px;font-size:13px}</style></head><body><main><div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Private tester sign in</h1><div class="demo"><strong>DEMO ONLY</strong> · This account uses fictional practice credit.</div><form id="login"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Sign in</button><p id="message" role="alert"></p></form></main><script>
+  document.getElementById("login").addEventListener("submit",async function(e){e.preventDefault();const button=this.querySelector("button"),message=document.getElementById("message");button.disabled=true;message.textContent="Signing in…";try{const r=await fetch("/api/test/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("email").value,password:document.getElementById("password").value})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in failed.");location.replace("/test/account");}catch(err){message.textContent=err.message||"Unable to sign in."}finally{button.disabled=false}});
+  </script></body></html>`;
+}
+
+function testerAccountPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Practice Account</title>
+  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;padding:22px}.wrap{max-width:760px;margin:30px auto}.panel{background:#fff;border:1px solid #ead99f;border-radius:18px;padding:22px;margin:16px 0}.logo{font-size:24px;font-weight:800}.paw{color:#b58a19}.demo{background:#fff4c8;padding:12px;border-radius:10px}.balance{font-size:36px;font-weight:800}.muted{color:#666}button{padding:11px 16px;border:0;border-radius:8px;background:#f2cf58;font-weight:700;cursor:pointer}#error{color:#a12727}</style></head><body><div class="wrap"><div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Your practice account</h1><div class="demo"><strong>DEMO ONLY</strong> · Your balance is fictional and has no cash value. No real payments or prizes are involved.</div><section class="panel"><p class="muted">Welcome, <strong id="memberName">tester</strong></p><p class="muted">Your practice wallet</p><div class="balance" id="balance">Loading…</div><p class="muted">Fictional practice credit</p><p id="error" role="alert"></p></section><section class="panel"><h2>Practice activity</h2><p>Competition browsing, basket, demo checkout, ticket allocation and order history are being connected next.</p><button id="logout">Sign out</button></section></div>
+  <script>
+  (async function(){try{const [me,wallet]=await Promise.all([fetch("/api/test/me",{credentials:"same-origin"}),fetch("/api/test/wallet",{credentials:"same-origin"})]);if(!me.ok||!wallet.ok)throw new Error("Please sign in to view your practice account.");const a=await me.json(),w=await wallet.json();document.getElementById("memberName").textContent=a.member.name;document.getElementById("balance").textContent=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(w.balance||0);}catch(e){document.getElementById("error").textContent=e.message;setTimeout(()=>location.replace("/test/login"),1200);}})();
+  document.getElementById("logout").addEventListener("click",async()=>{await fetch("/api/test/logout",{method:"POST",credentials:"same-origin"});location.replace("/test/login");});
+  </script></body></html>`;
+}
+
+function testerRegisterPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Registration</title>
+  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:460px;background:#fff;border:1px solid #ead99f;border-radius:20px;padding:30px;box-shadow:0 12px 35px #3327000c}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}p{color:#666}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}button:disabled{opacity:.6}#message{overflow-wrap:anywhere;color:#a12727}.demo{padding:10px;background:#fff8dd;border-radius:8px;font-size:13px}</style></head><body><main>
+  <div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Join our private practice</h1><p>This is a private pre-launch testing account. It uses fictional demo credit only and cannot take real payments.</p>
+  <div class="demo">DEMO ONLY · You must be 18 or over. Your personal invitation is single-use and linked to your email address.</div>
+  <form id="register"><label for="name">Your name</label><input id="name" maxlength="100" autocomplete="name" required>
+  <label for="email">Invited email address</label><input id="email" type="email" maxlength="200" autocomplete="email" required>
+  <label for="password">Create a password (at least 12 characters)</label><input id="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+  <label style="display:flex;gap:9px;align-items:flex-start;font-weight:400"><input id="age" type="checkbox" style="width:auto;margin-top:4px" required> I confirm I am 18 or over.</label>
+  <button id="submit">Create my practice account</button><p id="message" role="alert"></p></form></main>
+  <script>
+  const invite=new URLSearchParams(location.search).get("invite")||"";
+  document.getElementById("register").addEventListener("submit",async function(e){
+    e.preventDefault();const button=document.getElementById("submit"),message=document.getElementById("message");button.disabled=true;message.textContent="Creating your private account…";
+    try{const response=await fetch("/api/test/register",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,password:document.getElementById("password").value,age_confirmed:document.getElementById("age").checked,invite_token:invite})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Registration failed.");location.replace("/test/account");}
+    catch(error){message.textContent=error.message||"Unable to create your account."}finally{button.disabled=false}
+  });
+  </script></body></html>`;
 }
 
 function loginPage(returnTo = "/admin") {
@@ -1104,13 +1346,12 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
-  <div class="field"><label for="cMarketing">Marketing costs (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="84"></div>
   <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
   <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
-  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="2"></div>
+  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="0.25" value="3.25"></div>
   <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
-  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
+  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Live financial forecast</strong><p>As you change ticket numbers, ticket price, cash prize tiers or costs, this forecast recalculates automatically. Nothing is saved or published until you choose to save and approve the competition.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
@@ -1234,6 +1475,7 @@ th{background:#10243d;color:#91a9c3}
  </div>
  <div class="grid" id="customerSummary"></div>
  <div class="panel"><div class="panel-head"><h2>Customer directory</h2><span class="small">Customers grouped by email from saved order records</span></div><div id="customersTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Invite a private tester</h2><span class="small">Personal invitation · one use · 7 days</span></div><form id="testInviteForm"><div class="form-grid"><div class="field"><label for="testInviteEmail">Friend or family email address</label><input id="testInviteEmail" type="email" maxlength="200" required placeholder="name@example.com"></div><div class="field" style="align-self:end"><button class="btn primary" type="submit">Create personal invitation</button></div></div><p class="small">The invitation is tied to their email. You will need to copy and send the link to them yourself; it does not send an email yet.</p><div id="testInviteMessage" class="notice" role="status" hidden></div></form><div id="testInvitesTable" class="table-wrap"></div></div>
  <div class="panel"><div class="panel-head"><h2>Founding member testers</h2><span class="small" id="testMemberCount">Loading…</span></div><p class="small">Private pre-launch accounts only. These members have not made purchases or received real competition entries.</p><div id="testMembersTable" class="table-wrap"></div></div>
  <div class="panel"><div class="panel-head"><h2>Orders</h2><span id="orderCount" class="small">0 records</span></div><div class="form-grid" style="margin-bottom:14px"><div class="field full"><label for="orderSearch">Search orders or customers</label><input id="orderSearch" type="search" placeholder="Search name, email, order reference or competition"></div></div><div id="ordersTable" class="table-wrap"></div></div>
 </section>
@@ -1595,7 +1837,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],testInvites=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 // Cache short-lived Admin HQ reads to avoid duplicate D1-backed requests on tab changes.
@@ -1738,13 +1980,20 @@ function renderPayouts(){
  $("payoutSummary").innerHTML=[["Automatic queue",counts.auto_queue],["Manual review",counts.manual_review],["Approved",counts.approved],["Processing",counts.processing],["Paid",counts.paid]].map(([k,v])=>'<div class="card"><div class="metric-label">'+k+'</div><div class="metric">'+v+'</div></div>').join("");
  $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
 }
+function renderTestInvites(){
+ const target=$("testInvitesTable");if(!target)return;
+ target.innerHTML=testInvites.length?
+  '<h3>Recent invitations</h3><table><thead><tr><th>Email</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+
+  testInvites.map(inv=>{const status=inv.used_at?"Used":inv.revoked_at?"Revoked":Number(inv.expires_at)<=Math.floor(Date.now()/1000)?"Expired":"Awaiting registration";return '<tr><td>'+esc(inv.email)+'</td><td>'+statusPill(status)+'</td><td>'+esc(new Date(Number(inv.expires_at)*1000).toLocaleString("en-GB"))+'</td><td>'+(!inv.used_at&&!inv.revoked_at&&Number(inv.expires_at)>Math.floor(Date.now()/1000)?'<button class="btn" type="button" data-test-invite-revoke="'+inv.id+'">Revoke</button>':'—')+'</td></tr>';}).join("")+
+  '</tbody></table>':'<div class="empty">No personal invitations created yet.</div>';
+}
 function renderTestMembers(){
  const count=$("testMemberCount"),target=$("testMembersTable");
  if(!count||!target)return;
  count.textContent=testMembers.length+" registered";
  target.innerHTML=testMembers.length?
-  '<table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Registered</th><th>Last sign-in</th></tr></thead><tbody>'+
-  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td>'+esc(m.created_at||"—")+'</td><td>'+esc(m.last_login_at||"Not signed in yet")+'</td></tr>').join("")+
+  '<div class="notice">Practice balances only. Top-ups and resets change fictional demo credit and never move real money.</div><table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Demo balance</th><th>Owner controls</th><th>Registered / last sign-in</th></tr></thead><tbody>'+
+  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td><strong>'+money(Number(m.balance_pence||0)/100)+'</strong></td><td><div style="display:flex;gap:6px;min-width:190px"><input data-test-wallet-amount="'+m.id+'" type="number" min="1" max="1000" step=".01" value="25" aria-label="Demo credit pounds" style="width:88px;padding:8px"><button class="btn" type="button" data-test-wallet-credit="'+m.id+'">Add £</button></div><button class="btn" type="button" data-test-wallet-reset="'+m.id+'">Reset to £0</button></td><td>'+esc(m.created_at||"—")+'<div class="small">Last sign-in: '+esc(m.last_login_at||"Not yet")+'</div></td></tr>').join("")+
   '</tbody></table>':'<div class="empty">No founding members have registered yet. Once invited testers create accounts, they will appear here.</div>';
 }
 function renderOrders(){
@@ -2139,9 +2388,9 @@ async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/test-invites"),api("/api/admin/demo/state").catch(()=>null)
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];testInvites=results[16].invites||[];renderTestMembers();renderTestInvites();renderDemoFinanceMirror(results[17]);renderDemoApprovalQueue(results[17]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 async function refreshPotMovementViews(){
@@ -2195,7 +2444,11 @@ function openComp(c,duplicate=false){
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
- $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
+ $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cOperating").value=c?.operating_cost??84;
+ $("cFeeRate").value=c?.payment_fee_percent??1.5;$("cOrderFee").value=c?.order_fee??.20;
+ $("cAverageOrder").value=c?.average_tickets_per_order??3.25;$("cPawRate").value=c?.paw_fund_percent??5;
+ $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
@@ -2228,7 +2481,11 @@ function competitionDraftFromForm(){
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
  ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
- image_url:value("cImage").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),prize_icons_error:markers.error||""};
+ image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
+ extra_prize_cost:Number(value("cExtraPrizeCost")||0),operating_cost:Number(value("cOperating")||0),
+ payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
+ average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0),
+ prize_icons_error:markers.error||""};
 }
 async function createCompetitionArtwork(){
  const message=$("artworkMessage");message.textContent="Creating artwork…";
@@ -2300,7 +2557,7 @@ function readCashPrizeTiers(){
 }
 function updateCashPrizeTierTotal(){
  const result=readCashPrizeTiers(),summary=$("cashTierSummary");
- if(result.error){summary.textContent=result.error;summary.className="small error";return false;}
+ if(result.error){summary.textContent=result.error;summary.className="small error";const panel=$("competitionPricingAdvice");if(panel)panel.innerHTML="<strong>Live financial forecast paused</strong><p>"+result.error+" Correct the cash-prize tier format to refresh the forecast.</p>";return false;}
  $("cPrizeValue").value=result.total.toFixed(2);
  summary.textContent=result.winners?result.winners+" cash-prize winners · total prize commitment "+money(result.total):"No cash prize tiers added yet.";
  summary.className="small";updateCompetitionPricingAdvice();return true;
@@ -2308,31 +2565,32 @@ function updateCashPrizeTierTotal(){
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
- const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
-  const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
+  const beforePaw=Number((revenue-prizeCost-fees-operating).toFixed(2));
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
  const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
- const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
+ const fixedCosts=prizeCost+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
- const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;\n const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;
+ const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[{ratio:.3,label:"Conservative"},{ratio:.5,label:"Expected"},{ratio:.7,label:"Strong"},{ratio:1,label:"Sell-out"}].map(r=>({...r,...forecast(chosen,r.ratio)}));
  let low=1,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
  const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
  const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
 $("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>{const field=$(id);field.addEventListener("input",updateCompetitionPricingAdvice);field.addEventListener("change",updateCompetitionPricingAdvice);});
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
@@ -2359,8 +2617,10 @@ $("compForm").addEventListener("submit",async e=>{
   prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
-  image_url:value("cImage"),
-  gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
+  image_url:value("cImage"),gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[]),
+  extra_prize_cost:Number(value("cExtraPrizeCost")||0),operating_cost:Number(value("cOperating")||0),
+  payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
+  average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0)
  };
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
  const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
@@ -2374,7 +2634,7 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
   if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
-  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
   if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 50% sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
@@ -2387,10 +2647,28 @@ $("compForm").addEventListener("submit",async e=>{
   const result=await api(id?"/api/admin/competitions/"+id:"/api/admin/competitions",{
    method:id?"PUT":"POST",body:JSON.stringify(data)
   });
-  setMessage("compMessage",id?"Competition updated successfully.":"Competition created successfully.",true);
+  const successMessage = result.follow_on_draft_id
+   ? (id?"Competition published and next draft #":"Competition published and next draft #")+result.follow_on_draft_id+" created for your review."
+   : (id?"Competition updated successfully.":"Competition created successfully.");
+  setMessage("compMessage",successMessage,true);
   await loadAll();$("compFormPanel").classList.add("hidden");
   showView("competitions");
  }catch(err){setMessage("compMessage",err.message)}
+});
+$("testInviteForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=e.submitter,output=$("testInviteMessage");button.disabled=true;output.hidden=false;output.textContent="Creating a personal invitation…";
+ try{
+  const result=await api("/api/admin/test-invites",{method:"POST",body:JSON.stringify({email:value("testInviteEmail").trim()})});
+  const link=location.origin+"/test/register?invite="+encodeURIComponent(result.invite.token);
+  output.innerHTML='<strong>Invitation created for '+esc(result.invite.email)+'.</strong><p>Copy this private link and send it to them. It expires in 7 days and can only be used once.</p><input readonly id="testInviteLink" value="'+esc(link)+'" style="width:100%"><button class="btn" type="button" id="copyTestInviteLink">Copy invitation link</button>';
+  $("testInviteEmail").value="";await loadAll();
+ }catch(err){output.textContent=err.message}finally{button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const copy=e.target.closest("#copyTestInviteLink");
+ if(copy){const input=$("testInviteLink");input.select();try{await navigator.clipboard.writeText(input.value);copy.textContent="Copied";}catch{copy.textContent="Select and copy the link above";}return;}
+ const revoke=e.target.closest("[data-test-invite-revoke]");
+ if(revoke){if(!confirm("Revoke this unused tester invitation?"))return;revoke.disabled=true;try{await api("/api/admin/test-invites",{method:"POST",body:JSON.stringify({action:"revoke",invite_id:Number(revoke.dataset.testInviteRevoke)})});await loadAll();}catch(err){alert(err.message)}finally{revoke.disabled=false}return;}
 });
 document.addEventListener("click",async e=>{
  const edit=e.target.closest("[data-edit]");
@@ -2398,6 +2676,24 @@ document.addEventListener("click",async e=>{
  const del=e.target.closest("[data-delete]");
  const txdel=e.target.closest("[data-txdelete]");
  const appsave=e.target.closest("[data-appsave]");
+ const walletCredit=e.target.closest("[data-test-wallet-credit]");
+ const walletReset=e.target.closest("[data-test-wallet-reset]");
+ if(walletCredit){
+  const id=Number(walletCredit.dataset.testWalletCredit),amount=Number(document.querySelector('[data-test-wallet-amount="'+id+'"]')?.value||0);
+  if(!Number.isFinite(amount)||amount<1||amount>1000){alert("Enter a top-up between £1 and £1,000.");return;}
+  walletCredit.disabled=true;
+  try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"credit",member_id:id,amount_pence:Math.round(amount*100)})});await loadAll();alert("Fictional practice credit added.");}
+  catch(err){alert(err.message)}finally{walletCredit.disabled=false}
+  return;
+ }
+ if(walletReset){
+  const id=Number(walletReset.dataset.testWalletReset);
+  if(!confirm("Reset this tester's fictional demo balance to £0?"))return;
+  walletReset.disabled=true;
+  try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"reset",member_id:id})});await loadAll();alert("Fictional practice balance reset.");}
+  catch(err){alert(err.message)}finally{walletReset.disabled=false}
+  return;
+ }
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
  if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
@@ -2662,20 +2958,30 @@ export default {
     try {
 
       if (path === "/api/test/register" && method === "POST") {
-        if (!env.DB || !env.PP_TEST_INVITE_CODE) return json({error:"Private testing registration is not configured yet."},503);
+        if (!env.DB) return json({error:"Private testing registration is not configured yet."},503);
         await ensureTables(env);
         const data=await body(request);
         const email=String(data?.email||"").trim().toLowerCase();
         const name=String(data?.name||"").trim();
         const password=String(data?.password||"");
         if(data?.age_confirmed!==true) return json({error:"You must confirm that you are 18 or over to register."},403);
-        if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
+        const inviteToken=String(data?.invite_token||"").trim();
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
         const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
         if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
+        if(inviteToken){
+          if(!/^[A-Za-z0-9_-]{32,100}$/.test(inviteToken)) return json({error:"That personal invitation is not valid."},403);
+          const claimed=await env.DB.prepare("UPDATE test_invites SET used_at=CURRENT_TIMESTAMP WHERE token_hash=? AND email=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?").bind(await testTokenHash(inviteToken),email,Math.floor(Date.now()/1000)).run();
+          if(Number(claimed?.meta?.changes||0)!==1) return json({error:"That personal invitation has expired, been used or does not match this email address."},403);
+        } else {
+          return json({error:"A personal invitation from the Paws & Prizes owner is required."},403);
+        }
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
         const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
+        // Each private tester receives £100 in fictional practice credit.
+        await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(result.meta.last_row_id).run();
+        await env.DB.prepare("INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key) VALUES(?,10000,10000,'demo_credit','Opening practice balance — fictional funds only',?)").bind(result.meta.last_row_id,"opening-demo-credit:"+result.meta.last_row_id).run();
         const token=await newTestSession(env,result.meta.last_row_id);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
@@ -2704,6 +3010,18 @@ export default {
         if(!member)return json({authenticated:false},401);
         const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
         return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/api/test/wallet"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        // Legacy test accounts receive a zero balance, never a repeat opening credit.
+        await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,0)").bind(member.id).run();
+        const account=await env.DB.prepare("SELECT balance_pence,updated_at FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const ledger=await env.DB.prepare("SELECT amount_pence,balance_after_pence,entry_type,description,created_at FROM test_wallet_ledger WHERE member_id=? ORDER BY id DESC LIMIT 30").bind(member.id).all();
+        return json({mode:"private_test",currency:"GBP",balance_pence:Number(account?.balance_pence||0),balance:Number(account?.balance_pence||0)/100,updated_at:account?.updated_at||null,ledger:ledger.results||[],notice:"DEMO ONLY — fictional funds have no cash value and cannot be withdrawn."});
       }
 
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
@@ -2765,6 +3083,22 @@ export default {
 
       if (path === "/api/health" && method === "GET") {
         return json({ ok: true, service: "paws-and-prizes" });
+      }
+
+      if ((path === "/test/account" || path === "/test/account/") && method === "GET") {
+        if(!env.DB)return json({error:"Private tester accounts are unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/test/login",url.origin),302);
+        return adminPage(testerAccountPage());
+      }
+
+      if ((path === "/test/login" || path === "/test/login/") && method === "GET") {
+        return adminPage(testerLoginPage());
+      }
+
+      if ((path === "/test/register" || path === "/test/register/") && method === "GET") {
+        return adminPage(testerRegisterPage());
       }
 
       if ((path === "/admin/login" || path === "/admin/login/") &&
@@ -2999,10 +3333,12 @@ export default {
       const adminTickets = path === "/api/admin/tickets";
       const adminDraws = path === "/api/admin/draws";
       const adminLaunch = path === "/api/admin/launch";
+      const adminTestInvites = path === "/api/admin/test-invites";
       const adminTestMembers = path === "/api/admin/test-members";
+      const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminMetrics ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -3036,8 +3372,89 @@ export default {
 
         if (adminTestMembers) {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
-          const rows=await env.DB.prepare("SELECT id,display_name,email,status,created_at,last_login_at FROM test_members ORDER BY id DESC LIMIT 250").all();
+          const rows=await env.DB.prepare(`SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,COALESCE(w.balance_pence,0) AS balance_pence FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id ORDER BY m.id DESC LIMIT 250`).all();
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
+        }
+
+        if (adminTestInvites) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT id,email,expires_at,used_at,revoked_at,created_at FROM test_invites ORDER BY id DESC LIMIT 100").all();
+            return json({mode:"private_test",invites:rows.results||[]});
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data=await body(request);
+          if(data?.action==="revoke"){
+            const inviteId=Number(data.invite_id);
+            if(!Number.isSafeInteger(inviteId)||inviteId<1)return json({error:"Choose a valid invitation."},400);
+            const result=await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteId).run();
+            if(Number(result?.meta?.changes||0)!==1)return json({error:"That invitation has already been used, revoked or does not exist."},409);
+            await logActivity(env,"Private tester invitation revoked","Invitation #"+inviteId);
+            return json({ok:true});
+          }
+          const inviteEmail=String(data?.email||"").trim().toLowerCase();
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)||inviteEmail.length>200) return json({error:"Enter a valid tester email address."},400);
+          const existing=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(inviteEmail).first();
+          if(existing) return json({error:"That email already has a tester account."},409);
+          const inviteToken=b64(crypto.getRandomValues(new Uint8Array(32))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+          const expires=Math.floor(Date.now()/1000)+7*24*60*60;
+          await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE email=? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteEmail).run();
+          const created=await env.DB.prepare("INSERT INTO test_invites(email,token_hash,expires_at) VALUES(?,?,?)").bind(inviteEmail,await testTokenHash(inviteToken),expires).run();
+          await logActivity(env,"Private tester invitation created",inviteEmail);
+          return json({ok:true,mode:"private_test",invite:{id:created.meta.last_row_id,email:inviteEmail,token:inviteToken,expires_at:expires,registration_path:"/test/register"},notice:"Single-use invitation for this email address. It expires in 7 days."},201);
+        }
+
+        if (adminTestWallets) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare(`
+              SELECT m.id,m.display_name,m.email,m.status,
+                COALESCE(w.balance_pence,0) AS balance_pence,
+                w.updated_at
+              FROM test_members m
+              LEFT JOIN test_wallet_accounts w ON w.member_id=m.id
+              ORDER BY m.id DESC LIMIT 250
+            `).all();
+            return json({mode:"private_test",members:rows.results||[],notice:"DEMO ONLY — balances are fictional and have no cash value."});
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          const memberId = Number(data?.member_id);
+          if (!Number.isSafeInteger(memberId) || memberId < 1) return json({error:"Choose a valid tester account."},400);
+          const member = await env.DB.prepare("SELECT id,display_name,status FROM test_members WHERE id=?").bind(memberId).first();
+          if (!member || member.status !== "active") return json({error:"That tester account is not active."},404);
+          await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,0)").bind(memberId).run();
+          const reference = "owner-demo-wallet:" + crypto.randomUUID();
+          if (data.action === "credit") {
+            const amount = Number(data.amount_pence);
+            if (!Number.isSafeInteger(amount) || amount < 100 || amount > 100000) return json({error:"Enter a top-up between £1 and £1,000."},400);
+            const description = String(data.description || "Owner practice-credit top-up").trim().slice(0,160) || "Owner practice-credit top-up";
+            const results = await env.DB.batch([
+              env.DB.prepare(`INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key)
+                SELECT w.member_id,?,w.balance_pence+?,'demo_credit',?,?
+                FROM test_wallet_accounts w JOIN test_members m ON m.id=w.member_id
+                WHERE w.member_id=? AND m.status='active' AND w.balance_pence+? <= 100000000`)
+                .bind(amount,amount,description,reference,memberId,amount),
+              env.DB.prepare(`UPDATE test_wallet_accounts SET balance_pence=balance_pence+?,updated_at=CURRENT_TIMESTAMP
+                WHERE member_id=? AND balance_pence+? <= 100000000
+                  AND EXISTS(SELECT 1 FROM test_members WHERE id=? AND status='active')`)
+                .bind(amount,memberId,amount,memberId)
+            ]);
+            if (Number(results?.[1]?.meta?.changes||0)!==1) return json({error:"Top-up could not be applied. Check the balance limit and try again."},409);
+          } else if (data.action === "reset") {
+            const results = await env.DB.batch([
+              env.DB.prepare(`INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key)
+                SELECT member_id,-balance_pence,0,'owner_adjustment','Owner reset practice balance',?
+                FROM test_wallet_accounts WHERE member_id=? AND balance_pence>0`)
+                .bind(reference,memberId),
+              env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=0,updated_at=CURRENT_TIMESTAMP WHERE member_id=?")
+                .bind(memberId)
+            ]);
+            if (Number(results?.[1]?.meta?.changes||0)!==1) return json({error:"The practice balance could not be reset."},409);
+          } else {
+            return json({error:"Choose a valid wallet action."},400);
+          }
+          const updated = await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(memberId).first();
+          await logActivity(env,"Private tester wallet updated",member.display_name+" · "+data.action+" · "+(Number(updated?.balance_pence||0)/100).toFixed(2)+" fictional GBP");
+          return json({ok:true,mode:"private_test",member_id:memberId,balance_pence:Number(updated?.balance_pence||0),balance:Number(updated?.balance_pence||0)/100,notice:"DEMO ONLY — fictional funds have no cash value."});
         }
 
         if (adminLaunch) {
@@ -3372,7 +3789,16 @@ export default {
             ).bind(...fields.map(f => data[f])).run();
 
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
-            return json({ ok: true, id: result.meta?.last_row_id }, 201);
+            let followOnDraftId = null;
+            if (data.status === "live") {
+              try {
+                const published = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(Number(result.meta?.last_row_id)).first();
+                followOnDraftId = await createFollowOnCompetitionDraft(env, published);
+              } catch (error) {
+                await logActivity(env,"Competition generator needs attention","Could not prepare the next draft after competition #" + result.meta?.last_row_id + ": " + String(error?.message || error).slice(0,250));
+              }
+            }
+            return json({ ok: true, id: result.meta?.last_row_id, follow_on_draft_id: followOnDraftId }, 201);
           }
 
           return json({ error: "Method not allowed." }, 405, { Allow: "GET, POST" });
@@ -3389,6 +3815,8 @@ export default {
             const fields = FIELDS.filter(f => f in data);
             if (!fields.length) return json({ error: "No changes to save." }, 400);
 
+            const previous = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
+            if (!previous) return json({ error: "Competition not found." }, 404);
             const result = await env.DB.prepare(
               "UPDATE competitions SET " + fields.map(f => f + " = ?").join(", ") +
               " WHERE id = ?"
@@ -3396,7 +3824,16 @@ export default {
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
             await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
-            return json({ ok: true, id });
+            let followOnDraftId = null;
+            if (data.status === "live" && previous.status !== "live") {
+              try {
+                const published = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
+                followOnDraftId = await createFollowOnCompetitionDraft(env, published);
+              } catch (error) {
+                await logActivity(env,"Competition generator needs attention","Could not prepare the next draft after competition #" + id + ": " + String(error?.message || error).slice(0,250));
+              }
+            }
+            return json({ ok: true, id, follow_on_draft_id: followOnDraftId });
           }
 
           if (method === "DELETE") {

@@ -12,7 +12,19 @@ const ROBOT_AVATARS={"director":'/assets/robot-avatars/IMG_4724.webp',"competiti
 const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
 const money = n => Math.round(Number(n)||0);
-const roundPrizeDown = value => { const n=Math.max(0,Number(value)||0); const step=n>=10000?1000:n>=1000?500:n>=100?50:5; return Math.floor(n/step)*step; };
+const roundPrizeDown = value => Math.floor(Math.max(0,Number(value)||0));
+ // Price-sensitive demo baskets. Competitor pages disclose ticket prices and entry caps,
+ // not average basket sizes; these are test assumptions, not competitor sales data.
+const basketProfileForPrice = price => {
+  const p=Math.max(0,Number(price)||0), quantities=[1,2,3,5,10,20,50,100];
+  const weights=p<=.25?[.18,.12,.10,.15,.18,.15,.08,.04]:p<=.50?[.22,.16,.14,.17,.14,.10,.05,.02]:p<=1?[.28,.20,.15,.16,.11,.07,.025,.005]:p<=2?[.35,.22,.15,.14,.08,.045,.01,.005]:[.45,.22,.13,.10,.06,.03,.009,.001];
+  return {quantities,weights,average:Number(quantities.reduce((sum,q,i)=>sum+q*weights[i],0).toFixed(2))};
+};
+const pickBasketQuantity = (price,rollValue) => {
+  const profile=basketProfileForPrice(price); let cumulative=0;
+  for(let i=0;i<profile.weights.length;i++){cumulative+=profile.weights[i];if(rollValue<cumulative)return profile.quantities[i];}
+  return profile.quantities[profile.quantities.length-1];
+};
 // Share demo schema setup across requests handled by the same Worker isolate.
 // The previous implementation reissued every CREATE/ALTER/INDEX statement whenever
 // getState() ran, including every simulator tick and Robot HQ refresh.
@@ -49,6 +61,7 @@ async function initializeDemoSchema(db) {
   try { await db.prepare("ALTER TABLE pp_demo_winners ADD COLUMN drawn_sim_hours REAL NOT NULL DEFAULT 0").run(); } catch {}
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_key TEXT NOT NULL UNIQUE, competition_key TEXT NOT NULL, name TEXT NOT NULL, daily_budget REAL NOT NULL, status TEXT NOT NULL, spend_day INTEGER NOT NULL DEFAULT 0, spent_today REAL NOT NULL DEFAULT 0, spent_total REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_key TEXT NOT NULL UNIQUE, campaign_key TEXT NOT NULL, platform TEXT NOT NULL, caption TEXT NOT NULL, creative_brief TEXT NOT NULL, status TEXT NOT NULL, reach INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_campaign_ticks (campaign_key TEXT NOT NULL, tick_key TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(campaign_key,tick_key))").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_robot_controls (robot_id TEXT PRIMARY KEY, is_paused INTEGER NOT NULL DEFAULT 0, paused_until TEXT, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS pp_demo_withdrawals (id INTEGER PRIMARY KEY AUTOINCREMENT, request_key TEXT NOT NULL UNIQUE, winner_id INTEGER, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, prize_label TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), status TEXT NOT NULL CHECK(status IN ('auto_queue','manual_review','approved','paid','rejected')), source TEXT NOT NULL DEFAULT 'winner', requested_at TEXT NOT NULL, reviewed_at TEXT, paid_at TEXT, admin_notes TEXT NOT NULL DEFAULT '')").run();
   // Create indexes only after every table exists; this also supports clean first-time installs.
@@ -72,11 +85,11 @@ async function event(db,key,type,actor,target,message,payload={}) {
 }
 
 const COMPETITION_IDEAS=[
-  {title:"The Cosy Companion Bundle",prize:"Luxury pet hamper",value:250,ticketPrice:1.99,ticketLimit:500},
-  {title:"Paws & Play Garden Pack",prize:"Pet-friendly garden play bundle",value:400,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Pampered Paws Treat",prize:"Pet grooming and care package",value:300,ticketPrice:1.99,ticketLimit:500},
-  {title:"Adventure Buddy Bundle",prize:"Outdoor pet adventure bundle",value:350,ticketPrice:2.49,ticketLimit:600},
-  {title:"The Big Paws Cash Prize",prize:"£500 cash prize",value:500,ticketPrice:2.99,ticketLimit:1000}
+  {title:"The Little Paws Cash Draw",prize:"£100 cash prize",value:100,ticketPrice:.99,ticketLimit:500},
+  {title:"Paws & Prizes £250 Cash",prize:"£250 cash prize",value:250,ticketPrice:1.49,ticketLimit:600},
+  {title:"The Big Paws £500 Cash",prize:"£500 cash prize",value:500,ticketPrice:1.99,ticketLimit:750},
+  {title:"Lucky Paws £750 Cash",prize:"£750 cash prize",value:750,ticketPrice:2.49,ticketLimit:800},
+  {title:"The Headline £1,000 Cash Prize",prize:"£1,000 cash prize",value:1000,ticketPrice:2.99,ticketLimit:1000}
 ];
 async function createCompetitionDraft(db,state,cycleKey,options={}){
   const cycle=Math.floor(Number(state.simulatedHours||0)/6);
@@ -90,11 +103,11 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const createdAt=nowIso();
   const ticketPrice=Number(idea.ticketPrice),ticketLimit=Number(idea.ticketLimit),grossPotential=Number((ticketPrice*ticketLimit).toFixed(2));
   const prizeSets=[
-    [...Array.from({length:10},()=>({label:"Pet Treat Voucher",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"Pet Shop Voucher",value:10,emoji:"🐱"}))],
-    [...Array.from({length:5},()=>({label:"Treat Bundle",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"Grooming Voucher",value:10,emoji:"🐩"})),...Array.from({length:2},()=>({label:"Pet Store Bundle",value:25,emoji:"🐾"}))],
-    Array.from({length:15},(_,i)=>({label:i<5?"Grooming Treat":i<10?"Pet Toy Treat":"Healthy Snack Pack",value:5,emoji:["🐹","🐶","🐱"][i%3]})),
-    [...Array.from({length:5},()=>({label:"Adventure Pet Voucher",value:10,emoji:"🐕"})),...Array.from({length:2},()=>({label:"Adventure Accessories Pack",value:25,emoji:"🦮"}))],
-    [...Array.from({length:10},()=>({label:"Paws Cash Bonus",value:5,emoji:"🐾"})),...Array.from({length:5},()=>({label:"Big Paws Cash Bonus",value:10,emoji:"🐶"}))]
+    [...Array.from({length:10},()=>({label:"£5 cash bonus",value:5,emoji:"🐶"})),...Array.from({length:5},()=>({label:"£10 cash bonus",value:10,emoji:"🐱"}))],
+    [...Array.from({length:10},()=>({label:"£5 cash bonus",value:5,emoji:"🐰"})),...Array.from({length:5},()=>({label:"£10 cash bonus",value:10,emoji:"🐩"}))],
+    [...Array.from({length:10},()=>({label:"£10 cash bonus",value:10,emoji:"🐹"})),...Array.from({length:5},()=>({label:"£20 cash bonus",value:20,emoji:"🐶"}))],
+    [...Array.from({length:10},()=>({label:"£10 cash bonus",value:10,emoji:"🐕"})),...Array.from({length:5},()=>({label:"£25 cash bonus",value:25,emoji:"🦮"}))],
+    [...Array.from({length:10},()=>({label:"£10 cash bonus",value:10,emoji:"🐾"})),...Array.from({length:5},()=>({label:"£20 cash bonus",value:20,emoji:"🐶"}))]
   ];
   const instantPrizes=prizeSets[ideaIndex];
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
@@ -102,24 +115,25 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-    const estimatedOrders=Math.max(1,Math.ceil(tickets/2));
+    const averageTicketsPerOrder=basketProfileForPrice(ticketPrice).average;
+    const estimatedOrders=Math.max(1,Math.ceil(tickets/averageTicketsPerOrder));
     const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
-    const marketing=84,operating=84;
-    const beforePaw=Number((revenue-totalPrizeCost-fees-marketing-operating).toFixed(2));
+    const operating=84;
+    const beforePaw=Number((revenue-totalPrizeCost-fees-operating).toFixed(2));
     const paw=Number((Math.max(0,beforePaw)*.05).toFixed(2));
     const profit=Number((beforePaw-paw).toFixed(2));
-    expected.push({sellThrough,tickets,revenue,fees,marketing,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
+    expected.push({sellThrough,tickets,revenue,fees,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
   }
   const target=expected[1],targetProfitMarginPercent=80;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:basketProfileForPrice(ticketPrice).average,marketing:0,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84)/(ticketPrice*(1-.015)-.20/basketProfileForPrice(ticketPrice).average))),viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
   for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
   const statements=instantPrizes.map((prize,i)=>db.prepare("INSERT OR IGNORE INTO pp_demo_instant_wins(competition_key,ticket_number,prize_label,prize_value,emoji,status) VALUES(?,?,?,?,?,'available')").bind(competitionKey,pool[i],prize.label,prize.value,prize.emoji));
   if(statements.length)await db.batch(statements);
-  const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case against the 80% target profit margin. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, 7-day marketing £84, operating cost £84, Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
+  const financialPlan="COMPETITION FINANCIAL CHECK · "+viability+" at the 70% planning case against the 80% target profit margin. Main prize £"+Number(idea.value).toFixed(2)+"; instant-win prizes £"+instantPrizeCost.toFixed(2)+"; total prize commitment £"+totalPrizeCost.toFixed(2)+". Maximum gross turnover £"+grossPotential.toFixed(2)+". Forecasts: 50% sold £"+expected[0].revenue.toFixed(2)+" revenue / £"+expected[0].profit.toFixed(2)+" estimated profit; 70% sold £"+expected[1].revenue.toFixed(2)+" revenue / £"+expected[1].profit.toFixed(2)+" estimated profit; sell-out £"+expected[2].revenue.toFixed(2)+" revenue / £"+expected[2].profit.toFixed(2)+" estimated profit. Estimated break-even: "+financial.breakEvenTickets+" tickets. Assumptions: 1.5% plus £0.20 per order, operating cost £84, no paid marketing budget, and Paw Fund 5% of positive surplus. These are fictional planning assumptions, not actual quotes, guaranteed results, VAT advice or legal approval.";
   if(viability==="RED"){
     await event(db,cycleKey+":competition-rejected-finance","competition_rejected_finance","Finance & Reconciliation","Competition Operations","A fictional competition failed the 70% sell-through viability check and was automatically rejected before owner approval.",{competitionKey,financial,demoOnly:true});
     await db.prepare("INSERT OR IGNORE INTO pp_demo_tasks(task_key,robot,title,status,priority,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(cycleKey+":competition-red","finance","Reject financially unviable competition","completed","urgent",financialPlan,createdAt,createdAt).run();
@@ -292,16 +306,22 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     s.pendingCatchupHours=plan.pendingCatchupHours;
   }
   hours=Math.min(hours,remainingHours);
-  const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+now;
+  // Manual runs use the persisted pre-tick state as their identity. If an
+  // invocation is interrupted before saveState, pressing Run again reuses
+  // the same key and safely skips purchases that already committed.
+  const manualRunIdentity=[s.lastTickAt||s.startedAt||"initial",Number(s.simulatedHours||0),Number(s.pendingCatchupHours||0),Number(s.speed||1),s.scenario||"balanced"].join(":");
+  const key=source==="scheduled"?"tick:"+scheduleSlot:"manual:"+manualRunIdentity;
   const scenario=s.scenario||"balanced";
   const r=roll((source==="manual"?key:scheduleSlot)+scenario);
-  const visitorRate=scenario==="quiet"?.55:scenario==="surge"?8:1;
-  // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours. Traffic rates below are per simulated hour.
-  // Traffic targets represent a busy online competition business, not a hard ceiling.
-  // Campaign clicks are added on top of the organic/direct visitor baseline below.
-  const visitsPerHour=scenario==="quiet"?300:scenario==="surge"?3000:1200;
-  const expectedVisits=visitsPerHour*hours;
-  let visits=Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0);
+  // Scheduled ticks normally advance one simulated business hour; delayed ticks catch up in bounded batches. The simulation remains capped at 720 hours.
+  // Public-launch planning scenarios: quiet 100/day, expected 500/day,
+  // and a strong social-sharing surge of 2,000/day. These are planning inputs,
+  // not guaranteed traffic; campaign clicks are added on top of the baseline.
+  const visitsPerDay=scenario==="quiet"?100:scenario==="surge"?2000:500;
+  const expectedVisits=(visitsPerDay/24)*hours;
+  // Hard per-invocation ceiling keeps accelerated/catch-up runs bounded.
+  const MAX_VISITS_PER_INVOCATION=1000;
+  let visits=Math.min(MAX_VISITS_PER_INVOCATION,Math.floor(expectedVisits)+(roll(key+":traffic-fraction")<expectedVisits%1?1:0));
   let socialClicks=0,socialSpend=0;
   const campaignHours=Math.min(24,hours);
   // One LEFT JOIN loads active campaigns and their eligible posts together.
@@ -323,14 +343,19 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const spendDay=Number(campaign.spend_day||0)===s.day?Number(campaign.spent_today||0):0;
     const spend=Math.min(Math.max(0,Number(campaign.daily_budget||0)-spendDay),Number(campaign.daily_budget||0)*campaignHours/24);
     socialSpend+=spend;
+    const campaignTickWrites=[];
     for(const post of campaignPosts){
       const postRoll=roll(key+":"+post.post_key);
       const reach=Math.max(1,Math.round((22+postRoll*68)*campaignHours));
       const clicks=Math.max(0,Math.round(reach*(.012+postRoll*.035)));
       socialClicks+=clicks;
-      await db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=?").bind(reach,clicks,nowIso(),post.id).run();
+      campaignTickWrites.push(db.prepare("UPDATE pp_demo_posts SET status='published_demo',reach=reach+?,clicks=clicks+?,updated_at=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM pp_demo_campaign_ticks WHERE campaign_key=? AND tick_key=?)").bind(reach,clicks,nowIso(),post.id,campaign.campaign_key,key));
     }
-    await db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=?").bind(s.day,spendDay+spend,spend,campaign.id).run();
+    campaignTickWrites.push(db.prepare("UPDATE pp_demo_campaigns SET status='active',spend_day=?,spent_today=?,spent_total=spent_total+? WHERE id=? AND NOT EXISTS (SELECT 1 FROM pp_demo_campaign_ticks WHERE campaign_key=? AND tick_key=?)").bind(s.day,spendDay+spend,spend,campaign.id,campaign.campaign_key,key));
+    // Insert the tick marker last in the same atomic batch. On a retry, the
+    // marker exists and the guarded campaign/post updates are skipped.
+    campaignTickWrites.push(db.prepare("INSERT OR IGNORE INTO pp_demo_campaign_ticks(campaign_key,tick_key,created_at) VALUES(?,?,?)").bind(campaign.campaign_key,key,nowIso()));
+    await db.batch(campaignTickWrites);
     if(campaign.status==="scheduled_demo"){
       await event(db,"social-published:"+campaign.campaign_key,"social_published","Social Media Studio","Mock Social Feed","Approved posts are now appearing in the fictional social feed across the selected demo platforms. No real platform was contacted.",{campaignKey:campaign.campaign_key,platforms:campaignPosts.map(p=>p.platform),demoOnly:true});
       await event(db,"ads-started:"+campaign.campaign_key,"ad_campaign_started","Marketing & Campaigns","Demo Advertising Simulator","The fictional campaign has started within its £"+Number(campaign.daily_budget||0).toFixed(2)+" daily demo budget. No real ad spend occurred.",{campaignKey:campaign.campaign_key,dailyBudget:campaign.daily_budget,demoOnly:true});
@@ -342,19 +367,27 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
-  // Higher but variable demo conversion; no pretend sales without an approved demo competition.
-  const conversionRate=scenario==="quiet"?.025:scenario==="surge"?.06:.05;
+  // Conversion is an explicit scenario assumption, not a guaranteed sales rate.
+  // Most visitors browse without buying; a smaller share complete a purchase.
+  const conversionRate=scenario==="quiet"?.01:scenario==="surge"?.035:.025;
   let orders=0,ticketCount=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      // Baskets vary from single tickets to larger 10, 20 and occasional 25-ticket purchases.
+      // Ticket baskets are weighted towards small purchases, with larger
+      // quantities increasingly uncommon. The 100-ticket basket is rare.
       const basketRoll=roll(key+":basket:"+v);
-      const quantity=basketRoll<.38?1:basketRoll<.66?2:basketRoll<.83?3:basketRoll<.93?5:basketRoll<.98?10:basketRoll<.995?20:25;
-      const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
-      buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
-      orders++;ticketCount+=quantity;
+      const quantityRoll=basketRoll;
+      // A minority of purchasers return under a stable fictional customer ID.
+      // New customers receive a tick-specific ID so retries recreate the same person.
+      const isReturning=roll(key+":returning:"+v)<.20;
+      const returningId=Math.floor(roll(key+":returning-id:"+v)*250)+1;
+      const customerKey=isReturning?"demo-returning-customer-"+returningId:"demo-new-customer-"+key.replace(/[^a-z0-9]/gi,"")+"-"+v;
+      const person=isReturning?fakeNames[(returningId-1)%fakeNames.length]:fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
+      const email=isReturning?"returning"+returningId+"@example.test":"new"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"-"+key.replace(/[^a-z0-9]/gi,"")+"@example.test";
+      buyerBaskets.push({visitor:v,customerKey,name:person,email,quantityRoll,isReturning});
+      orders++;
     }
   }
   const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
@@ -389,6 +422,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     }
   }
   let actualTickets=0,cycleTicketRevenue=0,cyclePrizeAccrual=0,actualOrders=0;
+  const newCustomerKeys=new Set(),returningCustomerKeys=new Set();
   const activeCompetitions=openComps.results||[];
   for(let compIndex=0;compIndex<activeCompetitions.length;compIndex++){
     const comp=activeCompetitions[compIndex];
@@ -399,34 +433,58 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     const available=[];
     for(let n=1;n<=Number(comp.ticket_limit);n++)if(!used.has(n))available.push(n);
     // Shuffle available ticket numbers so every fictional order receives random, unique allocations.
-    for(let i=available.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+    // Deterministic shuffle means a retry of the same tick gets the same
+    // ticket allocation, so INSERT OR IGNORE cannot create a second set of
+    // tickets for an already-recorded order.
+    for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":ticket-shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
     const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
     // Spread each cycle's fictional customer baskets across every approved
     // competition instead of exhausting the first competition before the next.
+    // Queue writes and send them to D1 in bounded batches: one request per
+    // batch instead of one request per customer and ticket.
     const competitionBaskets=buyerBaskets.filter((_,index)=>index%activeCompetitions.length===compIndex);
+    // A tick may have committed some complete orders before Cloudflare stopped
+    // it. On retry, skip those stable order keys before allocating new tickets.
+    const orderPrefix="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-";
+    const priorOrders=await db.prepare("SELECT order_key FROM pp_demo_orders WHERE competition_key=? AND order_key LIKE ?").bind(comp.competition_key,orderPrefix+"%").all();
+    const priorOrderKeys=new Set((priorOrders.results||[]).map(row=>row.order_key));
     for(const basket of competitionBaskets){
       if(cursor>=available.length)break;
-      const quantity=Math.min(basket.quantity,available.length-cursor);
+      const requestedQuantity=pickBasketQuantity(comp.ticket_price,basket.quantityRoll);
+      const quantity=Math.min(requestedQuantity,available.length-cursor);
       if(quantity<1)continue;
-      const orderKey="demo-order-"+key.replace(/[^a-z0-9]/gi,"")+"-"+basket.visitor+"-"+comp.competition_key;
-      const customerKey="demo-customer-"+basket.email.split("@")[0];
+      const orderKey=orderPrefix+basket.visitor+"-"+comp.competition_key;
+      if(priorOrderKeys.has(orderKey))continue;
+      const customerKey=basket.customerKey;
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      const createdAt=nowIso();
+      const orderStatements=[
+        db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,createdAt),
+        db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",createdAt)
+      ];
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
-        await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        orderStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,createdAt,orderKey));
         const instantWinKey=comp.competition_key+":"+ticket;
         const instantWin=instantWinsByTicket.get(instantWinKey);
         if(instantWin){
-          instantWinsByTicket.delete(instantWinKey);
-          await db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,nowIso(),Number(s.simulatedHours||0),instantWin.id).run();
-          await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
+          const eventKey="instant-win:"+comp.competition_key+":"+ticket;
+          const message="A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".";
+          orderStatements.push(db.prepare("UPDATE pp_demo_instant_wins SET status='won',winner_name=?,winner_email=?,won_at=?,fulfilment_status='winner_selected',won_sim_hours=? WHERE id=? AND status='available'").bind(basket.name,basket.email,createdAt,Number(s.simulatedHours||0),instantWin.id));
+          orderStatements.push(db.prepare("INSERT OR IGNORE INTO pp_demo_events(event_key,event_type,actor,target,message,payload_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(eventKey,"instant_win_won","Competition Operations","Customer Support",message,JSON.stringify({competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true}),createdAt));
         }
       }
-      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
+      // One atomic D1 batch per purchase: order, all its tickets and any
+      // instant-win updates commit together or not at all. The bounded basket
+      // size keeps each transaction small; retries reuse deterministic IDs.
+      await db.batch(orderStatements);
+      if(basket.isReturning)returningCustomerKeys.add(basket.customerKey);else newCustomerKeys.add(basket.customerKey);
+      for(let j=0;j<quantity;j++){
+        const ticket=available[cursor-quantity+j];
+        instantWinsByTicket.delete(comp.competition_key+":"+ticket);
+      }
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
       cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
     }
@@ -442,22 +500,45 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       }
     }
   }
+  // Rebuild customer lifetime counters from persisted orders. This is
+  // safe after retries and prevents duplicate counter increments.
+  await db.prepare("UPDATE pp_demo_customers SET order_count=(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),ticket_count=(SELECT COALESCE(SUM(ticket_quantity),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),total_spend=(SELECT COALESCE(SUM(amount),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo')").run();
   orders=actualOrders;
   ticketCount=actualTickets;
-  // Reconcile revenue and prize liability only from the tickets actually allocated this cycle.
-  const sales=Number(cycleTicketRevenue.toFixed(2));
+  const registrations=newCustomerKeys.size;
+  const repeatPurchasers=returningCustomerKeys.size;
+  // Rebuild cumulative sales and prize commitments from the persisted ledgers.
+  // This also repairs the finance state if a prior invocation committed orders
+  // but was interrupted before its state snapshot was saved.
+  const [cumulativeOrders,cumulativeEntries,prizeCommitmentRow,paidPrizeRow]=await Promise.all([
+    db.prepare("SELECT COUNT(*) AS order_count,COUNT(DISTINCT customer_key) AS customer_count,COALESCE(SUM(ticket_quantity),0) AS ordered_tickets,COALESCE(SUM(amount),0) AS revenue FROM pp_demo_orders WHERE status='paid_demo'").first(),
+    db.prepare("SELECT COUNT(*) AS allocated_tickets FROM pp_demo_entries").first(),
+    db.prepare("SELECT COALESCE(SUM(o.ticket_quantity*((c.prize_value+COALESCE(i.total_prize_value,0))/NULLIF(c.ticket_limit,0))),0) AS committed FROM pp_demo_orders o JOIN pp_demo_competitions c ON c.competition_key=o.competition_key LEFT JOIN (SELECT competition_key,SUM(prize_value) AS total_prize_value FROM pp_demo_instant_wins GROUP BY competition_key) i ON i.competition_key=c.competition_key WHERE o.status='paid_demo'").first(),
+    db.prepare("SELECT COALESCE(SUM(amount),0) AS paid FROM (SELECT c.prize_value AS amount FROM pp_demo_winners w JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.fulfilment_status='mock_delivered' UNION ALL SELECT prize_value AS amount FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status='mock_delivered')").first()
+  ]);
+  const sales=Number(Number(cumulativeOrders?.revenue||0).toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
-  if(actualTickets===0) orders=0;
-  const registrations=orders;
-  const fees=Number((sales*.015+orders*.20).toFixed(2));
-  s.visits+=visits;s.customers+=registrations;s.followers+=newFollowers;s.orders+=orders;s.ticketEntries+=actualTickets;
-  s.sales=Number((Number(s.sales||0)+sales).toFixed(2));s.paymentFees=Number((Number(s.paymentFees||0)+fees).toFixed(2));s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));s.prizeReserve=Number((Number(s.prizeReserve||0)+prizes).toFixed(2));s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
-  const periodSurplus=sales-fees-ads-ops-prizes;
-  const paw=Math.max(0,periodSurplus)*.05;
-  s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
-  s.operatingResult=Math.round((Number(s.operatingResult||0)+periodSurplus-paw)*100)/100;
+  const fees=Number((sales*.015+Number(cumulativeOrders?.order_count||0)*.20).toFixed(2));
+  const cycleFees=Number((cycleTicketRevenue*.015+actualOrders*.20).toFixed(2));
+  s.visits+=visits;s.customers=Number(cumulativeOrders?.customer_count||0);s.followers+=newFollowers;
+  s.orders=Number(cumulativeOrders?.order_count||0);s.ticketEntries=Number(cumulativeEntries?.allocated_tickets||0);
+  s.sales=sales;s.paymentFees=fees;
+  s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));
+  s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
+  s.prizesPaid=Number(Number(paidPrizeRow?.paid||0).toFixed(2));
+  s.prizeReserve=Math.max(0,Number((Number(prizeCommitmentRow?.committed||0)-s.prizesPaid).toFixed(2)));
+  // Paw Fund is 5% of the business's cumulative positive profit, not 5% of
+  // each individually profitable hour. Recalculate it from the reconciled
+  // ledger so a later loss reduces the automatic allocation correctly.
+  // Owner top-ups remain separate and are preserved.
+  const profitBeforePaw=Number((sales-fees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-s.prizeReserve-s.prizesPaid).toFixed(2));
+  const automaticPawFund=Number((Math.max(0,profitBeforePaw)*.05).toFixed(2));
+  const previousPawFund=Number(s.pawFund||0);
+  s.pawFund=Number((automaticPawFund+Number(s.manualPawFund||0)).toFixed(2));
+  const paw=Number((s.pawFund-previousPawFund).toFixed(2));
+  s.operatingResult=Number((profitBeforePaw-s.pawFund).toFixed(2));
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} customers, ${newFollowers} mock followers, ${orders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} new customers and ${repeatPurchasers} returning customers, ${newFollowers} mock followers, ${actualOrders} orders and ${actualTickets} allocated tickets. Ticket revenue this period £${cycleTicketRevenue.toFixed(2)}; payment fees this period £${cycleFees.toFixed(2)}; prize reserve added this period £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,periodRevenue:cycleTicketRevenue,periodFees:cycleFees,cumulativeRevenue:sales,cumulativeFees:fees,ads,prizes,ops,paw,source});
   // Reconcile both main and instant prize fulfilment from one combined read.
   const pendingPrizeRows=await db.prepare(`
     SELECT 'winner' AS kind,w.id,w.competition_key,w.ticket_number,w.customer_name,w.prize,
@@ -505,8 +586,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     }
   }
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
-  const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
-  const autoPaw=paw.toFixed(2);
+  const adReturn=ads>0?(cycleTicketRevenue/ads).toFixed(2):"not applicable";
+  const autoPaw=automaticPawFund.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
   const handoffs=[
     ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
@@ -537,7 +618,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
     ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
     ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
-    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
+    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic Paw Fund allocation to date: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
     ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
     ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
     ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
@@ -655,7 +736,7 @@ export async function demoSnapshot(db, stateOverride=null) {
   // this repair belongs in the snapshot/reconciliation path, not the approval handler.
   const blockedCampaigns=await db.prepare("SELECT c.competition_key FROM pp_demo_competitions c JOIN pp_demo_campaigns m ON m.competition_key=c.competition_key WHERE c.status='owner_approved_demo' AND m.status='compliance_blocked' ORDER BY c.id").all();
   for(const row of blockedCampaigns.results||[]) await createSocialPack(db,row.competition_key,nowIso());
-  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,withdrawalTotalsResult,robotControls]=await Promise.all([
+  const [activityRows,competitionRows,marketingRows,winnerRows,orders,withdrawals,withdrawalTotalsResult,robotControls,orderLedger,entryLedger]=await Promise.all([
     db.prepare(`
       SELECT 'event' AS kind,id,event_type,actor,target,message,NULL AS robot,NULL AS title,NULL AS status,NULL AS priority,NULL AS details,NULL AS approval_key,NULL AS category,created_at,NULL AS updated_at
       FROM (SELECT id,event_type,actor,target,message,created_at FROM pp_demo_events ORDER BY id DESC LIMIT 25)
@@ -688,7 +769,11 @@ export async function demoSnapshot(db, stateOverride=null) {
     db.prepare("SELECT o.*,c.title AS competition_title FROM pp_demo_orders o LEFT JOIN pp_demo_competitions c ON c.competition_key=o.competition_key ORDER BY o.created_at DESC LIMIT 30").all(),
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
     db.prepare("SELECT COUNT(*) AS requests,COALESCE(SUM(CASE WHEN status='manual_review' THEN amount ELSE 0 END),0) AS manual_review,COALESCE(SUM(CASE WHEN status='approved' THEN amount ELSE 0 END),0) AS approved,COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS paid,SUM(CASE WHEN status IN ('auto_queue','manual_review','approved') THEN 1 ELSE 0 END) AS pending_count FROM pp_demo_withdrawals").first(),
-    db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all()
+    db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all(),
+    // The order and entry tables are the sales ledger. Rebuild headline totals
+    // from them instead of trusting cached counters that may pre-date a repair.
+    db.prepare("SELECT COUNT(*) AS order_count,COUNT(DISTINCT customer_key) AS customer_count,COALESCE(SUM(ticket_quantity),0) AS ordered_tickets,COALESCE(SUM(amount),0) AS revenue FROM pp_demo_orders WHERE status='paid_demo'").first(),
+    db.prepare("SELECT COUNT(*) AS allocated_tickets FROM pp_demo_entries").first()
   ]);
   const activity=activityRows.results||[];
   const events={results:activity.filter(row=>row.kind==="event").map(row=>({id:row.id,event_type:row.event_type,actor:row.actor,target:row.target,message:row.message,created_at:row.created_at})).sort((a,b)=>b.id-a.id)};
@@ -718,7 +803,17 @@ export async function demoSnapshot(db, stateOverride=null) {
   // lifetime finance figures when the list grows beyond its 50-row display.
   const withdrawalTotalsRow=withdrawalTotalsResult||{};
   const withdrawalTotals={requests:Number(withdrawalTotalsRow.requests||0),manualReview:Number(withdrawalTotalsRow.manual_review||0),approved:Number(withdrawalTotalsRow.approved||0),paid:Number(withdrawalTotalsRow.paid||0),pendingCount:Number(withdrawalTotalsRow.pending_count||0)};
-  const liveFinanceTotals={competitions:liveFinance.length,ticketsSold:Number(s.ticketEntries||0),revenue:Number(Number(s.sales||0).toFixed(2)),fees:Number(Number(s.paymentFees||0).toFixed(2)),prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:Number(Number(s.operatingResult||0).toFixed(2)),withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
+  const ledgerRevenue=Number(Number(orderLedger?.revenue||0).toFixed(2));
+  const ledgerOrders=Number(orderLedger?.order_count||0);
+  const ledgerCustomers=Number(orderLedger?.customer_count||0);
+  const ledgerOrderedTickets=Number(orderLedger?.ordered_tickets||0);
+  const ledgerAllocatedTickets=Number(entryLedger?.allocated_tickets||0);
+  const ledgerFees=Number((ledgerRevenue*.015+ledgerOrders*.20).toFixed(2));
+  const ledgerProfit=Number((ledgerRevenue-ledgerFees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-Number(s.prizeReserve||0)-Number(s.prizesPaid||0)-Number(s.pawFund||0)).toFixed(2));
+  // Keep every Robot HQ headline card on the same reconciled ledger totals.
+  s.sales=ledgerRevenue;s.orders=ledgerOrders;s.customers=ledgerCustomers;
+  s.ticketEntries=ledgerAllocatedTickets;s.paymentFees=ledgerFees;s.operatingResult=ledgerProfit;
+  const liveFinanceTotals={competitions:liveFinance.length,customers:ledgerCustomers,orders:ledgerOrders,ticketsSold:ledgerAllocatedTickets,orderedTickets:ledgerOrderedTickets,reconciliationGap:ledgerAllocatedTickets-ledgerOrderedTickets,revenue:ledgerRevenue,fees:ledgerFees,prizeReserve:Number(Number(s.prizeReserve||0).toFixed(2)),marketing:Number(Number(s.adSpend||0).toFixed(2)),operating:Number(Number(s.operatingCosts||0).toFixed(2)),pawFund:Number(Number(s.pawFund||0).toFixed(2)),profit:ledgerProfit,withdrawalsRequested:withdrawalRows.reduce((n,x)=>n+Number(x.amount||0),0),withdrawalsManualReview:withdrawalTotals.manualReview,withdrawalsApproved:withdrawalTotals.approved,withdrawalsPaid:withdrawalTotals.paid,withdrawalsPendingCount:withdrawalTotals.pendingCount};
   const latestByRobot=new Map();
   for(const task of tasks.results||[]) if(!latestByRobot.has(task.robot)) latestByRobot.set(task.robot,task);
   const controlsByRobot=new Map((robotControls.results||[]).map(x=>[x.robot_id,x]));
@@ -802,7 +897,7 @@ export async function demoControl(db,action,value,requestId) {
     const prizeValue=roundPrizeDown(value?.prize_value),ticketPrice=Number(value?.ticket_price),ticketLimit=Math.floor(Number(value?.ticket_limit));
     const comp=await db.prepare("SELECT competition_key,ticket_price,ticket_limit,prize_value,financial_json,status FROM pp_demo_competitions WHERE id=? AND status IN ('awaiting_owner_review','artwork_pending')").bind(id).first();
     if(!comp)throw new Error("This proposal is no longer awaiting owner review.");
-    if(!title||!prize||!Number.isFinite(prizeValue)||prizeValue<=0||!Number.isFinite(ticketPrice)||ticketPrice<=0||!Number.isInteger(ticketLimit)||ticketLimit<1)throw new Error("Complete the title, prize, prize value, ticket price and ticket limit.");
+    if(!title||!prize||!Number.isFinite(prizeValue)||prizeValue<10||!Number.isFinite(ticketPrice)||ticketPrice<=0||!Number.isInteger(ticketLimit)||ticketLimit<1)throw new Error("Complete the title, prize, prize value, ticket price and ticket limit.");
     if(ticketLimit>1000000)throw new Error("Ticket quantity cannot exceed 1,000,000.");
     const entries=await db.prepare("SELECT COUNT(*) AS total FROM pp_demo_entries WHERE competition_key=?").bind(comp.competition_key).first();
     if(Number(entries?.total||0)>0&&(ticketPrice!==Number(comp.ticket_price)||ticketLimit!==Number(comp.ticket_limit)||prizeValue!==Number(comp.prize_value)))throw new Error("Ticket and prize figures can only be changed before simulated sales begin.");
@@ -813,10 +908,10 @@ export async function demoControl(db,action,value,requestId) {
     const suppliedWins=Array.isArray(value?.instant_prizes)?value.instant_prizes:null;
     const wins=suppliedWins===null?existingWins:suppliedWins.map((w)=>({prize_label:String(w?.label||"").trim(),prize_value:roundPrizeDown(w?.value),emoji:String(w?.emoji||"🐾")}));
     if(wins.length>250)throw new Error("A competition can have up to 250 instant-win prizes in this builder.");
-    if(wins.some(w=>!w.prize_label||w.prize_label.length>120||!Number.isFinite(Number(w.prize_value))||Number(w.prize_value)<=0||Number(w.prize_value)>1000000))throw new Error("Every instant-win prize needs a description and a value greater than £0.");
-    const instantPrizeCost=wins.reduce((sum,w)=>sum+roundPrizeDown(w.prize_value||0),0);
+    if(wins.some(w=>!w.prize_label||w.prize_label.length>120||!Number.isFinite(Number(w.prize_value))||Number(w.prize_value)<5||Number(w.prize_value)>1000000))throw new Error("Every instant-win cash prize needs a description and a value of at least £5.");
+    const instantPrizeCost=wins.reduce((sum,w)=>sum+Math.max(5,roundPrizeDown(w.prize_value||0)),0);
     const totalPrizeCost=Number((prizeValue+instantPrizeCost).toFixed(2));
-    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??2),marketing:Number(value?.marketing_cost??84),operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
+    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??basketProfileForPrice(ticketPrice).average),marketing:Number(value?.marketing_cost??0),operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
     if(Object.values(assumptions).some(n=>!Number.isFinite(n)||n<0)||assumptions.averageTicketsPerOrder<1||assumptions.pawFundPercent>100||assumptions.paymentFeePercent>100)throw new Error("Check the editable fee, cost and Paw Fund assumptions.");
     const forecasts=[0.5,0.7,1].map(sellThrough=>{
       const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
@@ -829,7 +924,7 @@ export async function demoControl(db,action,value,requestId) {
     });
     const maximumGross=Number((ticketLimit*ticketPrice).toFixed(2));
     const viability=forecasts[1].profit<=0?"RED":forecasts[1].margin>=80?"GREEN":"AMBER";
-    const breakEvenTickets=Math.min(ticketLimit,Math.ceil((totalPrizeCost+168)/(ticketPrice*(1-assumptions.paymentFeePercent/100)-assumptions.perOrderFee/assumptions.averageTicketsPerOrder)));
+    const breakEvenTickets=Math.min(ticketLimit,Math.ceil((totalPrizeCost+assumptions.marketing+assumptions.operating)/(ticketPrice*(1-assumptions.paymentFeePercent/100)-assumptions.perOrderFee/assumptions.averageTicketsPerOrder)));
     Object.assign(plan,{maximumGross,mainPrizeCost:prizeValue,instantPrizeCost,totalPrizeCost,assumptions,forecasts,breakEvenTickets,viability,checkedAt:nowIso()});
     const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
     for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
@@ -1439,7 +1534,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
 .hero-sim-controls{margin-top:13px;padding:12px;border:1px solid #28618c;border-radius:12px;background:rgba(4,15,29,.48)}.hero-sim-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}.hero-sim-grid label{display:grid;gap:5px;color:#b9cde2;font-size:11px;font-weight:800}.hero-sim-grid select{width:100%;min-width:0;background:#0d2a47;border:1px solid #3476a7;color:#FFF9EC;padding:10px;border-radius:9px;font:inherit;font-size:12px}@media(max-width:520px){.hero-sim-grid{grid-template-columns:1fr 1fr}.hero-sim-grid select{font-size:11px;padding:9px}}</style></head><body data-app-view="home"><main class="wrap">
 <header class="top"><div class="brand">🐾 PAWS &amp; PRIZES<small>PRIVATE AI BUSINESS HEADQUARTERS</small></div><div class="controls"><button class="btn sound-toggle" id="soundToggle" type="button" aria-pressed="false">🔇 Sounds</button><button class="btn" id="simulationToggle" type="button" aria-pressed="false">▶ Start</button><a class="btn" href="/admin/classic">← Manual Admin</a><div class="pill" id="runStatus">● DEMO STARTING</div></div></header>
 <div class="warning"><b>DEMO MODE — FICTIONAL BUSINESS ONLY.</b> No real money, customers, payments, competitions, draws, emails or social accounts are connected. Play-money figures are not redeemable and are not forecasts.</div>
-<section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · 30-DAY OWNER TRIAL</div><h1>Your demo is ready when you are.</h1><div class="muted" id="clock">Loading the simulation clock…</div><div class="fine" id="trial">Loading trial details…</div><div class="controls"><button class="btn" id="pause">Pause demo</button><button class="btn" id="resume">Start / resume demo</button><button class="btn primary" id="advance">Run a pretend hour</button><button class="btn" id="reset">Reset demo</button></div><div class="hero-sim-controls"><div class="eyebrow">CHANGE THE PRETEND BUSINESS</div><div class="hero-sim-grid"><label>Business conditions<select id="scenario"><option value="balanced">Balanced trading</option><option value="quiet">Quiet sales period</option><option value="surge">Sudden demand surge</option><option value="ad_spike">Advertising cost spike</option></select></label><label>Simulation speed<select id="speed"><option value="1">Normal</option><option value="2">2× faster</option><option value="4">4× faster</option><option value="8">8× faster</option></select></label></div><div class="fine">Changes apply to fictional activity only. Use “Run a pretend hour” to test the team immediately.</div></div></section>
+<section class="hero"><div class="eyebrow">YOUR VIRTUAL BUSINESS · 30-DAY OWNER TRIAL</div><h1>Your demo is ready when you are.</h1><div class="muted" id="clock">Loading the simulation clock…</div><div class="fine" id="trial">Loading trial details…</div><div class="controls"><button class="btn" id="pause">Pause demo</button><button class="btn" id="resume">Start / resume demo</button><button class="btn primary" id="advance">Run a pretend hour</button><button class="btn" id="reset">Reset demo</button></div><div class="hero-sim-controls"><div class="eyebrow">CHANGE THE PRETEND BUSINESS</div><div class="hero-sim-grid"><label>Business conditions<select id="scenario"><option value="balanced">Expected launch · 500 visits/day</option><option value="quiet">Quiet day · 100 visits/day</option><option value="surge">Social surge · 2,000 visits/day</option><option value="ad_spike">Advertising cost spike</option></select></label><label>Simulation speed<select id="speed"><option value="1">Normal</option><option value="2">2× faster</option><option value="4">4× faster</option><option value="8">8× faster</option></select></label></div><div class="fine">Changes apply to fictional activity only. Use “Run a pretend hour” to test the team immediately.</div></div></section>
 <section class="phone-alert" id="phoneAlert" aria-live="polite"><span class="bell">🔔</span><div class="alert-copy"><strong id="phoneAlertTitle">No new approval requests</strong><small id="phoneAlertDetail">Your team will flag anything needing your attention.</small></div><a href="#owner-approvals">VIEW</a></section>
 <section class="phone-overview" aria-label="Business live overview"><article><span>Visitors</span><strong id="phoneVisitors">—</strong></article><article><span>Sales</span><strong id="phoneSales">—</strong></article><article><span>Competitions</span><strong id="phoneCompetitions">—</strong></article><article><span>Profit est.</span><strong id="phoneProfit">—</strong></article></section>
 <section class="network" id="hq-floor" aria-label="Animated robot communications network">
@@ -1522,7 +1617,7 @@ const pendingRows=(d.competitions||[]).filter(c=>["awaiting_owner_review","rejec
 const totals=d.liveFinanceTotals||{competitions:0,ticketsSold:0,revenue:0,fees:0,prizeReserve:0,marketing:0,operating:0,pawFund:0,profit:0};
 const liveCards=liveRows.map(c=>{const cap=Number(c.ticket_limit||0),sold=Number(c.tickets_sold||0),pct=cap?Math.min(100,sold/cap*100):0;const wins=(c.instant_wins||[]).map(w=>'<span style="display:inline-block;margin:3px;padding:5px 7px;border-radius:7px;border:1px solid '+(w.status==="won"?'#777':'#c99b27')+';background:'+(w.status==="won"?'#d9d9d9':'#f5d15d')+';color:'+(w.status==="won"?'#666':'#503900')+';font-size:9px;font-weight:900;text-decoration:'+(w.status==="won"?'line-through':'none')+'">'+safe(w.emoji||"🐾")+' #'+String(w.ticket_number).padStart(String(cap).length,"0")+' · '+(w.status==="won"?"WON":money(w.prize_value))+'</span>').join("");return '<article class="list" style="margin:9px 0;padding:12px;border:1px solid #294f6d;border-radius:12px"><div class="between"><b>'+safe(c.title)+'</b><span class="status">'+safe(c.status.replaceAll("_"," "))+'</span></div><div class="fine">Published: '+(c.published_at?new Date(c.published_at).toLocaleString():"Date not recorded")+'</div><div class="between" style="margin:7px 0"><strong style="font-size:20px;color:#8df0c5">'+num(sold)+' sold</strong><span class="muted">'+Math.max(0,cap-sold)+' left / '+cap+'</span></div><div style="height:8px;background:#203a52;border-radius:9px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#d6a82c,#f6dc78);border-radius:9px"></div></div><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:9px 0"><div class="metric"><span>Ticket revenue</span><strong>'+money(c.revenue)+'</strong></div><div class="metric"><span>Prize reserve</span><strong>'+money(c.prize_reserve)+'</strong></div><div class="metric"><span>Est. net result</span><strong>'+money(c.profit_estimate)+'</strong></div></div><div class="fine">Fees '+money(c.fees)+' · Prize payouts '+money(c.prize_paid)+' · Marketing '+money(c.marketing_spend)+' · Operating estimate '+money(c.operating_cost_estimate)+' · Paw Fund estimate '+money(c.paw_fund_estimate)+'</div><div style="margin-top:8px"><b style="font-size:10px">Instant-win ticket register</b><div>'+wins+'</div></div></article>';}).join("");
 const pendingCards=pendingRows.map(c=>{let f={};try{f=JSON.parse(c.financial_json||"{}")}catch{}return '<div class="list" style="margin:7px 0;padding:10px;border:1px solid #6d5a34;border-radius:10px"><div class="between"><b>'+safe(c.title)+'</b><span class="status">'+safe(c.status.replaceAll("_"," "))+'</span></div><div class="fine">Not published · Excluded from live sales and finance totals</div><div class="fine">Viability: '+safe(f.viability||"Not checked")+' · Ticket cap '+num(c.ticket_limit)+' · Maximum gross '+money(f.maximumGross)+'</div><div class="fine">Instant-win numbers are prepared before approval; this proposal has no live sales.</div></div>';}).join("");
-$("competitionPerformance").innerHTML='<h3 style="margin:12px 0 7px">🟡 Published competitions · included in live demo finance</h3><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0"><div class="metric"><span>Live competitions</span><strong>'+num(totals.competitions)+'</strong></div><div class="metric"><span>Tickets sold</span><strong>'+num(totals.ticketsSold)+'</strong></div><div class="metric"><span>Ticket revenue</span><strong>'+money(totals.revenue)+'</strong></div><div class="metric"><span>Fees</span><strong>'+money(totals.fees)+'</strong></div><div class="metric"><span>Prize reserve</span><strong>'+money(totals.prizeReserve)+'</strong></div><div class="metric"><span>Net estimate</span><strong>'+money(totals.profit)+'</strong></div></div>'+(liveCards||'<div class="site-preview-empty">No published demo competitions yet. Unpublished proposals are deliberately excluded from live finance.</div>')+'<h3 style="margin:18px 0 7px">⏳ Unpublished competitions · awaiting owner review</h3>'+(pendingCards||'<div class="site-preview-empty">No unpublished competition proposals waiting for review.</div>')+'<p class="fine">Only approved/published competitions contribute to the live demo totals. Figures are fictional estimates, not real money or verified accounting.</p>';
+$("competitionPerformance").innerHTML='<h3 style="margin:12px 0 7px">🟡 Published competitions · included in live demo finance</h3><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0"><div class="metric"><span>Live competitions</span><strong>'+num(totals.competitions)+'</strong></div><div class="metric"><span>Tickets sold</span><strong>'+num(totals.ticketsSold)+'</strong></div><div class="metric"><span>Ticket revenue</span><strong>'+money(totals.revenue)+'</strong></div><div class="metric"><span>Fees</span><strong>'+money(totals.fees)+'</strong></div><div class="metric"><span>Prize reserve</span><strong>'+money(totals.prizeReserve)+'</strong></div><div class="metric"><span>Net estimate</span><strong>'+money(totals.profit)+'</strong></div></div>'+(liveCards||'<div class="site-preview-empty">No published demo competitions yet. Unpublished proposals are deliberately excluded from live finance.</div>')+'<h3 style="margin:18px 0 7px">⏳ Unpublished competitions · awaiting owner review</h3>'+(pendingCards||'<div class="site-preview-empty">No unpublished competition proposals waiting for review.</div>')+'<p class="fine">Order reconciliation: '+num(totals.orders)+' orders · '+num(totals.orderedTickets)+' tickets in orders · '+num(totals.ticketsSold)+' tickets allocated · '+(Number(totals.reconciliationGap||0)===0?'MATCHED':'CHECK REQUIRED · '+(Number(totals.reconciliationGap)>0?'+':'')+num(totals.reconciliationGap)+' ticket difference')+'.</p><p class="fine">Only approved/published competitions contribute to the live demo totals. Figures are fictional estimates, not real money or verified accounting.</p>';
 $("demoOrders").innerHTML=(d.orders||[]).map(o=>'<div class="event"><b>'+safe(o.customer_name)+' · '+money(o.amount)+'</b>'+safe(o.competition_title||"Demo competition")+' · '+num(o.ticket_quantity)+' ticket(s)<div class="fine">'+safe(o.order_key)+' · '+safe(o.status.replaceAll("_"," "))+' · '+new Date(o.created_at).toLocaleString()+'</div></div>').join("")||'<div class="site-preview-empty">No pretend sales yet. The simulation engine will turn fictional visitors into customers and orders.</div>';
 $("withdrawalDesk").innerHTML='<div class="event"><b>Withdrawal totals · demo only</b>Requests '+num(d.withdrawalTotals?.requests||0)+' · Manual review '+money(d.withdrawalTotals?.manualReview||0)+' · Approved '+money(d.withdrawalTotals?.approved||0)+' · Paid '+money(d.withdrawalTotals?.paid||0)+'</div>'+((d.withdrawals||[]).length?d.withdrawals.map(w=>'<div class="event"><b>💷 '+safe(w.customer_name)+' · '+money(w.amount)+'</b>'+safe(w.prize_label)+'<div class="fine">'+safe(w.customer_email)+' · '+safe(w.status.replaceAll("_"," "))+' · '+safe(w.source.replaceAll("_"," "))+' · '+new Date(w.requested_at).toLocaleString()+'</div>'+(w.status==="manual_review"||w.status==="auto_queue"?'<div class="controls"><button class="btn primary" data-withdrawal-id="'+Number(w.id)+'" data-withdrawal-decision="approved">Approve</button><button class="btn" data-withdrawal-id="'+Number(w.id)+'" data-withdrawal-decision="rejected">Reject</button></div>':w.status==="approved"?'<div class="controls"><button class="btn primary" data-withdrawal-id="'+Number(w.id)+'" data-withdrawal-decision="paid">Mark as paid (demo)</button></div>':'<div class="fine">Closed · '+safe(w.status)+'</div>')+'</div>').join(""):'<div class="site-preview-empty">No withdrawal requests yet. Use the test request to try the £1,000 manual approval rule.</div>');
 $("withdrawalDesk").querySelectorAll("[data-withdrawal-id]").forEach(button=>button.addEventListener("click",()=>control("withdrawal_decision",{id:Number(button.dataset.withdrawalId),decision:button.dataset.withdrawalDecision})));
@@ -1575,25 +1670,30 @@ function showApprovalPopup(a){
   const instantWins=compFinance?.instant_wins||[];
   const gross=Number(plan.maximumGross||Number(comp.ticket_price||0)*Number(comp.ticket_limit||0)),feeEstimate=gross*.015+Number(comp.ticket_limit||0)/2*.20,marketingEstimate=84,opsEstimate=84,surplusEstimate=gross-Number(comp.prize_value||0)-Number(plan.instantPrizeCost||0)-feeEstimate-marketingEstimate-opsEstimate,pawEstimate=Math.max(0,surplusEstimate)*.05,afterPrize=surplusEstimate-pawEstimate;
   $("approvalModalTitle").textContent="Competition Approval Desk";
-  $("approvalModalBody").innerHTML='<div class="modal-section"><h3>YOUR REVIEW · NOT PUBLISHED</h3><p>The bots have prepared the proposal. Check the prize, ticket economics, wording and dates. Add your own photo, save, then approve it yourself. Nothing appears on the demo shop until you approve.</p></div><div class="modal-section"><label>Competition title</label><input id="proposalTitle" value="'+safe(comp.title)+'"><label>Prize / prize package</label><input id="proposalPrize" value="'+safe(comp.prize)+'"><label>Prize value (£)</label><input id="proposalPrizeValue" type="number" min="1" step="1" value="'+Math.floor(Number(comp.prize_value||0))+'"><label>Ticket price (£)</label><input id="proposalTicketPrice" type="number" min="0.01" step="0.01" value="'+Number(comp.ticket_price||0)+'"><label>Maximum tickets</label><input id="proposalTicketLimit" type="number" min="1" step="1" value="'+Number(comp.ticket_limit||0)+'"><label>Description</label><textarea id="proposalDescription" rows="3">'+safe(comp.description||"")+'</textarea><label>Proposed closing date (optional)</label><input id="proposalClosingDate" type="date" value="'+safe(comp.closing_date||"")+'"><label>Competition rules / notes</label><textarea id="proposalRules" rows="3">'+safe(comp.rules||"")+'</textarea><div class="proposal-photo"><label>Your competition photo</label><div class="fine">Create artwork with ChatGPT or upload a photo from your phone. The photo is saved to this fictional proposal and is not published until you approve.</div><label class="fine" for="proposalArtPrompt">Image description</label><textarea id="proposalArtPrompt" rows="2" style="width:100%;margin:6px 0;padding:10px;border-radius:9px" placeholder="Describe the pet, prize and style you want…">Create premium, photorealistic pet prize competition artwork for '+safe(comp.title)+'. No text, logos or watermarks.</textarea><button type="button" class="btn" id="createProposalArt">✦ Create with ChatGPT</button><label class="btn" style="display:inline-block;margin:8px 0">＋ Upload from phone<input id="proposalPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="display:none"></label><div class="fine">Choose a JPG, PNG or WebP image under 8 MB.</div><img id="proposalPhotoPreview" alt="Competition photo preview" style="display:'+(comp.image_url?'block':'none')+';width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-top:8px" src="'+(comp.image_url||"")+'"><div id="proposalPhotoStatus" class="fine">'+(comp.image_url?'Photo attached':'Photo required before approval')+'</div></div></div><div class="modal-section"><h3>COMP PREVIEW · INSTANT-WIN REGISTER</h3><p>These winning ticket numbers were randomly allocated from this competition&#39;s own ticket pool before publication. You can change the animal emoji on each available prize tile; the ticket number and prize value stay locked.</p><div class="event" style="margin:10px 0;padding:12px"><b>GROWING COMPETITION · SUGGESTED PRIZE BUDGET</b><div class="form-grid"><label>Prize budget (% of maximum ticket turnover)<input id="proposalPrizeBudgetPercent" type="number" min="1" max="80" step="1" value="30"></label><label>Suggested total prize pot (£)<input id="proposalSuggestedPrizePot" type="text" readonly value="£0.00"></label></div><p class="fine">The suggested prize pot grows automatically as you increase ticket quantity or ticket price. This is a planning guide, not a guaranteed profit figure. You remain in control of the final prizes.</p><button type="button" class="btn" id="applySuggestedPrizePot">Apply suggested prize package</button></div><div class="form-grid" style="margin:10px 0"><label>Main prize value (£)<input id="proposalPrizeValueMirror" type="number" min="1" step="1" value="'+Number(comp.prize_value||0)+'" disabled></label><label>Instant-win prize total (£)<input id="proposalInstantTotal" type="text" readonly value="'+money(instantWins.reduce((n,w)=>n+Number(w.prize_value||0),0))+'"></label><label>Total prize commitment (£)<input id="proposalTotalPrize" type="text" readonly value="'+money(Number(comp.prize_value||0)+instantWins.reduce((n,w)=>n+Number(w.prize_value||0),0))+'"></label></div><div id="proposalPrizeEditor" class="list">'+instantWins.map((w,i)=>'<div class="event proposal-prize-row" data-prize-row="'+i+'"><label>Prize description<input data-prize-label value="'+safe(w.prize_label)+'" maxlength="120"></label><label>Prize value (£)<input data-prize-value type="number" min="1" step="1" value="'+roundPrizeDown(w.prize_value||0)+'"></label><div class="fine">Current random ticket #'+String(w.ticket_number).padStart(String(comp.ticket_limit||0).length,"0")+' · icon '+safe(w.emoji||"🐾")+'</div><button type="button" class="btn" data-remove-prize="'+i+'">Remove prize</button></div>').join("")+'</div><button type="button" class="btn" id="addInstantPrize">＋ Add another prize</button><p class="fine">Change prize descriptions and values, add or remove winners, and the total prize commitment and forecasts will update. Saving changes regenerates the random winning ticket numbers before publication. Gold = available; won tickets turn grey after a simulated win.</p></div><div class="modal-section"><h3>FINANCIAL CHECK · 50% / 70% / 100% SELL-THROUGH</h3><p><b>Viability at 70% (80% target profit margin):</b> '+safe(plan.viability||"Not checked")+'</p><p><b>Maximum ticket turnover:</b> '+money(gross)+'</p><p><b>Main prize cost:</b> '+money(comp.prize_value)+'</p><p><b>Instant-win prize commitment:</b> '+money(plan.instantPrizeCost||0)+'</p><p><b>Break-even estimate:</b> '+num(plan.breakEvenTickets)+' tickets</p>'+(plan.forecasts||[]).map(f=>'<p><b>'+Math.round(Number(f.sellThrough)*100)+'% sold:</b> '+money(f.revenue)+' revenue · '+money(f.profit)+' estimated profit</p>').join("")+'<p class="fine">Planning assumptions include 1.5% + £0.20/order payment fees, £84 marketing, £84 operating costs and 5% of positive surplus to Paw Fund. This is a fictional model, not actual supplier quotes, confirmed VAT treatment, legal approval or guaranteed profit.</p></div>';
-  const financeInputs='<div class="modal-section"><h3>EDITABLE BUSINESS COST ASSUMPTIONS</h3><div class="form-grid"><label>Marketing (£)<input id="proposalMarketing" type="number" min="0" step=".01" value="'+Number(plan.assumptions?.marketing??84)+'"></label><label>Operating costs (£)<input id="proposalOperating" type="number" min="0" step=".01" value="'+Number(plan.assumptions?.operating??84)+'"></label><label>Payment fee (%)<input id="proposalFeePercent" type="number" min="0" max="100" step=".01" value="'+Number(plan.assumptions?.paymentFeePercent??1.5)+'"></label><label>Fee per order (£)<input id="proposalOrderFee" type="number" min="0" step=".01" value="'+Number(plan.assumptions?.perOrderFee??.20)+'"></label><label>Average tickets per order<input id="proposalTicketsOrder" type="number" min="1" step="1" value="'+Number(plan.assumptions?.averageTicketsPerOrder??2)+'"></label><label>Paw Fund (%)<input id="proposalPawPercent" type="number" min="0" max="100" step=".1" value="'+Number(plan.assumptions?.pawFundPercent??5)+'"></label></div><div id="proposalLiveForecast" class="fine" style="margin-top:10px"></div></div>';
+  $("approvalModalBody").innerHTML='<div class="modal-section"><h3>YOUR REVIEW · NOT PUBLISHED</h3><p>The bots have prepared the proposal. Check the prize, ticket economics, wording and dates. Add your own photo, save, then approve it yourself. Nothing appears on the demo shop until you approve.</p></div><div class="modal-section"><label>Competition title</label><input id="proposalTitle" value="'+safe(comp.title)+'"><label>Prize / prize package</label><input id="proposalPrize" value="'+safe(comp.prize)+'"><label>Prize value (£)</label><input id="proposalPrizeValue" type="number" min="10" step="1" value="'+Math.floor(Number(comp.prize_value||0))+'"><label>Ticket price (£)</label><input id="proposalTicketPrice" type="number" min="0.01" step="0.01" value="'+Number(comp.ticket_price||0)+'"><label>Maximum tickets</label><input id="proposalTicketLimit" type="number" min="1" step="1" value="'+Number(comp.ticket_limit||0)+'"><label>Description</label><textarea id="proposalDescription" rows="3">'+safe(comp.description||"")+'</textarea><label>Proposed closing date (optional)</label><input id="proposalClosingDate" type="date" value="'+safe(comp.closing_date||"")+'"><label>Competition rules / notes</label><textarea id="proposalRules" rows="3">'+safe(comp.rules||"")+'</textarea><div class="proposal-photo"><label>Your competition photo</label><div class="fine">Create artwork with ChatGPT or upload a photo from your phone. The photo is saved to this fictional proposal and is not published until you approve.</div><label class="fine" for="proposalArtPrompt">Image description</label><textarea id="proposalArtPrompt" rows="2" style="width:100%;margin:6px 0;padding:10px;border-radius:9px" placeholder="Describe the pet, prize and style you want…">Create premium, photorealistic pet prize competition artwork for '+safe(comp.title)+'. No text, logos or watermarks.</textarea><button type="button" class="btn" id="createProposalArt">✦ Create with ChatGPT</button><label class="btn" style="display:inline-block;margin:8px 0">＋ Upload from phone<input id="proposalPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="display:none"></label><div class="fine">Choose a JPG, PNG or WebP image under 8 MB.</div><img id="proposalPhotoPreview" alt="Competition photo preview" style="display:'+(comp.image_url?'block':'none')+';width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-top:8px" src="'+(comp.image_url||"")+'"><div id="proposalPhotoStatus" class="fine">'+(comp.image_url?'Photo attached':'Photo required before approval')+'</div></div></div><div class="modal-section"><h3>COMP PREVIEW · INSTANT-WIN REGISTER</h3><p>These winning ticket numbers were randomly allocated from this competition&#39;s own ticket pool before publication. You can change the animal emoji on each available prize tile; the ticket number and prize value stay locked.</p><div class="event" style="margin:10px 0;padding:12px"><b>GROWING COMPETITION · SUGGESTED PRIZE BUDGET</b><div class="form-grid"><label>Prize budget (% of maximum ticket turnover)<input id="proposalPrizeBudgetPercent" type="number" min="1" max="80" step="1" value="30"></label><label>Suggested total prize pot (£)<input id="proposalSuggestedPrizePot" type="text" readonly value="£0.00"></label></div><p class="fine">The suggested prize pot grows automatically as you increase ticket quantity or ticket price. This is a planning guide, not a guaranteed profit figure. You remain in control of the final prizes.</p><button type="button" class="btn" id="applySuggestedPrizePot">Apply suggested prize package</button></div><div class="form-grid" style="margin:10px 0"><label>Main prize value (£)<input id="proposalPrizeValueMirror" type="number" min="1" step="1" value="'+Number(comp.prize_value||0)+'" disabled></label><label>Instant-win prize total (£)<input id="proposalInstantTotal" type="text" readonly value="'+money(instantWins.reduce((n,w)=>n+Number(w.prize_value||0),0))+'"></label><label>Total prize commitment (£)<input id="proposalTotalPrize" type="text" readonly value="'+money(Number(comp.prize_value||0)+instantWins.reduce((n,w)=>n+Number(w.prize_value||0),0))+'"></label></div><div id="proposalPrizeEditor" class="list">'+instantWins.map((w,i)=>'<div class="event proposal-prize-row" data-prize-row="'+i+'"><label>Prize description<input data-prize-label value="'+safe(w.prize_label)+'" maxlength="120"></label><label>Prize value (£) · cash wins from £5<input data-prize-value type="number" min="5" step="1" value="'+Math.max(5,roundPrizeDown(w.prize_value||0))+'"></label><div class="fine">Current random ticket #'+String(w.ticket_number).padStart(String(comp.ticket_limit||0).length,"0")+' · icon '+safe(w.emoji||"🐾")+'</div><button type="button" class="btn" data-remove-prize="'+i+'">Remove prize</button></div>').join("")+'</div><button type="button" class="btn" id="addInstantPrize">＋ Add another prize</button><p class="fine">Change prize descriptions and values, add or remove winners, and the total prize commitment and forecasts will update. Saving changes regenerates the random winning ticket numbers before publication. Gold = available; won tickets turn grey after a simulated win.</p></div><div class="modal-section"><h3>LIVE FINANCIAL PROPOSAL · AUTOMATICALLY UPDATED</h3><div id="proposalLiveForecast" class="fine" style="margin-top:10px"></div></div>';
+  const financeInputs='<div class="modal-section"><h3>EDITABLE BUSINESS COST ASSUMPTIONS</h3><div class="form-grid"><label>Operating costs (£)<input id="proposalOperating" type="number" min="0" step=".01" value="'+Number(plan.assumptions?.operating??0)+'"></label><label>Payment fee (%)<input id="proposalFeePercent" type="number" min="0" max="100" step=".01" value="'+Number(plan.assumptions?.paymentFeePercent??1.5)+'"></label><label>Fee per order (£)<input id="proposalOrderFee" type="number" min="0" step=".01" value="'+Number(plan.assumptions?.perOrderFee??.20)+'"></label><label>Average tickets per order<input id="proposalTicketsOrder" type="number" min="1" step="1" value="'+Number(plan.assumptions?.averageTicketsPerOrder??basketProfileForPrice(comp.ticket_price).average)+'"></label><label>Paw Fund (%)<input id="proposalPawPercent" type="number" min="0" max="100" step=".1" value="'+Number(plan.assumptions?.pawFundPercent??5)+'"></label></div><div id="proposalLiveForecast" class="fine" style="margin-top:10px"></div></div>';
   $("approvalModalBody").insertAdjacentHTML("beforeend",financeInputs);
-  const readProposalPrizes=()=>Array.from($("proposalPrizeEditor")?.querySelectorAll(".proposal-prize-row")||[]).map(row=>({label:row.querySelector("[data-prize-label]")?.value.trim()||"",value:roundPrizeDown(row.querySelector("[data-prize-value]")?.value||0),emoji:"🐾"}));
-  const renderProposalPrizeEditor=(items)=>{$("proposalPrizeEditor").innerHTML=items.map((w,i)=>'<div class="event proposal-prize-row" data-prize-row="'+i+'"><label>Prize description<input data-prize-label value="'+safe(w.label)+'" maxlength="120"></label><label>Prize value (£)<input data-prize-value type="number" min="1" step="1" value="'+roundPrizeDown(w.value||0)+'"></label><button type="button" class="btn" data-remove-prize="'+i+'">Remove prize</button></div>').join("");};
+  const readProposalPrizes=()=>Array.from($("proposalPrizeEditor")?.querySelectorAll(".proposal-prize-row")||[]).map(row=>({label:row.querySelector("[data-prize-label]")?.value.trim()||"",value:Math.max(5,roundPrizeDown(row.querySelector("[data-prize-value]")?.value||5)),emoji:"🐾"}));
+  const renderProposalPrizeEditor=(items)=>{$("proposalPrizeEditor").innerHTML=items.map((w,i)=>'<div class="event proposal-prize-row" data-prize-row="'+i+'"><label>Prize description<input data-prize-label value="'+safe(w.label)+'" maxlength="120"></label><label>Prize value (£)<input data-prize-value type="number" min="5" step="1" value="'+roundPrizeDown(w.value||0)+'"></label><button type="button" class="btn" data-remove-prize="'+i+'">Remove prize</button></div>').join("");};
   const suggestedPrizePot=()=>roundPrizeDown(Math.max(0,Number($("proposalTicketLimit").value)||0)*Math.max(0,Number($("proposalTicketPrice").value)||0)*Math.min(80,Math.max(1,Number($("proposalPrizeBudgetPercent").value)||30))/100);
-  const updateProposalPrizeTotals=()=>{const rows=readProposalPrizes(),extra=rows.reduce((n,w)=>n+(Number.isFinite(w.value)?roundPrizeDown(w.value):0),0),main=roundPrizeDown($("proposalPrizeValue").value);$("proposalInstantTotal").value=money(extra);$("proposalTotalPrize").value=money(main+extra);$("proposalSuggestedPrizePot").value=money(suggestedPrizePot());};
-  $("applySuggestedPrizePot").onclick=()=>{const pot=suggestedPrizePot(),main=roundPrizeDown(pot*.6),instant=Math.max(0,pot-main),q=Math.max(1,Math.floor(Number($("proposalTicketLimit").value)||1)),count=Math.max(1,Math.min(100,Math.ceil(q/500),instant||1)),each=roundPrizeDown(instant/count);$("proposalPrizeValue").value=main.toFixed(2);$("proposalPrizeValueMirror").value=main.toFixed(2);const rows=Array.from({length:count},(_,i)=>({label:"Instant-win cash prize "+(i+1),value:each,emoji:"🐾"}));renderProposalPrizeEditor(rows);updateProposalPrizeTotals();updateProposalForecast();};
-  $("addInstantPrize").onclick=()=>{const rows=readProposalPrizes();rows.push({label:"New instant-win prize",value:10});renderProposalPrizeEditor(rows);updateProposalPrizeTotals();updateProposalForecast();};
+  const updateProposalPrizeTotals=()=>{const rows=readProposalPrizes(),extra=rows.reduce((n,w)=>n+roundPrizeDown(w.value),0),main=Math.max(10,roundPrizeDown($("proposalPrizeValue").value||10));$("proposalPrizeValue").value=main;$("proposalPrizeValueMirror").value=main;$("proposalInstantTotal").value=money(extra);$("proposalTotalPrize").value=money(main+extra);$("proposalSuggestedPrizePot").value=money(suggestedPrizePot());};
+  $("applySuggestedPrizePot").onclick=()=>{const pot=suggestedPrizePot(),q=Math.max(1,Math.floor(Number($("proposalTicketLimit").value)||1));if(pot<30){alert("Increase the prize budget to at least £30 to build a headline prize plus meaningful additional wins.");return;}let main=Math.max(10,roundPrizeDown(pot*.5)),remaining=pot-main;const count=Math.max(1,Math.min(8,Math.ceil(q/500),Math.floor(remaining/10)));const denominations=[500,200,100,50,20,10,5],rows=[];for(let i=0;i<count;i++){let value=Math.floor((remaining/(count-i))/5)*5;const denomination=denominations.find(d=>d<=value)||5;value=denomination;rows.push({label:"Cash prize £"+value,value,emoji:"🐾"});remaining-=value;}main+=remaining;$("proposalPrizeValue").value=main.toFixed(0);$("proposalPrizeValueMirror").value=main.toFixed(0);renderProposalPrizeEditor(rows);updateProposalPrizeTotals();updateProposalForecast();};
+  $("addInstantPrize").onclick=()=>{const rows=readProposalPrizes();rows.push({label:"New cash prize",value:5});renderProposalPrizeEditor(rows);updateProposalPrizeTotals();updateProposalForecast();};
   $("proposalPrizeEditor").addEventListener("click",event=>{const button=event.target.closest("[data-remove-prize]");if(!button)return;const rows=readProposalPrizes();rows.splice(Number(button.dataset.removePrize),1);renderProposalPrizeEditor(rows);updateProposalPrizeTotals();updateProposalForecast();});
   $("proposalPrizeEditor").addEventListener("input",()=>{updateProposalPrizeTotals();updateProposalForecast();});
   const updateProposalForecast=()=>{
-    const q=Math.max(0,Math.floor(Number($("proposalTicketLimit").value)||0)),p=Math.max(0,Number($("proposalTicketPrice").value)||0),main=roundPrizeDown($("proposalPrizeValue").value),extra=readProposalPrizes().reduce((n,w)=>n+roundPrizeDown(w.value),0);
-    const marketing=Number($("proposalMarketing").value)||0,operating=Number($("proposalOperating").value)||0,fee=Number($("proposalFeePercent").value)||0,orderFee=Number($("proposalOrderFee").value)||0,avg=Math.max(1,Number($("proposalTicketsOrder").value)||1),pawRate=Number($("proposalPawPercent").value)||0;
-    const prize=main+extra,gross=q*p;let html='<b>Live recalculation · maximum turnover '+money(gross)+'</b>';
-    for(const ratio of [.5,.7,1]){const tickets=Math.floor(q*ratio),revenue=tickets*p,fees=revenue*fee/100+Math.max(1,Math.ceil(tickets/avg))*orderFee,before=revenue-prize-fees-marketing-operating,paw=Math.max(0,before)*pawRate/100,profit=before-paw;html+='<p>'+Math.round(ratio*100)+'% sold ('+tickets.toLocaleString('en-GB')+'): '+money(revenue)+' revenue · '+money(profit)+' estimated profit · '+money(paw)+' Paw Fund</p>';}
+    const q=Math.max(0,Math.floor(Number($("proposalTicketLimit").value)||0)),p=Math.max(0,Number($("proposalTicketPrice").value)||0),main=Math.max(10,roundPrizeDown($("proposalPrizeValue").value||10)),extra=readProposalPrizes().reduce((n,w)=>n+roundPrizeDown(w.value),0);
+    const operating=Math.max(0,Number($("proposalOperating").value)||0),fee=Math.max(0,Number($("proposalFeePercent").value)||0),orderFee=Math.max(0,Number($("proposalOrderFee").value)||0),avg=Math.max(1,Number($("proposalTicketsOrder").value)||1),pawRate=Math.max(0,Number($("proposalPawPercent").value)||0);
+    const prizes=main+extra,gross=q*p,orderCount=tickets=>Math.ceil(tickets/avg),feeAt=tickets=>tickets*p*fee/100+orderCount(tickets)*orderFee;
+    const breakEvenPerTicket=p*(1-fee/100)-orderFee/avg,breakEven=breakEvenPerTicket>0?Math.ceil((prizes+operating)/breakEvenPerTicket):null;
+    const prizeValues=[main,...readProposalPrizes().map(w=>w.value)];
+    let html='<b>Maximum turnover:</b> '+money(gross)+' · <b>Prize commitment:</b> '+money(prizes)+'<p><b>Break-even:</b> '+(breakEven===null?'Not achievable at this ticket price':breakEven.toLocaleString('en-GB')+' tickets')+' · <b>Prize winners:</b> '+prizeValues.length+' · <b>Smallest prize:</b> £'+Math.min(...prizeValues).toLocaleString('en-GB')+'</p>';
+    html+='<p><b>Costs included:</b> payment fees and £'+money(operating)+' operating costs. Paw Fund: '+pawRate+'% of positive surplus.</p><div class="table-wrap"><table><thead><tr><th>Sold</th><th>Revenue</th><th>Fees</th><th>Est. profit</th><th>Paw Fund</th></tr></thead><tbody>';
+    for(const ratio of [.25,.5,.7,.9,1]){const tickets=Math.floor(q*ratio),revenue=tickets*p,fees=feeAt(tickets),before=revenue-prizes-fees-operating,paw=Math.max(0,before)*pawRate/100,profit=before-paw;html+='<tr><td>'+Math.round(ratio*100)+'% ('+tickets.toLocaleString('en-GB')+')</td><td>'+money(revenue)+'</td><td>'+money(fees)+'</td><td>'+money(profit)+'</td><td>'+money(paw)+'</td></tr>';}
+    html+='</tbody></table></div><p class="fine">Prize commitments are fully counted at every sales level. Forecasts are planning estimates, not guaranteed results; confirm provider fees, tax/VAT and legal requirements before any real-money launch.</p>';
     $("proposalLiveForecast").innerHTML=html;
   };
-  ["proposalPrizeValue","proposalTicketPrice","proposalTicketLimit","proposalPrizeBudgetPercent","proposalMarketing","proposalOperating","proposalFeePercent","proposalOrderFee","proposalTicketsOrder","proposalPawPercent"].forEach(id=>$(id).addEventListener("input",updateProposalForecast));
+  ["proposalPrizeValue","proposalTicketPrice","proposalTicketLimit","proposalPrizeBudgetPercent","proposalOperating","proposalFeePercent","proposalOrderFee","proposalTicketsOrder","proposalPawPercent"].forEach(id=>$(id).addEventListener("input",updateProposalForecast));
   $("proposalPrizeValue").addEventListener("input",updateProposalPrizeTotals);
   $("proposalTicketPrice").addEventListener("input",updateProposalPrizeTotals);
   $("proposalTicketLimit").addEventListener("input",updateProposalPrizeTotals);
@@ -1607,9 +1707,9 @@ function showApprovalPopup(a){
   const fileInput=$("proposalPhoto");
   fileInput.onchange=async()=>{const file=fileInput.files?.[0];if(!file)return;if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024){$("proposalPhotoStatus").textContent="Choose a JPG, PNG or WebP photo under 8 MB.";fileInput.value="";return;}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});const img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=reject;x.src=data});const canvas=document.createElement("canvas");const scale=Math.min(1,1200/img.width,900/img.height);canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);imageData=canvas.toDataURL("image/jpeg",.78);$("proposalPhotoPreview").src=imageData;$("proposalPhotoPreview").style.display="block";photoSaved=false;$("proposalPhotoStatus").textContent="Photo ready — tap Save edits & photo."; $("approveProposal").disabled=true;}catch(e){$("proposalPhotoStatus").textContent="Could not read that photo. Please try another."}};
   $("approvalModalBody").querySelectorAll("[data-save-win-emoji]").forEach(button=>button.onclick=async()=>{const ticket=Number(button.dataset.saveWinEmoji),field=$("approvalModalBody").querySelector('[data-win-emoji="'+ticket+'"]');try{await api("/api/admin/demo/control",{action:"instant_win_emoji",value:{competition_key:comp.competition_key,ticket_number:ticket,emoji:field.value}});await refresh();alert("Animal icon saved. The winning ticket number and prize value have not changed.");}catch(e){alert(e.message)}});
-  $("saveProposal").onclick=async()=>{try{await api("/api/admin/demo/control",{action:"competition_edit",value:{id:comp.id,title:$("proposalTitle").value,prize:$("proposalPrize").value,prize_value:$("proposalPrizeValue").value,ticket_price:$("proposalTicketPrice").value,ticket_limit:$("proposalTicketLimit").value,description:$("proposalDescription").value,closing_date:$("proposalClosingDate").value,rules:$("proposalRules").value,image_url:imageData,instant_prizes:readProposalPrizes(),marketing_cost:$("proposalMarketing").value,operating_cost:$("proposalOperating").value,payment_fee_percent:$("proposalFeePercent").value,per_order_fee:$("proposalOrderFee").value,average_tickets_per_order:$("proposalTicketsOrder").value,paw_fund_percent:$("proposalPawPercent").value}});await refresh();photoSaved=!!imageData;$("proposalPhotoStatus").textContent="Photo saved. Still waiting for your explicit approval.";$("approveProposal").disabled=!photoSaved;}catch(e){alert(e.message)}};
+  $("saveProposal").onclick=async()=>{try{await api("/api/admin/demo/control",{action:"competition_edit",value:{id:comp.id,title:$("proposalTitle").value,prize:$("proposalPrize").value,prize_value:$("proposalPrizeValue").value,ticket_price:$("proposalTicketPrice").value,ticket_limit:$("proposalTicketLimit").value,description:$("proposalDescription").value,closing_date:$("proposalClosingDate").value,rules:$("proposalRules").value,image_url:imageData,instant_prizes:readProposalPrizes(),marketing_cost:0,operating_cost:$("proposalOperating").value,payment_fee_percent:$("proposalFeePercent").value,per_order_fee:$("proposalOrderFee").value,average_tickets_per_order:$("proposalTicketsOrder").value,paw_fund_percent:$("proposalPawPercent").value}});await refresh();photoSaved=!!imageData;$("proposalPhotoStatus").textContent="Photo saved. Still waiting for your explicit approval.";$("approveProposal").disabled=!photoSaved;}catch(e){alert(e.message)}};
   $("approveProposal").disabled=!photoSaved;
-  $("approveProposal").onclick=async()=>{if(!imageData||!photoSaved){alert("Add your competition photo and tap Save edits & photo before approving.");return;}try{await api("/api/admin/demo/control",{action:"competition_edit",value:{id:comp.id,title:$("proposalTitle").value,prize:$("proposalPrize").value,prize_value:$("proposalPrizeValue").value,ticket_price:$("proposalTicketPrice").value,ticket_limit:$("proposalTicketLimit").value,description:$("proposalDescription").value,closing_date:$("proposalClosingDate").value,rules:$("proposalRules").value,image_url:imageData,instant_prizes:readProposalPrizes(),marketing_cost:$("proposalMarketing").value,operating_cost:$("proposalOperating").value,payment_fee_percent:$("proposalFeePercent").value,per_order_fee:$("proposalOrderFee").value,average_tickets_per_order:$("proposalTicketsOrder").value,paw_fund_percent:$("proposalPawPercent").value}});await api("/api/admin/demo/control",{action:"approval",value:{id:activeApprovalId,decision:"approved"}});activeApprovalId=null;closeModal("approvalModal");await refresh();}catch(e){alert(e.message)}};
+  $("approveProposal").onclick=async()=>{if(!imageData||!photoSaved){alert("Add your competition photo and tap Save edits & photo before approving.");return;}try{await api("/api/admin/demo/control",{action:"competition_edit",value:{id:comp.id,title:$("proposalTitle").value,prize:$("proposalPrize").value,prize_value:$("proposalPrizeValue").value,ticket_price:$("proposalTicketPrice").value,ticket_limit:$("proposalTicketLimit").value,description:$("proposalDescription").value,closing_date:$("proposalClosingDate").value,rules:$("proposalRules").value,image_url:imageData,instant_prizes:readProposalPrizes(),marketing_cost:0,operating_cost:$("proposalOperating").value,payment_fee_percent:$("proposalFeePercent").value,per_order_fee:$("proposalOrderFee").value,average_tickets_per_order:$("proposalTicketsOrder").value,paw_fund_percent:$("proposalPawPercent").value}});await api("/api/admin/demo/control",{action:"approval",value:{id:activeApprovalId,decision:"approved"}});activeApprovalId=null;closeModal("approvalModal");await refresh();}catch(e){alert(e.message)}};
   $("rejectProposal").onclick=()=>decidePopupApproval("rejected");
   $("approvalModal").classList.add("open");return;
  }
