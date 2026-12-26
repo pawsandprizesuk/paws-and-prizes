@@ -483,6 +483,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   await db.prepare("UPDATE pp_demo_customers SET order_count=(SELECT COUNT(*) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),ticket_count=(SELECT COALESCE(SUM(ticket_quantity),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo'),total_spend=(SELECT COALESCE(SUM(amount),0) FROM pp_demo_orders o WHERE o.customer_key=pp_demo_customers.customer_key AND o.status='paid_demo')").run();
   orders=actualOrders;
   ticketCount=actualTickets;
+  const registrations=actualOrders;
   // Rebuild cumulative sales and prize commitments from the persisted ledgers.
   // This also repairs the finance state if a prior invocation committed orders
   // but was interrupted before its state snapshot was saved.
