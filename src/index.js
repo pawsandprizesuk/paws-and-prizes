@@ -344,6 +344,19 @@ async function initializeTables(env) {
     )
   `).run();
 
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_invites_email_expiry ON test_invites(email,expires_at)").run();
+
   // Separate named admin identities and least-privilege roles. These tables are
   // deliberately only the storage foundation: no team login is enabled until
   // every admin page/API is protected by the same role-aware authorization.
@@ -2842,17 +2855,24 @@ export default {
     try {
 
       if (path === "/api/test/register" && method === "POST") {
-        if (!env.DB || !env.PP_TEST_INVITE_CODE) return json({error:"Private testing registration is not configured yet."},503);
+        if (!env.DB) return json({error:"Private testing registration is not configured yet."},503);
         await ensureTables(env);
         const data=await body(request);
         const email=String(data?.email||"").trim().toLowerCase();
         const name=String(data?.name||"").trim();
         const password=String(data?.password||"");
         if(data?.age_confirmed!==true) return json({error:"You must confirm that you are 18 or over to register."},403);
-        if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
+        const inviteToken=String(data?.invite_token||"").trim();
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
         const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
         if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
+        if(inviteToken){
+          if(!/^[A-Za-z0-9_-]{32,100}$/.test(inviteToken)) return json({error:"That personal invitation is not valid."},403);
+          const claimed=await env.DB.prepare("UPDATE test_invites SET used_at=CURRENT_TIMESTAMP WHERE token_hash=? AND email=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?").bind(await testTokenHash(inviteToken),email,Math.floor(Date.now()/1000)).run();
+          if(Number(claimed?.meta?.changes||0)!==1) return json({error:"That personal invitation has expired, been used or does not match this email address."},403);
+        } else if(!env.PP_TEST_INVITE_CODE || data?.invite_code!==env.PP_TEST_INVITE_CODE) {
+          return json({error:"Enter your personal invitation or a valid private testing code."},403);
+        }
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
         const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
@@ -3194,11 +3214,12 @@ export default {
       const adminTickets = path === "/api/admin/tickets";
       const adminDraws = path === "/api/admin/draws";
       const adminLaunch = path === "/api/admin/launch";
+      const adminTestInvites = path === "/api/admin/test-invites";
       const adminTestMembers = path === "/api/admin/test-members";
       const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminMetrics ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -3234,6 +3255,25 @@ export default {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
           const rows=await env.DB.prepare(`SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,COALESCE(w.balance_pence,0) AS balance_pence FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id ORDER BY m.id DESC LIMIT 250`).all();
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
+        }
+
+        if (adminTestInvites) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT id,email,expires_at,used_at,revoked_at,created_at FROM test_invites ORDER BY id DESC LIMIT 100").all();
+            return json({mode:"private_test",invites:rows.results||[]});
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data=await body(request);
+          const inviteEmail=String(data?.email||"").trim().toLowerCase();
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)||inviteEmail.length>200) return json({error:"Enter a valid tester email address."},400);
+          const existing=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(inviteEmail).first();
+          if(existing) return json({error:"That email already has a tester account."},409);
+          const inviteToken=b64(crypto.getRandomValues(new Uint8Array(32))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+          const expires=Math.floor(Date.now()/1000)+7*24*60*60;
+          await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE email=? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteEmail).run();
+          const created=await env.DB.prepare("INSERT INTO test_invites(email,token_hash,expires_at) VALUES(?,?,?)").bind(inviteEmail,await testTokenHash(inviteToken),expires).run();
+          await logActivity(env,"Private tester invitation created",inviteEmail);
+          return json({ok:true,mode:"private_test",invite:{id:created.meta.last_row_id,email:inviteEmail,token:inviteToken,expires_at:expires,registration_path:"/test/register"},notice:"Single-use invitation for this email address. It expires in 7 days."},201);
         }
 
         if (adminTestWallets) {
