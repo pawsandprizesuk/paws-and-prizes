@@ -573,7 +573,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   }
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
   const adReturn=ads>0?(cycleTicketRevenue/ads).toFixed(2):"not applicable";
-  const autoPaw=paw.toFixed(2);
+  const autoPaw=automaticPawFund.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
   const handoffs=[
     ["Business Director","Finance & Reconciliation","Please reconcile this cycle's sales, advertising, operating costs and prize reserve."],
@@ -604,7 +604,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     ["security","Review access, demo isolation and service health","completed","high","Check available demo health signals and confirm this cycle did not call live integrations. This is a simulation check, not a security certification."],
     ["growth","Analyse funnel performance and public-market research","completed","normal","Visitor-to-order conversion: "+conversion+"%. Prepare sourced competitor research separately from simulated first-party figures; no estimate is presented as verified fact."],
     ["compliance","Check competition, advertising and safer-participation controls","completed","high","Review demo drafts against the configured policy checklist. Missing professional/legal evidence remains unverified; this robot cannot certify legal compliance."],
-    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic allocation this cycle: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
+    ["pawfund","Reconcile automatic and owner-added Paw Fund contributions","completed","normal","Automatic Paw Fund allocation to date: £"+autoPaw+". Owner-added contributions to date: £"+manualPaw+". Keep the two sources separately identifiable; no donation or partner commitment is made."],
     ["retention","Review consent and suppression before retention drafts","queued","normal","Prepare fictional welcome and community-message ideas only. Any real send requires valid permissions, suppression checks and owner approval."],
     ["prize_sourcing","Research prize options and evidence-backed costs","completed","normal","Compare public prize options, supplier prices and availability; record source/date and mark unverified estimates."],
     ["competition_quality","Run proposal completeness and arithmetic checks","completed","high","Check prize, ticket price/cap, closing date, rules, photo, gross revenue and finance gate before owner review."],
