@@ -343,6 +343,63 @@ async function initializeTables(env) {
       last_login_at TEXT
     )
   `).run();
+
+  // Separate named admin identities and least-privilege roles. These tables are
+  // deliberately only the storage foundation: no team login is enabled until
+  // every admin page/API is protected by the same role-aware authorization.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('owner','competition_manager','support')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
+      created_by INTEGER REFERENCES admin_users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_login_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('competition_manager','support')),
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      admin_user_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_admin_user_id INTEGER REFERENCES admin_users(id),
+      actor_label TEXT NOT NULL DEFAULT 'owner',
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL DEFAULT '',
+      target_id TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_users_status_role ON admin_users(status,role,email)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_invites_email_expiry ON admin_invites(email,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_user_expiry ON admin_sessions(admin_user_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created ON admin_audit_log(created_at DESC,id DESC)").run();
+
   const testMemberColumns = await env.DB.prepare("PRAGMA table_info(test_members)").all();
   const testMemberColumnNames = new Set((testMemberColumns.results || []).map(column => column.name));
   if (testMemberColumnNames.size && !testMemberColumnNames.has("age_confirmed_at")) {
