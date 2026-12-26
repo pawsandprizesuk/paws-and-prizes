@@ -223,7 +223,7 @@ async function initializeTables(env) {
     "operating_cost REAL NOT NULL DEFAULT 84",
     "payment_fee_percent REAL NOT NULL DEFAULT 1.5",
     "order_fee REAL NOT NULL DEFAULT 0.20",
-    "average_tickets_per_order INTEGER NOT NULL DEFAULT 2",
+    "average_tickets_per_order REAL NOT NULL DEFAULT 3.25",
     "paw_fund_percent REAL NOT NULL DEFAULT 5"
   ]) {
     try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
@@ -495,7 +495,7 @@ async function createFollowOnCompetitionDraft(env, source) {
     operating_cost: Number(source.operating_cost ?? 84),
     payment_fee_percent: Number(source.payment_fee_percent ?? 1.5),
     order_fee: Number(source.order_fee ?? 0.20),
-    average_tickets_per_order: Number(source.average_tickets_per_order || 2),
+    average_tickets_per_order: Number(source.average_tickets_per_order || 3.25),
     paw_fund_percent: Number(source.paw_fund_percent ?? 5)
   };
   const fields = FIELDS.filter(field => field in draft);
@@ -561,7 +561,7 @@ function cleanCompetition(input) {
     const n = Number(out[field]);
     if (!Number.isFinite(n) || n < 0) return null;
 
-    if ((field === "ticket_quantity" || field === "tickets_sold" || field === "average_tickets_per_order") &&
+    if ((field === "ticket_quantity" || field === "tickets_sold") &&
         !Number.isInteger(n)) return null;
 
     out[field] = n;
@@ -574,7 +574,7 @@ function cleanCompetition(input) {
 
   if (("payment_fee_percent" in out && out.payment_fee_percent > 100) ||
       ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
-      ("average_tickets_per_order" in out && out.average_tickets_per_order < 1)) return null;
+      ("average_tickets_per_order" in out && out.average_tickets_per_order <= 0)) return null;
 
   for (const field of ["start_date", "closing_date"]) {
     if (field in out && out[field] != null &&
@@ -2267,7 +2267,7 @@ function openComp(c,duplicate=false){
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
  $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cOperating").value=c?.operating_cost??84;
  $("cFeeRate").value=c?.payment_fee_percent??1.5;$("cOrderFee").value=c?.order_fee??.20;
- $("cAverageOrder").value=c?.average_tickets_per_order??2;$("cPawRate").value=c?.paw_fund_percent??5;
+ $("cAverageOrder").value=c?.average_tickets_per_order??3.25;$("cPawRate").value=c?.paw_fund_percent??5;
  $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
