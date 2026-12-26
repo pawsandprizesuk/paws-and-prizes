@@ -10,7 +10,8 @@ const PLATFORM_LAUNCH_READY = false;
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
-  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons"
+  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent"
 ];
 
 const HEADERS = {
@@ -216,6 +217,17 @@ async function initializeTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  // Persist calculator assumptions per competition so edits restore every input.
+  for (const column of [
+    "extra_prize_cost REAL NOT NULL DEFAULT 0",
+    "operating_cost REAL NOT NULL DEFAULT 84",
+    "payment_fee_percent REAL NOT NULL DEFAULT 1.5",
+    "order_fee REAL NOT NULL DEFAULT 0.20",
+    "average_tickets_per_order INTEGER NOT NULL DEFAULT 2",
+    "paw_fund_percent REAL NOT NULL DEFAULT 5"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
+  }
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS finance_pot_movements (
@@ -478,7 +490,13 @@ async function createFollowOnCompetitionDraft(env, source) {
     image_url: source.image_url || "",
     gallery_images: source.gallery_images || "",
     rules: source.rules || "",
-    prize_icons: source.prize_icons || "[]"
+    prize_icons: source.prize_icons || "[]",
+    extra_prize_cost: Number(source.extra_prize_cost || 0),
+    operating_cost: Number(source.operating_cost ?? 84),
+    payment_fee_percent: Number(source.payment_fee_percent ?? 1.5),
+    order_fee: Number(source.order_fee ?? 0.20),
+    average_tickets_per_order: Number(source.average_tickets_per_order || 2),
+    paw_fund_percent: Number(source.paw_fund_percent ?? 5)
   };
   const fields = FIELDS.filter(field => field in draft);
   const saved = await env.DB.prepare(
@@ -531,7 +549,9 @@ function cleanCompetition(input) {
     out.prize_icons = JSON.stringify(markers.map(marker => ({rank:Number(marker.rank),emoji:marker.emoji.trim(),label:marker.label.trim()})).sort((a,b)=>a.rank-b.rank));
   }
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
-                       "prize_value"]) {
+                       "prize_value", "extra_prize_cost", "operating_cost",
+                       "payment_fee_percent", "order_fee", "average_tickets_per_order",
+                       "paw_fund_percent"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -541,7 +561,7 @@ function cleanCompetition(input) {
     const n = Number(out[field]);
     if (!Number.isFinite(n) || n < 0) return null;
 
-    if ((field === "ticket_quantity" || field === "tickets_sold") &&
+    if ((field === "ticket_quantity" || field === "tickets_sold" || field === "average_tickets_per_order") &&
         !Number.isInteger(n)) return null;
 
     out[field] = n;
@@ -2240,7 +2260,11 @@ function openComp(c,duplicate=false){
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
- $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
+ $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cOperating").value=c?.operating_cost??84;
+ $("cFeeRate").value=c?.payment_fee_percent??1.5;$("cOrderFee").value=c?.order_fee??.20;
+ $("cAverageOrder").value=c?.average_tickets_per_order??2;$("cPawRate").value=c?.paw_fund_percent??5;
+ $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
@@ -2273,7 +2297,11 @@ function competitionDraftFromForm(){
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
  ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
- image_url:value("cImage").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),prize_icons_error:markers.error||""};
+ image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
+ extra_prize_cost:Number(value("cExtraPrizeCost")||0),operating_cost:Number(value("cOperating")||0),
+ payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
+ average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0),
+ prize_icons_error:markers.error||""};
 }
 async function createCompetitionArtwork(){
  const message=$("artworkMessage");message.textContent="Creating artwork…";
@@ -2405,8 +2433,10 @@ $("compForm").addEventListener("submit",async e=>{
   prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
-  image_url:value("cImage"),
-  gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
+  image_url:value("cImage"),gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[]),
+  extra_prize_cost:Number(value("cExtraPrizeCost")||0),operating_cost:Number(value("cOperating")||0),
+  payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
+  average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0)
  };
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
  const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
