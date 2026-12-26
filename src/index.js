@@ -1179,7 +1179,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
   <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="3.25"></div>
   <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
-  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
+  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Live financial forecast</strong><p>As you change ticket numbers, ticket price, cash prize tiers or costs, this forecast recalculates automatically. Nothing is saved or published until you choose to save and approve the competition.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
@@ -2377,7 +2377,7 @@ function readCashPrizeTiers(){
 }
 function updateCashPrizeTierTotal(){
  const result=readCashPrizeTiers(),summary=$("cashTierSummary");
- if(result.error){summary.textContent=result.error;summary.className="small error";return false;}
+ if(result.error){summary.textContent=result.error;summary.className="small error";const panel=$("competitionPricingAdvice");if(panel)panel.innerHTML="<strong>Live financial forecast paused</strong><p>"+result.error+" Correct the cash-prize tier format to refresh the forecast.</p>";return false;}
  $("cPrizeValue").value=result.total.toFixed(2);
  summary.textContent=result.winners?result.winners+" cash-prize winners · total prize commitment "+money(result.total):"No cash prize tiers added yet.";
  summary.className="small";updateCompetitionPricingAdvice();return true;
