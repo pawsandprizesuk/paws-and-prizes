@@ -355,19 +355,26 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const newFollowers=Math.floor(followerExpected);
   s.followerRemainder=Number((followerExpected-newFollowers).toFixed(6));
   const openComps=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo') ORDER BY id").all();
-  // Higher but variable demo conversion; no pretend sales without an approved demo competition.
+  // Conversion is an explicit scenario assumption, not a guaranteed sales rate.
+  // Most visitors browse without buying; a smaller share complete a purchase.
   const conversionRate=scenario==="quiet"?.025:scenario==="surge"?.06:.05;
   let orders=0,ticketCount=0;
   const fakeNames=["Sophie Bennett","Oliver Hayes","Amelia Clarke","Noah Wilson","Isla Thompson","Jack Morgan","Mia Robinson","George Walker","Lily Cooper","Charlie Edwards","Freya Hall","Oscar Wright","Poppy Green","Harry Scott","Evie Turner","Theo Baker"];
   const buyerBaskets=[];
   if((openComps.results||[]).length){
     for(let v=0;v<visits;v++) if(roll(key+":buyer:"+v)<conversionRate){
-      // Match the owner's requested buyer mix: mostly single tickets,
-      // with occasional 10, 13, 20 and rare 100-ticket baskets.
+      // Ticket baskets are weighted towards small purchases, with larger
+      // quantities increasingly uncommon. The 100-ticket basket is rare.
       const basketRoll=roll(key+":basket:"+v);
-      const quantity=basketRoll<.70?1:basketRoll<.86?10:basketRoll<.95?13:basketRoll<.99?20:100;
-      const person=fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
-      buyerBaskets.push({visitor:v,name:person,email:"member"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"@example.test",quantity});
+      const quantity=basketRoll<.45?1:basketRoll<.67?2:basketRoll<.80?3:basketRoll<.90?5:basketRoll<.96?10:basketRoll<.985?13:basketRoll<.997?20:100;
+      // A minority of purchasers return under a stable fictional customer ID.
+      // New customers receive a tick-specific ID so retries recreate the same person.
+      const isReturning=roll(key+":returning:"+v)<.20;
+      const returningId=Math.floor(roll(key+":returning-id:"+v)*250)+1;
+      const customerKey=isReturning?"demo-returning-customer-"+returningId:"demo-new-customer-"+key.replace(/[^a-z0-9]/gi,"")+"-"+v;
+      const person=isReturning?fakeNames[(returningId-1)%fakeNames.length]:fakeNames[Math.floor(roll(key+":customer:"+v)*fakeNames.length)];
+      const email=isReturning?"returning"+returningId+"@example.test":"new"+String(Math.floor(roll(key+":email:"+v)*899999)+100000)+"-"+key.replace(/[^a-z0-9]/gi,"")+"@example.test";
+      buyerBaskets.push({visitor:v,customerKey,name:person,email,quantity,isReturning});
       orders++;ticketCount+=quantity;
     }
   }
@@ -436,7 +443,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       if(quantity<1)continue;
       const orderKey=orderPrefix+basket.visitor+"-"+comp.competition_key;
       if(priorOrderKeys.has(orderKey))continue;
-      const customerKey="demo-customer-"+basket.email.split("@")[0];
+      const customerKey=basket.customerKey;
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       const createdAt=nowIso();
       const orderStatements=[
