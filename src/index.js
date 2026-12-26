@@ -497,6 +497,51 @@ async function initializeTables(env) {
     )
   `).run();
 
+  // Private practice shop order ledger. These records are deliberately separate
+  // from live competition_entries, orders, finance_transactions and payment tables.
+  // Unique ticket ownership and idempotency keys protect against duplicate checkout.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_key TEXT NOT NULL UNIQUE,
+      member_id INTEGER NOT NULL REFERENCES test_members(id),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      currency TEXT NOT NULL DEFAULT 'GBP' CHECK(currency='GBP'),
+      subtotal_pence INTEGER NOT NULL CHECK(subtotal_pence >= 0),
+      status TEXT NOT NULL DEFAULT 'completed' CHECK(status IN ('pending','completed','refunded','cancelled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES test_orders(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      competition_title TEXT NOT NULL,
+      ticket_price_pence INTEGER NOT NULL CHECK(ticket_price_pence >= 0),
+      quantity INTEGER NOT NULL CHECK(quantity > 0),
+      line_total_pence INTEGER NOT NULL CHECK(line_total_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_order_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES test_orders(id) ON DELETE CASCADE,
+      item_id INTEGER NOT NULL REFERENCES test_order_items(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_number INTEGER NOT NULL CHECK(ticket_number > 0),
+      member_id INTEGER NOT NULL REFERENCES test_members(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(competition_key,ticket_number)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_orders_member_created ON test_orders(member_id,created_at DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_items_order ON test_order_items(order_id,id)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_tickets_member ON test_order_tickets(member_id,created_at DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_tickets_competition ON test_order_tickets(competition_key,ticket_number)").run();
+
   // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
   // Keep them after table creation so a fresh database can initialise safely.
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date_id ON finance_transactions(transaction_date DESC,id DESC)").run();
