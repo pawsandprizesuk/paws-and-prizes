@@ -1891,8 +1891,8 @@ function renderTestMembers(){
  if(!count||!target)return;
  count.textContent=testMembers.length+" registered";
  target.innerHTML=testMembers.length?
-  '<table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Registered</th><th>Last sign-in</th></tr></thead><tbody>'+
-  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td>'+esc(m.created_at||"—")+'</td><td>'+esc(m.last_login_at||"Not signed in yet")+'</td></tr>').join("")+
+  '<div class="notice">Practice balances only. Top-ups and resets change fictional demo credit and never move real money.</div><table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Demo balance</th><th>Owner controls</th><th>Registered / last sign-in</th></tr></thead><tbody>'+
+  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td><strong>'+money(Number(m.balance_pence||0)/100)+'</strong></td><td><div style="display:flex;gap:6px;min-width:190px"><input data-test-wallet-amount="'+m.id+'" type="number" min="1" max="1000" step=".01" value="25" aria-label="Demo credit pounds" style="width:88px;padding:8px"><button class="btn" type="button" data-test-wallet-credit="'+m.id+'">Add £</button></div><button class="btn" type="button" data-test-wallet-reset="'+m.id+'">Reset to £0</button></td><td>'+esc(m.created_at||"—")+'<div class="small">Last sign-in: '+esc(m.last_login_at||"Not yet")+'</div></td></tr>').join("")+
   '</tbody></table>':'<div class="empty">No founding members have registered yet. Once invited testers create accounts, they will appear here.</div>';
 }
 function renderOrders(){
@@ -2560,6 +2560,24 @@ document.addEventListener("click",async e=>{
  const del=e.target.closest("[data-delete]");
  const txdel=e.target.closest("[data-txdelete]");
  const appsave=e.target.closest("[data-appsave]");
+ const walletCredit=e.target.closest("[data-test-wallet-credit]");
+ const walletReset=e.target.closest("[data-test-wallet-reset]");
+ if(walletCredit){
+  const id=Number(walletCredit.dataset.testWalletCredit),amount=Number(document.querySelector('[data-test-wallet-amount="'+id+'"]')?.value||0);
+  if(!Number.isFinite(amount)||amount<1||amount>1000){alert("Enter a top-up between £1 and £1,000.");return;}
+  walletCredit.disabled=true;
+  try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"credit",member_id:id,amount_pence:Math.round(amount*100)})});await loadAll();alert("Fictional practice credit added.");}
+  catch(err){alert(err.message)}finally{walletCredit.disabled=false}
+  return;
+ }
+ if(walletReset){
+  const id=Number(walletReset.dataset.testWalletReset);
+  if(!confirm("Reset this tester's fictional demo balance to £0?"))return;
+  walletReset.disabled=true;
+  try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"reset",member_id:id})});await loadAll();alert("Fictional practice balance reset.");}
+  catch(err){alert(err.message)}finally{walletReset.disabled=false}
+  return;
+ }
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
  if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
@@ -3214,7 +3232,7 @@ export default {
 
         if (adminTestMembers) {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
-          const rows=await env.DB.prepare("SELECT id,display_name,email,status,created_at,last_login_at FROM test_members ORDER BY id DESC LIMIT 250").all();
+          const rows=await env.DB.prepare(`SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,COALESCE(w.balance_pence,0) AS balance_pence FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id ORDER BY m.id DESC LIMIT 250`).all();
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
         }
 
