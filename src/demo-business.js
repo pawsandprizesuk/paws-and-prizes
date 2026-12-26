@@ -513,12 +513,18 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
   s.prizesPaid=Number(Number(paidPrizeRow?.paid||0).toFixed(2));
   s.prizeReserve=Math.max(0,Number((Number(prizeCommitmentRow?.committed||0)-s.prizesPaid).toFixed(2)));
-  const periodSurplus=actualTickets>0?cycleTicketRevenue-cycleFees-ads-ops-prizes:-ads-ops;
-  const paw=Math.max(0,periodSurplus)*.05;
-  s.pawFund=Math.round((Number(s.pawFund||0)+paw)*100)/100;
-  s.operatingResult=Number((sales-fees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-s.prizeReserve-s.prizesPaid-Number(s.pawFund||0)).toFixed(2));
+  // Paw Fund is 5% of the business's cumulative positive profit, not 5% of
+  // each individually profitable hour. Recalculate it from the reconciled
+  // ledger so a later loss reduces the automatic allocation correctly.
+  // Owner top-ups remain separate and are preserved.
+  const profitBeforePaw=Number((sales-fees-Number(s.adSpend||0)-Number(s.operatingCosts||0)-s.prizeReserve-s.prizesPaid).toFixed(2));
+  const automaticPawFund=Number((Math.max(0,profitBeforePaw)*.05).toFixed(2));
+  const previousPawFund=Number(s.pawFund||0);
+  s.pawFund=Number((automaticPawFund+Number(s.manualPawFund||0)).toFixed(2));
+  const paw=Number((s.pawFund-previousPawFund).toFixed(2));
+  s.operatingResult=Number((profitBeforePaw-s.pawFund).toFixed(2));
   await saveState(db,s);
-  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} new customers and ${repeatPurchasers} returning customers, ${newFollowers} mock followers, ${actualOrders} orders and ${actualTickets} allocated tickets. Ticket revenue £${sales.toFixed(2)}; payment fees £${fees.toFixed(2)}; prize reserve added £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,sales,fees,ads,prizes,ops,paw,source});
+  await event(db,key,"business_tick","Simulation Engine","All departments",`Trading update: ${visits} fictional visits, ${registrations} new customers and ${repeatPurchasers} returning customers, ${newFollowers} mock followers, ${actualOrders} orders and ${actualTickets} allocated tickets. Ticket revenue this period £${cycleTicketRevenue.toFixed(2)}; payment fees this period £${cycleFees.toFixed(2)}; prize reserve added this period £${prizes.toFixed(2)}; demo advertising £${ads.toFixed(2)}; operating costs £${ops.toFixed(2)}. Scenario: ${scenario}.`,{visits,socialClicks,socialSpend,registrations,newFollowers,orders,tickets:actualTickets,periodRevenue:cycleTicketRevenue,periodFees:cycleFees,cumulativeRevenue:sales,cumulativeFees:fees,ads,prizes,ops,paw,source});
   // Reconcile both main and instant prize fulfilment from one combined read.
   const pendingPrizeRows=await db.prepare(`
     SELECT 'winner' AS kind,w.id,w.competition_key,w.ticket_number,w.customer_name,w.prize,
@@ -566,7 +572,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     }
   }
   const conversion=visits?((orders/visits)*100).toFixed(1):"0.0";
-  const adReturn=ads>0?(sales/ads).toFixed(2):"not applicable";
+  const adReturn=ads>0?(cycleTicketRevenue/ads).toFixed(2):"not applicable";
   const autoPaw=paw.toFixed(2);
   const manualPaw=Number(s.manualPawFund||0).toFixed(2);
   const handoffs=[
