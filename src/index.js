@@ -447,6 +447,52 @@ async function logActivity(env, action, details = "") {
     .bind(String(action).slice(0,100), String(details).slice(0,500)).run();
 }
 
+async function createFollowOnCompetitionDraft(env, source) {
+  if (!source || !Number.isInteger(Number(source.id))) return null;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS competition_followups (
+    source_competition_id INTEGER PRIMARY KEY,
+    draft_competition_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  const claim = await env.DB.prepare(
+    "INSERT OR IGNORE INTO competition_followups (source_competition_id) VALUES (?)"
+  ).bind(Number(source.id)).run();
+  if (!claim.meta?.changes) {
+    const existing = await env.DB.prepare(
+      "SELECT draft_competition_id FROM competition_followups WHERE source_competition_id=?"
+    ).bind(Number(source.id)).first();
+    return Number(existing?.draft_competition_id) || null;
+  }
+  const title = ("Next draft after #" + source.id + ": " + String(source.title || "Cash competition")).slice(0,200);
+  const draft = {
+    title,
+    theme: source.theme || "",
+    description: "BOT-PREPARED FOLLOW-ON DRAFT. Based on competition #" + source.id + ". Review and edit every section, including the prize breakdown, ticket quantity, ticket price, costs, dates, artwork and rules, before approval. This draft is not published automatically.",
+    prize: source.prize || "",
+    prize_value: Number(source.prize_value || 0),
+    ticket_quantity: Number(source.ticket_quantity || 1000),
+    ticket_price: Number(source.ticket_price || 0),
+    start_date: "",
+    closing_date: "",
+    status: "draft",
+    image_url: source.image_url || "",
+    gallery_images: source.gallery_images || "",
+    rules: source.rules || "",
+    prize_icons: source.prize_icons || "[]"
+  };
+  const fields = FIELDS.filter(field => field in draft);
+  const saved = await env.DB.prepare(
+    "INSERT INTO competitions (" + fields.join(",") + ") VALUES (" + fields.map(() => "?").join(",") + ")"
+  ).bind(...fields.map(field => draft[field])).run();
+  const draftId = Number(saved.meta?.last_row_id);
+  if (!draftId) throw new Error("The follow-on draft could not be created.");
+  await env.DB.prepare(
+    "UPDATE competition_followups SET draft_competition_id=? WHERE source_competition_id=?"
+  ).bind(draftId, Number(source.id)).run();
+  await logActivity(env, "Competition generator prepared next draft", "Draft #" + draftId + " created after competition #" + source.id + " went live. Owner approval required.");
+  return draftId;
+}
+
 function cleanCompetition(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return null;
@@ -3371,7 +3417,16 @@ export default {
             ).bind(...fields.map(f => data[f])).run();
 
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
-            return json({ ok: true, id: result.meta?.last_row_id }, 201);
+            let followOnDraftId = null;
+            if (data.status === "live") {
+              try {
+                const published = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(Number(result.meta?.last_row_id)).first();
+                followOnDraftId = await createFollowOnCompetitionDraft(env, published);
+              } catch (error) {
+                await logActivity(env,"Competition generator needs attention","Could not prepare the next draft after competition #" + result.meta?.last_row_id + ": " + String(error?.message || error).slice(0,250));
+              }
+            }
+            return json({ ok: true, id: result.meta?.last_row_id, follow_on_draft_id: followOnDraftId }, 201);
           }
 
           return json({ error: "Method not allowed." }, 405, { Allow: "GET, POST" });
@@ -3388,6 +3443,8 @@ export default {
             const fields = FIELDS.filter(f => f in data);
             if (!fields.length) return json({ error: "No changes to save." }, 400);
 
+            const previous = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
+            if (!previous) return json({ error: "Competition not found." }, 404);
             const result = await env.DB.prepare(
               "UPDATE competitions SET " + fields.map(f => f + " = ?").join(", ") +
               " WHERE id = ?"
@@ -3395,7 +3452,16 @@ export default {
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
             await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
-            return json({ ok: true, id });
+            let followOnDraftId = null;
+            if (data.status === "live" && previous.status !== "live") {
+              try {
+                const published = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
+                followOnDraftId = await createFollowOnCompetitionDraft(env, published);
+              } catch (error) {
+                await logActivity(env,"Competition generator needs attention","Could not prepare the next draft after competition #" + id + ": " + String(error?.message || error).slice(0,250));
+              }
+            }
+            return json({ ok: true, id, follow_on_draft_id: followOnDraftId });
           }
 
           if (method === "DELETE") {
