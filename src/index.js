@@ -3970,9 +3970,10 @@ export default {
             function randomIndex(max){const limit=Math.floor(4294967296/max)*max,b=new Uint32Array(1);do{crypto.getRandomValues(b)}while(b[0]>=limit);return b[0]%max}
             for(const p of prizes){const e=pool.splice(randomIndex(pool.length),1)[0];winners.push({rank:Number(p.rank),emoji:String(p.emoji||""),label:String(p.label||""),ticket_number:Number(e.ticket_number),customer_name:e.customer_name,customer_email:e.customer_email,entry_id:e.id,order_reference:e.order_reference})}
             const date=new Date().toISOString().slice(0,10);
-            const saved=await env.DB.prepare("INSERT INTO competition_draws (competition_id,draw_date,entries_count,entries_hash,results_json,random_method) VALUES (?,?,?,?,?,?)").bind(cid,date,entries.length,hash,JSON.stringify(winners),"Web Crypto getRandomValues with unbiased rejection sampling; winners selected without replacement").run();
-            const drawId=saved.meta?.last_row_id;
-            for(const w of winners)await env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes,ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(cid,w.customer_name,w.customer_email,date,"pending","not_contacted","not_started","","Draw #"+drawId+" · entry #"+w.entry_id,w.ticket_number).run();
+            const drawStatements=[env.DB.prepare("INSERT INTO competition_draws (competition_id,draw_date,entries_count,entries_hash,results_json,random_method) VALUES (?,?,?,?,?,?)").bind(cid,date,entries.length,hash,JSON.stringify(winners),"Web Crypto getRandomValues with unbiased rejection sampling; winners selected without replacement")];
+            for(const w of winners)drawStatements.push(env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes,ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(cid,w.customer_name,w.customer_email,date,"pending","not_contacted","not_started","","Entry #"+w.entry_id+" · "+(w.entry_source==="postal_free"?"free postal":"paid"),w.ticket_number));
+            const saved=await env.DB.batch(drawStatements);
+            const drawId=saved?.[0]?.meta?.last_row_id;
             await logActivity(env,"Secure competition draw completed","Competition #"+cid+" · "+entries.length+" entries · "+winners.length+" winners · SHA-256 "+hash);
             return json({ok:true,draw_id:drawId,entries_count:entries.length,entries_hash:hash,results:winners},201);
           }
