@@ -39,7 +39,7 @@ assert.deepEqual([...taskIds].sort(), [...expected].sort(), "Every one of the 30
 assert.ok(demoSource.includes("pendingCatchupHours"), "The scheduler must retain missed demo hours for catch-up.");
 assert.ok(demoSource.includes('const visitsPerDay=scenario==="quiet"?100:scenario==="surge"?2000:500'), "Demo traffic must model 100 quiet, 500 balanced and 2,000 surge visits per simulated day.");
 assert.ok(demoSource.includes('const conversionRate=scenario==="quiet"?.01:scenario==="surge"?.035:.025'), "Demo conversion must use the documented quiet, balanced and surge assumptions.");
-assert.ok(demoSource.includes("const quantities=[1,2,3,5,10,20,50,100]") && demoSource.includes("pickBasketQuantity(comp.ticket_price,basket.quantityRoll)"), "Demo orders must use price-sensitive weighted baskets from one ticket to rare 100-ticket purchases.");
+assert.ok(demoSource.includes("quantities=[1,2,3,5,10,20,50,100]") && demoSource.includes("const requestedQuantity=pickBasketQuantity(comp.ticket_price,basket.quantityRoll)"), "Demo orders must use price-sensitive weighted baskets from one ticket to rare 100-ticket purchases.");
 assert.ok(demoSource.includes("const isReturning=roll(key+\":returning:\"+v)<.20") && demoSource.includes("demo-returning-customer-"), "Demo purchases must include a stable returning-customer segment.");
 assert.ok(demoSource.includes("newCustomerKeys.size") && demoSource.includes("returningCustomerKeys.size"), "Demo reporting must distinguish new and returning customers.");
 assert.ok(demoSource.includes("Math.min(basket.quantity,available.length-cursor)"), "Competition inventory must cap each simulated basket at the remaining available tickets.");
