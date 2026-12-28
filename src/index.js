@@ -445,12 +445,16 @@ async function initializeTables(env) {
       restricted_staff_notes TEXT NOT NULL DEFAULT ''
     )
   `).run();
-  for (const column of [
-    "customer_message TEXT NOT NULL DEFAULT ''",
-    "admin_response TEXT NOT NULL DEFAULT ''",
-    "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+  const privacyRequestColumns = await env.DB.prepare("PRAGMA table_info(customer_privacy_requests)").all();
+  const privacyRequestColumnNames = new Set((privacyRequestColumns.results || []).map(column => column.name));
+  for (const [name, definition] of [
+    ["customer_message", "customer_message TEXT NOT NULL DEFAULT ''"],
+    ["admin_response", "admin_response TEXT NOT NULL DEFAULT ''"],
+    ["updated_at", "updated_at TEXT NOT NULL DEFAULT ''"]
   ]) {
-    try { await env.DB.prepare("ALTER TABLE customer_privacy_requests ADD COLUMN " + column).run(); } catch {}
+    if (!privacyRequestColumnNames.has(name)) {
+      await env.DB.prepare("ALTER TABLE customer_privacy_requests ADD COLUMN " + definition).run();
+    }
   }
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_auth_rate_limits (
