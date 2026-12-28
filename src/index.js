@@ -504,7 +504,9 @@ function cleanCompetition(input) {
     out.prize_icons = JSON.stringify(markers.map(marker => ({rank:Number(marker.rank),emoji:marker.emoji.trim(),label:marker.label.trim()})).sort((a,b)=>a.rank-b.rank));
   }
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
-                       "prize_value"]) {
+                       "prize_value", "operating_cost", "payment_fee_pct", "order_fee",
+                       "average_order_size", "paw_fund_pct", "planning_sales_pct",
+                       "target_surplus_pct", "prize_budget_override", "extra_prize_cost"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -517,6 +519,8 @@ function cleanCompetition(input) {
     if ((field === "ticket_quantity" || field === "tickets_sold") &&
         !Number.isInteger(n)) return null;
 
+    if (["average_order_size"].includes(field) && (!Number.isInteger(n) || n < 1)) return null;
+    if (["payment_fee_pct", "paw_fund_pct", "planning_sales_pct", "target_surplus_pct"].includes(field) && n > 100) return null;
     out[field] = n;
   }
 
