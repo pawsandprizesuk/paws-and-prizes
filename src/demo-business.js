@@ -488,7 +488,8 @@ export async function demoTick(db, source="scheduled", initialState=null) {
         instantWinsByTicket.delete(comp.competition_key+":"+ticket);
       }
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));\n      ops=Number((ops+quantity*(compOperatingBudget/Math.max(1,Number(comp.ticket_limit||1)))).toFixed(2));
+      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      ops=Number((ops+quantity*(compOperatingBudget/Math.max(1,Number(comp.ticket_limit||1)))).toFixed(2));
     }
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
