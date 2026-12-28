@@ -3504,7 +3504,9 @@ export default {
         const result = await env.DB.prepare(
           "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
         ).all();
-        return json(result.results || []);
+        const context = await loadCompetitionComplianceContext(env.DB);
+        const safeRows = (result.results || []).map(comp => ({comp,pack:buildCompetitionCompliancePack(comp,context.operator,context.approvals)})).filter(item => item.pack.blockers.length === 0).map(item => ({...item.comp,legal_pack:item.pack.sections,legal_disclaimer:item.pack.disclaimer}));
+        return json(safeRows);
       }
 
       // Everything below this point is private admin API.
@@ -3685,6 +3687,13 @@ export default {
             const complianceSettings = Object.fromEntries((complianceRows.results || []).map(row => [row.setting_key,row.setting_value]));
             const operator = {legal_name:complianceSettings.legal_operator_name||"",contact_email:complianceSettings.support_email||"",contact_address:complianceSettings.legal_contact_address||"",winner_terms:complianceSettings.winner_terms||"",refund_policy:complianceSettings.refund_policy||"",cancellation_policy:complianceSettings.cancellation_policy||"",complaints_process:complianceSettings.complaints_process||"",privacy_policy_url:complianceSettings.privacy_policy_url||""};
             const approvals = {legal_review_approved:complianceSettings.legal_review_approved==="true",legal_template_version:complianceSettings.legal_template_version||"",legal_review_reference:complianceSettings.legal_review_reference||"",payment_provider_approved:complianceSettings.payment_provider_approved==="true",payment_provider_name:complianceSettings.payment_provider_name||"",payment_provider_reference:complianceSettings.payment_provider_reference||"",free_route_equal_chance:complianceSettings.free_route_equal_chance==="true",privacy_notice_ready:complianceSettings.privacy_notice_ready==="true",complaints_process_ready:complianceSettings.complaints_process_ready==="true",player_protection_ready:complianceSettings.player_protection_ready==="true",prize_funding_confirmed:complianceSettings.prize_funding_confirmed==="true"};
+            const globalMissing = [];
+            if (!operator.legal_name || !operator.contact_address || !operator.contact_email) globalMissing.push("legal operator identity and contact details");
+            if (!approvals.legal_review_approved || !approvals.legal_template_version || !approvals.legal_review_reference) globalMissing.push("qualified legal review evidence");
+            if (!approvals.payment_provider_approved || !approvals.payment_provider_name || !approvals.payment_provider_reference) globalMissing.push("written payment-provider approval");
+            if (!operator.winner_terms || !operator.refund_policy || !operator.cancellation_policy || !operator.complaints_process || !operator.privacy_policy_url) globalMissing.push("complete customer policies and privacy notice");
+            if (!approvals.free_route_equal_chance || !approvals.privacy_notice_ready || !approvals.complaints_process_ready || !approvals.player_protection_ready) globalMissing.push("free-entry parity and customer-protection controls");
+            if (globalMissing.length) return json({error:"Public launch blocked. Complete the following business-wide compliance records: "+globalMissing.join("; ")},409);
             const liveComps = await env.DB.prepare("SELECT * FROM competitions WHERE status='live'").all();
             const blocked = (liveComps.results || []).map(comp => ({id:comp.id,report:buildCompetitionCompliancePack(comp,operator,approvals)})).filter(item => item.report.blockers.length);
             if (blocked.length) return json({error:"Public launch blocked: "+blocked.length+" live competition(s) have incomplete compliance records. Review each competition's legal pack.",blocked_competitions:blocked.map(item=>({id:item.id,blockers:item.report.blockers}))},409);
@@ -3991,6 +4000,10 @@ export default {
           if (method === "POST") {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
+            if (data.status === "live") {
+              const report = await publicCompetitionComplianceReport(env,data);
+              if (report?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:report.blockers},409);
+            }
 
             const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
             const result = await env.DB.prepare(
@@ -4027,6 +4040,11 @@ export default {
 
             const previous = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
             if (!previous) return json({ error: "Competition not found." }, 404);
+            if (data.status === "live") {
+              const candidate = {...previous,...data};
+              const report = await publicCompetitionComplianceReport(env,candidate);
+              if (report?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:report.blockers},409);
+            }
             const result = await env.DB.prepare(
               "UPDATE competitions SET " + fields.map(f => f + " = ?").join(", ") +
               " WHERE id = ?"
