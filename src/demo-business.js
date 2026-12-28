@@ -414,10 +414,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const customerKey="demo-customer-"+basket.email.split("@")[0];
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      const orderInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      // An ignored duplicate order must not create fresh counters, revenue or tickets.
+      if(Number(orderInsert.meta?.changes||0)!==1) continue;
+      let insertedTickets=0;
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
-        await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        const entryInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        if(Number(entryInsert.meta?.changes||0)!==1) continue;
+        insertedTickets++;
         const instantWinKey=comp.competition_key+":"+ticket;
         const instantWin=instantWinsByTicket.get(instantWinKey);
         if(instantWin){
@@ -426,9 +431,17 @@ export async function demoTick(db, source="scheduled", initialState=null) {
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
-      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
-      actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      if(insertedTickets===0){
+        await db.prepare("DELETE FROM pp_demo_orders WHERE order_key=?").bind(orderKey).run();
+        continue;
+      }
+      const allocatedAmount=Number((insertedTickets*Number(comp.ticket_price||0)).toFixed(2));
+      if(insertedTickets!==quantity){
+        await db.prepare("UPDATE pp_demo_orders SET ticket_quantity=?,amount=? WHERE order_key=?").bind(insertedTickets,allocatedAmount,orderKey).run();
+      }
+      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(insertedTickets,allocatedAmount,customerKey).run();
+      actualOrders++;actualTickets+=insertedTickets;cycleTicketRevenue+=allocatedAmount;
+      cyclePrizeAccrual+=insertedTickets*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
     }
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
