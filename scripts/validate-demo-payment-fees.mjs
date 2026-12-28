@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 const source=readFileSync(new URL("../src/demo-business.js",import.meta.url),"utf8");
 function loadFunction(name){
-  const match=source.match(new RegExp("export function "+name+"\\\\([^]*?\\\\n\\\\}"));
+  const match=source.match(new RegExp("export function "+name+"\\\\([\\\\s\\\\S]*?\\\\n\\\\}"));
   assert.ok(match,"Expected finance helper "+name+" to exist.");
   return vm.runInNewContext("("+match[0].replace(/^export /,"")+")",{});
 }
