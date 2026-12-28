@@ -102,7 +102,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-    const estimatedOrders=Math.max(1,Math.ceil(tickets/2));
+    const estimatedOrders=Math.ceil(tickets/2);
     const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
     const marketing=0,operating=0;
     const beforePaw=Number((revenue-totalPrizeCost-fees-marketing-operating).toFixed(2));
@@ -110,8 +110,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
     const profit=Number((beforePaw-paw).toFixed(2));
     expected.push({sellThrough,tickets,revenue,fees,marketing,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
   }
-  const target=expected[1];
-  const viability=target.profit<=0?"RED":expected[0].profit<=0?"AMBER":"GREEN";
+  const viability=expected[1].profit<=0?"RED":expected[0].profit<=0?"AMBER":"GREEN";
   const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:0,operating:0,pawFundPercent:5},forecasts:expected,breakEvenTickets:(ticketPrice*(1-.015)-.10)>0?Math.ceil((totalPrizeCost+operating)/(ticketPrice*(1-.015)-.10)):null,viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
@@ -820,7 +819,7 @@ export async function demoControl(db,action,value,requestId) {
     if(Object.values(assumptions).some(n=>!Number.isFinite(n)||n<0)||assumptions.averageTicketsPerOrder<1||assumptions.pawFundPercent>100||assumptions.paymentFeePercent>100)throw new Error("Check the editable fee, cost and Paw Fund assumptions.");
     const forecasts=[0.5,0.7,1].map(sellThrough=>{
       const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-      const orders=Math.max(1,Math.ceil(tickets/assumptions.averageTicketsPerOrder));
+      const orders=Math.ceil(tickets/assumptions.averageTicketsPerOrder);
       const fees=Number((revenue*assumptions.paymentFeePercent/100+orders*assumptions.perOrderFee).toFixed(2));
       const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
       const pawFund=Number((Math.max(0,beforePaw)*assumptions.pawFundPercent/100).toFixed(2));
@@ -1590,7 +1589,7 @@ function showApprovalPopup(a){
     const q=Math.max(0,Math.floor(Number($("proposalTicketLimit").value)||0)),p=Math.max(0,Number($("proposalTicketPrice").value)||0),main=roundPrizeDown($("proposalPrizeValue").value),extra=readProposalPrizes().reduce((n,w)=>n+roundPrizeDown(w.value),0);
     const marketing=0,operating=Number($("proposalOperating").value)||0,fee=Number($("proposalFeePercent").value)||0,orderFee=Number($("proposalOrderFee").value)||0,avg=Math.max(1,Number($("proposalTicketsOrder").value)||1),pawRate=Number($("proposalPawPercent").value)||0;
     const prize=main+extra,gross=q*p;let html='<b>Live recalculation · maximum turnover '+money(gross)+'</b>';
-    for(const ratio of [.5,.7,1]){const tickets=Math.floor(q*ratio),revenue=tickets*p,fees=revenue*fee/100+Math.max(1,Math.ceil(tickets/avg))*orderFee,before=revenue-prize-fees-marketing-operating,paw=Math.max(0,before)*pawRate/100,profit=before-paw;html+='<p>'+Math.round(ratio*100)+'% sold ('+tickets.toLocaleString('en-GB')+'): '+money(revenue)+' revenue · '+money(profit)+' estimated profit · '+money(paw)+' Paw Fund</p>';}
+    for(const ratio of [.5,.7,1]){const tickets=Math.floor(q*ratio),revenue=tickets*p,fees=revenue*fee/100+Math.ceil(tickets/avg)*orderFee,before=revenue-prize-fees-marketing-operating,paw=Math.max(0,before)*pawRate/100,profit=before-paw;html+='<p>'+Math.round(ratio*100)+'% sold ('+tickets.toLocaleString('en-GB')+'): '+money(revenue)+' revenue · '+money(profit)+' estimated profit · '+money(paw)+' Paw Fund</p>';}
     $("proposalLiveForecast").innerHTML=html;
   };
   ["proposalPrizeValue","proposalTicketPrice","proposalTicketLimit","proposalPrizeBudgetPercent","proposalOperating","proposalFeePercent","proposalOrderFee","proposalTicketsOrder","proposalPawPercent"].forEach(id=>$(id).addEventListener("input",updateProposalForecast));
