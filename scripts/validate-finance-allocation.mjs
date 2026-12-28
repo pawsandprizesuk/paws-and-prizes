@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { allocateOperatingCost } from "../src/demo-business.js";
+import { readFileSync } from "node:fs";
+
+const demoSource=readFileSync(new URL("../src/demo-business.js",import.meta.url),"utf8");
+assert.ok(demoSource.includes("WITH recent AS (SELECT * FROM pp_demo_competitions), entry_totals"),"Competition finance must include every competition, not just the latest 50.");
+assert.ok(demoSource.includes("const liveCards=liveRows.slice(0,20).map(c=>"),"The finance report must keep the visible competition list compact.");
 
 assert.equal(allocateOperatingCost(1000, 2000, 84), 42);
 assert.equal(allocateOperatingCost(500, 2000, 84), 21);
