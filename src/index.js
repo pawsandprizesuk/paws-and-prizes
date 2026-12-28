@@ -3849,8 +3849,9 @@ export default {
             if (!Number.isInteger(competitionId) || competitionId < 1 || !fullName || fullName.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || !address || address.length > 700 || !isOldEnough(dateOfBirth,18) || phone.length > 40) return json({error:"Check the postal entrant details. The entrant must be at least 18."},400);
             const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
             if (mode?.setting_value !== "live") return json({error:"Postal entries are disabled until the approved public service is live. Do not record real postal entries in setup or demo mode."},409);
-            const competition = await env.DB.prepare("SELECT id,title,status,closing_date,minimum_age,entry_limit_per_person FROM competitions WHERE id=?").bind(competitionId).first();
+            const competition = await env.DB.prepare("SELECT id,title,status,start_date,closing_date,minimum_age,entry_limit_per_person FROM competitions WHERE id=?").bind(competitionId).first();
             if (!competition || competition.status !== "live") return json({error:"Postal entries can only be recorded for a live competition."},409);
+            if (competition.start_date && new Date(competition.start_date).getTime() > Date.now()) return json({error:"This competition has not opened yet."},409);
             if (!competition.closing_date || new Date(competition.closing_date).getTime() < Date.now()) return json({error:"The competition closing time has passed. This postal entry cannot be accepted."},409);
             if (!isOldEnough(dateOfBirth,Number(competition.minimum_age||18))) return json({error:"The entrant does not meet this competition's minimum age."},400);
             const limit = Math.max(1,Number(competition.entry_limit_per_person||10));
