@@ -2240,7 +2240,7 @@ function toDateInput(value){
 /* New competition button is handled by the independent delegated handler below. */
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
 function prizeIconsToText(raw){
- try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\\n")}catch{return ""}
+ try{return JSON.parse(raw||"[]").map(x=>x.rank+" | "+x.emoji+" | "+(x.label||"")).join("\n")}catch{return ""}
 }
 function readPrizeIcons(){
  const lines=value("cPrizeIcons").split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean),items=[],ranks=new Set();
