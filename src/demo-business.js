@@ -439,7 +439,9 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":ticket-shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);\n    let compFinancial={};try{compFinancial=JSON.parse(comp.financial_json||"{}")}catch{}\n    const compOperatingBudget=Math.max(0,Number(compFinancial.assumptions?.operating??84));
+    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
+    let compFinancial={};try{compFinancial=JSON.parse(comp.financial_json||"{}")}catch{}
+    const compOperatingBudget=Math.max(0,Number(compFinancial.assumptions?.operating??84));
     // Spread each cycle's fictional customer baskets across every approved
     // competition instead of exhausting the first competition before the next.
     // Queue writes and send them to D1 in bounded batches: one request per
