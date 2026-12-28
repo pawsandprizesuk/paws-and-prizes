@@ -42,6 +42,7 @@ assert.ok(competitionFinanceBlock.includes("savedAssumptions.operating") && comp
 assert.ok(competitionFinanceBlock.includes("savedAssumptions.pawFundPercent") && competitionFinanceBlock.includes("pawFundPercent/100"), "Live competition finance must use the saved Paw Fund percentage.");
 assert.ok(demoSource.includes("Number(financial.targetProfitMarginPercent||15)") && !demoSource.includes("80% target profit margin"), "Recovered demo approval proposals must display the saved planning margin, not an obsolete 80% target.");
 assert.ok(demoSource.includes("breakEvenTickets:(ticketPrice*(1-.015)-.20/basketProfileForPrice(ticketPrice).average)>0?Math.ceil") && !demoSource.includes("breakEvenTickets:Math.min(ticketLimit"), "Generated demo competitions must not falsely cap break-even at the ticket limit when the competition cannot break even.");
+assert.ok(demoSource.includes("calculatedBreakEven>ticketLimit?ticketLimit+1:calculatedBreakEven") && !demoSource.includes("Math.min(ticketLimit,Math.ceil((totalPrizeCost+assumptions.operating)/breakEvenDenominator))"), "Edited demo proposals must also report an impossible break-even above the ticket cap rather than hiding it.");
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
