@@ -8,6 +8,15 @@ const SEED = {
   trialEndsAt: null, lastVisitAt: null, scenario: "balanced", competitionCreationPaused: true
 };
 const ROBOTS = ROBOT_ROLES.map(r=>[r.id,r.emoji,r.name,r.job]);
+
+// Attribute shared, actually-recorded business operating costs to competitions by their share of recorded revenue.
+export function allocateOperatingCost(competitionRevenue,totalBusinessRevenue,totalBusinessOperatingCost){
+  const revenue=Math.max(0,Number(competitionRevenue)||0);
+  const totalRevenue=Math.max(0,Number(totalBusinessRevenue)||0);
+  const totalOperating=Math.max(0,Number(totalBusinessOperatingCost)||0);
+  if(totalRevenue<=0||revenue<=0||totalOperating<=0)return 0;
+  return Number((totalOperating*revenue/totalRevenue).toFixed(2));
+}
 const ROBOT_AVATARS={"director":'/assets/robot-avatars/IMG_4724.webp',"competition":'/assets/robot-avatars/IMG_4725.webp',"finance":'/assets/robot-avatars/IMG_4726.webp',"marketing":'/assets/robot-avatars/IMG_4727.webp',"social":'/assets/robot-avatars/IMG_4728.webp',"support":'/assets/robot-avatars/IMG_4729.webp',"website":'/assets/robot-avatars/IMG_4730.webp',"security":'/assets/robot-avatars/IMG_4731.webp',"growth":'/assets/robot-avatars/IMG_4732.webp',"compliance":'/assets/robot-avatars/IMG_4733.webp',"pawfund":'/assets/robot-avatars/IMG_4734.webp',"retention":'/assets/robot-avatars/IMG_4735.webp',"prize_sourcing":'/assets/robot-avatars/IMG_4736.webp',"competition_quality":'/assets/robot-avatars/IMG_4737.webp',"ticket_engine":'/assets/robot-avatars/IMG_4738.webp',"instant_wins":'/assets/robot-avatars/IMG_4739.webp',"draw_integrity":'/assets/robot-avatars/IMG_4740.webp',"member_onboarding":'/assets/robot-avatars/IMG_4741.webp',"pet_profiles":'/assets/robot-avatars/IMG_4742.webp',"community":'/assets/robot-avatars/IMG_4743.webp',"seo_content":'/assets/robot-avatars/IMG_4744.webp',"email_content":'/assets/robot-avatars/IMG_4745.webp',"analytics":'/assets/robot-avatars/IMG_4746.webp',"partnerships":'/assets/robot-avatars/IMG_4747.webp',"prize_fulfilment":'/assets/robot-avatars/IMG_4748.webp',"payment_reconciliation":'/assets/robot-avatars/IMG_4749.webp',"refunds_disputes":'/assets/robot-avatars/IMG_4750.webp',"privacy":'/assets/robot-avatars/IMG_4751.webp',"accessibility":'/assets/robot-avatars/IMG_4752.webp',"reporting":'/assets/robot-avatars/IMG_4753.webp'};
 const robotAvatar=id=>ROBOT_AVATARS[id]||'';
 const nowIso = () => new Date().toISOString();
@@ -707,7 +716,7 @@ export async function demoSnapshot(db, stateOverride=null) {
   const competitionFinance=(financeRows.results||[]).map(row=>{
     const sold=Number(row.tickets_sold||0),revenue=Number(row.revenue||0),ordersCount=Number(row.order_count||0),fees=Number((revenue*.015+ordersCount*.20).toFixed(2));
     const totalPrize=Number(row.prize_value||0)+Number(row.instant_prize_cost||0),prizeCostRecognized=Number((Math.max(0,sold)/Math.max(1,Number(row.ticket_limit||1))*totalPrize).toFixed(2)),prizePaid=Number(row.instant_prizes_paid||0)+Number(row.main_prize_paid||0),reserve=Math.max(0,Number((prizeCostRecognized-prizePaid).toFixed(2)));
-    const marketing=Number(row.marketing_spend||0),operating=Number((sold?84*Math.min(1,sold/Math.max(1,Number(row.ticket_limit||1))):0).toFixed(2));
+    const marketing=Number(row.marketing_spend||0),operating=allocateOperatingCost(revenue,s.sales,s.operatingCosts);
     const beforePaw=Number((revenue-fees-marketing-operating-prizeCostRecognized).toFixed(2)),pawFund=Number((Math.max(0,beforePaw)*.05).toFixed(2));
     return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_cost_recognized:prizeCostRecognized,prize_paid:prizePaid,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
   });
