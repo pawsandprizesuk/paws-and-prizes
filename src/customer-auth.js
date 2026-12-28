@@ -143,6 +143,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
   if (!data || typeof data !== "object" || Array.isArray(data)) return response({ error: "Check the details and try again." }, 400);
 
   if (path === "/api/customer/register") {
+    if (env.CUSTOMER_REGISTRATION_ENABLED !== "true") return response({ error: "Customer registration is not enabled yet." }, 503);
     const origin = emailConfiguration(env);
     if (!origin || !env.CUSTOMER_TERMS_VERSION || !env.CUSTOMER_PRIVACY_VERSION) {
       return response({ error: "Customer registration is not available yet. Email and approved customer policy settings must be configured first." }, 503);
