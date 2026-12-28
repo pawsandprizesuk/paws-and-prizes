@@ -734,6 +734,44 @@ function cleanCompetition(input) {
   return out;
 }
 
+async function loadCompetitionComplianceContext(db) {
+  const rows = await db.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
+  const settings = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
+  return {
+    operator: {
+      legal_name:settings.legal_operator_name||"",
+      contact_email:settings.support_email||"",
+      contact_address:settings.legal_contact_address||"",
+      winner_terms:settings.winner_terms||"",
+      refund_policy:settings.refund_policy||"",
+      cancellation_policy:settings.cancellation_policy||"",
+      complaints_process:settings.complaints_process||"",
+      privacy_policy_url:settings.privacy_policy_url||""
+    },
+    approvals: {
+      legal_review_approved:settings.legal_review_approved==="true",
+      legal_template_version:settings.legal_template_version||"",
+      legal_review_reference:settings.legal_review_reference||"",
+      payment_provider_approved:settings.payment_provider_approved==="true",
+      payment_provider_name:settings.payment_provider_name||"",
+      payment_provider_reference:settings.payment_provider_reference||"",
+      free_route_equal_chance:settings.free_route_equal_chance==="true",
+      privacy_notice_ready:settings.privacy_notice_ready==="true",
+      complaints_process_ready:settings.complaints_process_ready==="true",
+      player_protection_ready:settings.player_protection_ready==="true",
+      prize_funding_confirmed:settings.prize_funding_confirmed==="true"
+    },
+    settings
+  };
+}
+
+async function publicCompetitionComplianceReport(env, competition) {
+  const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+  if (mode?.setting_value !== "live") return null;
+  const context = await loadCompetitionComplianceContext(env.DB);
+  return buildCompetitionCompliancePack(competition,context.operator,context.approvals);
+}
+
 function testerRegisterPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Registration</title>
   <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:460px;background:#fff;border:1px solid #ead99f;border-radius:20px;padding:30px;box-shadow:0 12px 35px #3327000c}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}p{color:#666}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}button:disabled{opacity:.6}#message{overflow-wrap:anywhere;color:#a12727}.demo{padding:10px;background:#fff8dd;border-radius:8px;font-size:13px}</style></head><body><main>
