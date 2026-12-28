@@ -145,6 +145,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     "/api/customer/password/reset": [10, 3600]
   };
   const [limit, windowSeconds] = limits[path];
+  if (!env.SESSION_SECRET) return response({ error: "Customer account security is not configured yet." }, 503);
   if (!await rateLimit(env, request, path, limit, windowSeconds)) {
     return response({ error: "Too many attempts. Please wait and try again later." }, 429, { "Retry-After": String(windowSeconds) });
   }
