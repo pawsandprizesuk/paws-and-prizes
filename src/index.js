@@ -12,7 +12,7 @@ const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
   "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
-  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions"
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method"
 ];
 
 const HEADERS = {
@@ -235,7 +235,8 @@ async function initializeTables(env) {
     "minimum_age INTEGER NOT NULL DEFAULT 18",
     "eligible_territories TEXT NOT NULL DEFAULT ''",
     "free_entry_method TEXT NOT NULL DEFAULT ''",
-    "free_entry_instructions TEXT NOT NULL DEFAULT ''"
+    "free_entry_instructions TEXT NOT NULL DEFAULT ''",
+    "draw_method TEXT NOT NULL DEFAULT ''"
   ]) {
     try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
   }
@@ -676,7 +677,7 @@ function cleanCompetition(input) {
 
   for (const field of ["theme", "description", "prize", "rules",
                        "image_url", "gallery_images", "prize_icons", "draw_date",
-                       "eligible_territories", "free_entry_method", "free_entry_instructions"]) {
+                       "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
@@ -1356,6 +1357,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cTerritories">Eligible territories</label><input id="cTerritories" maxlength="300" placeholder="Specify eligible countries / regions"></div>
   <div class="field"><label for="cFreeMethod">Free-entry method</label><input id="cFreeMethod" maxlength="120" placeholder="Approved free-entry route"></div>
   <div class="field full"><label for="cFreeInstructions">Free-entry instructions</label><textarea id="cFreeInstructions" maxlength="2000" placeholder="Enter the actual approved steps, address and deadline. Do not use a placeholder."></textarea></div>
+  <div class="field full"><label for="cDrawMethod">Draw method</label><textarea id="cDrawMethod" maxlength="1000" placeholder="Describe the actual approved, auditable draw process. Do not claim technical features that are not built and tested."></textarea></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
   <div class="field"><label>Tickets sold</label><input value="Calculated from the ticket register" disabled></div>
   <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
@@ -2484,6 +2486,7 @@ function openComp(c,duplicate=false){
  $("cDrawDate").value=duplicate?"":toDateInput(c?.draw_date);
  $("cMinimumAge").value=c?.minimum_age??18;$("cTerritories").value=c?.eligible_territories||"";
  $("cFreeMethod").value=c?.free_entry_method||"";$("cFreeInstructions").value=c?.free_entry_instructions||"";
+ $("cDrawMethod").value=c?.draw_method||"";
  $("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
@@ -2515,7 +2518,7 @@ function competitionDraftFromForm(){
  const markers=readPrizeIcons(),cashTierCheck=readCashPrizeTiers();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,
- ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),draw_date:value("cDrawDate"),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),status:value("cStatus"),
+ ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),draw_date:value("cDrawDate"),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),draw_method:value("cDrawMethod").trim(),status:value("cStatus"),
  image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
  extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
  payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
