@@ -138,3 +138,17 @@ Before the customer journey is considered rehearsed, complete end-to-end practic
 6. Competition becoming unavailable or sold out during checkout.
 7. Order history and admin practice activity reporting.
 8. Confirmation that no live customer, order, payment, ticket, revenue or prize record changed.
+
+
+## 10. Transactional email implementation decision — Resend
+
+Resend is the first provider adapter for customer verification and password-reset messages. The Worker uses the REST API directly; no SDK or extra runtime dependency is required.
+
+- Use a dedicated **Sending access** API key, restricted to the verified Paws & Prizes sending domain where the provider permits it. Do not use a full-access key.
+- Store the key only as the Cloudflare Worker secret `RESEND_API_KEY`. Never commit it to GitHub, browser code, logs, or D1.
+- Configure `CUSTOMER_EMAIL_FROM` as a sender address on the verified domain and `PUBLIC_SITE_URL` as the canonical HTTPS customer-facing site origin.
+- Verify the sending domain and its required DNS records before enabling registration or password recovery.
+- The free Resend plan currently advertises 3,000 emails per month with a 100-email daily limit; check the provider's live pricing and sending limits before launch.
+- Verification and password-reset emails use distinct templates and idempotency keys. The API adapter fails closed if its key or sender is missing and never exposes provider error bodies to customers.
+- Do not enable live registration until the Worker secrets, verified domain, actual delivery, expiry, replay, bounce and provider-outage behaviour have been tested.
+- Resend is an email delivery provider only. It does not replace the Paws & Prizes customer database, consent records, privacy processes or security controls.
