@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import worker from "../src/index.js";
+import { demoControl } from "../src/demo-business.js";
+
+// Exercise the real Worker routes against a private in-memory SQLite database.
+// This never connects to Cloudflare, sends payments or touches live data.
+class SQLiteStatement {
+  constructor(db, sql) { this.db=db; this.sql=sql; this.values=[]; }
+  bind(...values) { this.values=values; return this; }
+  async run() {
+    const result=this.db.sqlite.prepare(this.sql).run(...this.values);
+    return {meta:{changes:Number(result.changes),last_row_id:Number(result.lastInsertRowid||0)}};
+  }
+  async all() { return {results:this.db.sqlite.prepare(this.sql).all(...this.values)}; }
+  async first(column) {
+    const row=this.db.sqlite.prepare(this.sql).get(...this.values)||null;
+    return column&&row?row[column]:row;
+  }
+}
+class SQLiteD1 {
+  constructor() { this.sqlite=new DatabaseSync(":memory:"); }
+  prepare(sql) { return new SQLiteStatement(this,sql); }
+  async batch(statements) {
+    this.sqlite.exec("BEGIN");
+    try {
+      const results=[];
+      for(const statement of statements) results.push(await statement.run());
+      this.sqlite.exec("COMMIT");
+      return results;
+    } catch(error) {
+      this.sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  close() { this.sqlite.close(); }
+}
+function b64(bytes) {
+  let binary="";
+  for(const byte of bytes) binary+=String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+}
+async function hashToken(token) {
+  return b64(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))));
+}
+async function call(env,path,{method="GET",cookie="",body}={}) {
+  const headers={};
+  if(cookie) headers.Cookie=cookie;
+  if(body!==undefined) headers["Content-Type"]="application/json";
+  return worker.fetch(new Request("https://pawsandprizes.test"+path,{
+    method,headers,body:body===undefined?undefined:JSON.stringify(body)
+  }),env);
+}
+
+const db=new SQLiteD1(), env={DB:db};
+try {
+  // Initialisation plus authentication boundary.
+  const denied=await call(env,"/api/test/shop");
+  assert.equal(denied.status,401,"Private shop API must reject signed-out visitors");
+
+  await demoControl(db,"pause",null);
+  await db.prepare(`INSERT INTO pp_demo_competitions
+    (competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json)
+    VALUES(?,?,?,?,?,?,?,?,?)`)
+    .bind("private-checkout-test","Private checkout test","£10 cash",10,1,10,
+      "owner_approved_demo","2026-12-28T11:00:00.000Z",JSON.stringify({totalPrizeCost:10})).run();
+
+  const member=await db.prepare(`INSERT INTO test_members
+    (email,display_name,password_hash,password_salt,status,age_confirmed_at)
+    VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)`)
+    .bind("tester@example.test","Test Member","not-used","not-used","active").run();
+  const memberId=Number(member.meta.last_row_id);
+  await db.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(memberId).run();
+  await db.prepare(`INSERT INTO test_wallet_transactions
+    (member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key)
+    VALUES(?,'demo_credit',10000,10000,'Welcome test credits','test-welcome')`).bind(memberId).run();
+
+  const token=b64(crypto.getRandomValues(new Uint8Array(32)));
+  await db.prepare("INSERT INTO test_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)")
+    .bind(await hashToken(token),memberId,Math.floor(Date.now()/1000)+3600).run();
+  const cookie="pp_test_session="+token;
+
+  const shop=await call(env,"/api/test/shop",{cookie});
+  assert.equal(shop.status,200,"Signed-in tester should see the private shop");
+  const shopData=await shop.json();
+  assert.equal(shopData.competitions.length,1,"Only the approved demo competition should be listed");
+  assert.equal(shopData.competitions[0].tickets_remaining,10);
+
+  const checkout=await call(env,"/api/test/checkout",{
+    method:"POST",cookie,body:{competition_key:"private-checkout-test",quantity:3}
+  });
+  assert.equal(checkout.status,201,"Valid fictional-credit checkout should succeed");
+  const order=await checkout.json();
+  assert.equal(order.quantity,3);
+  assert.equal(order.ticket_numbers.length,3);
+  assert.equal(new Set(order.ticket_numbers).size,3,"Tickets in one order must be unique");
+  assert.equal(order.amount_pence,300);
+  assert.equal(order.balance_after_pence,9700);
+
+  const balance=await db.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(memberId).first();
+  assert.equal(balance.balance_pence,9700,"Wallet must be debited by the exact fictional amount");
+  const ledger=await db.prepare("SELECT COUNT(*) AS n FROM test_wallet_transactions WHERE member_id=?").bind(memberId).first();
+  assert.equal(ledger.n,2,"Successful checkout must add one debit ledger entry");
+  const entryCount=await db.prepare("SELECT COUNT(*) AS n FROM test_demo_entries WHERE competition_key=?").bind("private-checkout-test").first();
+  assert.equal(entryCount.n,3,"Only successfully purchased tester tickets should be stored");
+
+  const badQuantity=await call(env,"/api/test/checkout",{
+    method:"POST",cookie,body:{competition_key:"private-checkout-test",quantity:21}
+  });
+  assert.equal(badQuantity.status,400,"Checkout must enforce the per-order ticket limit");
+
+  await db.prepare("UPDATE test_wallet_accounts SET balance_pence=50 WHERE member_id=?").bind(memberId).run();
+  const poorWallet=await call(env,"/api/test/checkout",{
+    method:"POST",cookie,body:{competition_key:"private-checkout-test",quantity:1}
+  });
+  assert.equal(poorWallet.status,409,"Checkout must reject insufficient fictional credit");
+  const unchanged=await db.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(memberId).first();
+  assert.equal(unchanged.balance_pence,50,"A rejected checkout must not debit the wallet");
+
+  const history=await call(env,"/api/test/orders",{cookie});
+  assert.equal(history.status,200);
+  const historyData=await history.json();
+  assert.equal(historyData.orders.length,1,"Tester order history should show the completed demo order");
+  assert.equal(historyData.orders[0].ticket_numbers.length,3);
+
+  const adminDenied=await call(env,"/api/admin/private-test/activity",{cookie});
+  assert.equal(adminDenied.status,401,"Tester credentials must not grant owner dashboard access");
+
+  console.log("Private tester checkout integration passed: authentication, approved shop listing, fictional debit, unique tickets, order history, invalid quantity, insufficient balance and owner-only access.");
+} finally {
+  db.close();
+}
