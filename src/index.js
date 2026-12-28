@@ -2643,6 +2643,15 @@ function previewCompetition(){
  $("compPreview").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 $("previewComp").addEventListener("click",previewCompetition);
+$("checkCompetitionCompliance").addEventListener("click",async()=>{
+ const output=$("competitionComplianceResult"),button=$("checkCompetitionCompliance");
+ button.disabled=true;output.textContent="Checking competition details and owner approval records…";
+ try{
+  const report=await api("/api/admin/competitions/compliance-preview",{method:"POST",body:JSON.stringify({competition:competitionDraftFromForm()})});
+  output.innerHTML="<strong>"+(report.blockers.length?"Not ready — "+report.blockers.length+" issue(s)":"Completeness checks passed — external approval still applies")+"</strong><ul>"+report.blockers.map(item=>"<li><strong>"+esc(item.label)+":</strong> "+esc(item.detail)+"</li>").join("")+"</ul><p>"+esc(report.disclaimer)+"</p>";
+ }catch(error){output.textContent=error.message||"Could not complete the check."}
+ finally{button.disabled=false}
+});
 updateCompetitionPricingAdvice();
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -2804,7 +2813,8 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),
+  legal_operator_name:value("sLegalName").trim(),legal_contact_address:value("sLegalAddress").trim(),legal_review_approved:String($("sLegalApproved").checked),legal_template_version:value("sLegalVersion").trim(),legal_review_reference:value("sLegalReference").trim(),payment_provider_approved:String($("sProviderApproved").checked),payment_provider_name:value("sProviderName").trim(),payment_provider_reference:value("sProviderReference").trim(),free_route_equal_chance:String($("sFreeParity").checked),privacy_notice_ready:String($("sPrivacyReady").checked),complaints_process_ready:String($("sComplaintsReady").checked),player_protection_ready:String($("sProtectionReady").checked),prize_funding_confirmed:String($("sPrizeFunding").checked)};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
