@@ -440,8 +440,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
     const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
-    let compFinancial={};try{compFinancial=JSON.parse(comp.financial_json||"{}")}catch{}
-    const compOperatingBudget=Math.max(0,Number(compFinancial.assumptions?.operating??84));
     // Spread each cycle's fictional customer baskets across every approved
     // competition instead of exhausting the first competition before the next.
     // Queue writes and send them to D1 in bounded batches: one request per
@@ -489,7 +487,6 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       }
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
       cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
-      ops=Number((ops+quantity*(compOperatingBudget/Math.max(1,Number(comp.ticket_limit||1)))).toFixed(2));
     }
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
@@ -518,8 +515,13 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     db.prepare("SELECT COUNT(*) AS allocated_tickets FROM pp_demo_entries").first(),
     db.prepare("SELECT COALESCE(SUM(o.ticket_quantity*((c.prize_value+COALESCE(i.total_prize_value,0))/NULLIF(c.ticket_limit,0))),0) AS committed FROM pp_demo_orders o JOIN pp_demo_competitions c ON c.competition_key=o.competition_key LEFT JOIN (SELECT competition_key,SUM(prize_value) AS total_prize_value FROM pp_demo_instant_wins GROUP BY competition_key) i ON i.competition_key=c.competition_key WHERE o.status='paid_demo'").first(),
     db.prepare("SELECT COALESCE(SUM(amount),0) AS paid FROM (SELECT c.prize_value AS amount FROM pp_demo_winners w JOIN pp_demo_competitions c ON c.competition_key=w.competition_key WHERE w.fulfilment_status='mock_delivered' UNION ALL SELECT prize_value AS amount FROM pp_demo_instant_wins WHERE status='won' AND fulfilment_status='mock_delivered')").first()
+ ,
+    db.prepare("SELECT c.competition_key,c.ticket_limit,c.financial_json,COUNT(e.id) AS tickets_sold FROM pp_demo_competitions c LEFT JOIN pp_demo_entries e ON e.competition_key=c.competition_key GROUP BY c.competition_key").all()
   ]);
   const sales=Number(Number(cumulativeOrders?.revenue||0).toFixed(2));
+  const previousOperatingCosts=Number(s.operatingCosts||0);
+  const cumulativeOperatingCosts=Number((operatingRows.results||[]).reduce((total,row)=>{let plan={};try{plan=JSON.parse(row.financial_json||"{}")}catch{}const budget=Math.max(0,Number(plan.assumptions?.operating??84));const limit=Math.max(1,Number(row.ticket_limit||1));return total+budget*Math.min(1,Number(row.tickets_sold||0)/limit)},0).toFixed(2));
+  ops=Number((cumulativeOperatingCosts-previousOperatingCosts).toFixed(2));
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
   const fees=Number((sales*.015+Number(cumulativeOrders?.order_count||0)*.20).toFixed(2));
   const cycleFees=Number((cycleTicketRevenue*.015+actualOrders*.20).toFixed(2));
@@ -527,7 +529,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   s.orders=Number(cumulativeOrders?.order_count||0);s.ticketEntries=Number(cumulativeEntries?.allocated_tickets||0);
   s.sales=sales;s.paymentFees=fees;
   s.adSpend=Number((Number(s.adSpend||0)+ads).toFixed(2));
-  s.operatingCosts=Number((Number(s.operatingCosts||0)+ops).toFixed(2));
+  s.operatingCosts=cumulativeOperatingCosts;
   s.prizesPaid=Number(Number(paidPrizeRow?.paid||0).toFixed(2));
   s.prizeReserve=Math.max(0,Number((Number(prizeCommitmentRow?.committed||0)-s.prizesPaid).toFixed(2)));
   // Paw Fund is 5% of the business's cumulative positive profit, not 5% of
