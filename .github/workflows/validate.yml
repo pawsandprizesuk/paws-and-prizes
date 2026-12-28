@@ -4,12 +4,14 @@ on:
   pull_request:
     branches:
       - main
+      - fix/demo-order-reconciliation
   push:
     branches:
       - main
       - feature/ai-workforce-foundation
       - feature/iphone-hq-creative-studio
       - feature/robot-controls-winner-withdrawals
+      - test/demo-reconciliation-guards
 
 permissions:
   contents: read
