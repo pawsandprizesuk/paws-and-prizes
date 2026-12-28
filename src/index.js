@@ -437,11 +437,21 @@ async function initializeTables(env) {
       customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
       request_type TEXT NOT NULL CHECK(request_type IN ('access','rectification','erasure','restriction','portability','objection')),
       status TEXT NOT NULL DEFAULT 'received' CHECK(status IN ('received','in_review','awaiting_customer','completed','declined')),
+      customer_message TEXT NOT NULL DEFAULT '',
+      admin_response TEXT NOT NULL DEFAULT '',
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       completed_at TEXT,
       restricted_staff_notes TEXT NOT NULL DEFAULT ''
     )
   `).run();
+  for (const column of [
+    "customer_message TEXT NOT NULL DEFAULT ''",
+    "admin_response TEXT NOT NULL DEFAULT ''",
+    "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE customer_privacy_requests ADD COLUMN " + column).run(); } catch {}
+  }
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_auth_rate_limits (
       bucket_hash TEXT PRIMARY KEY,
