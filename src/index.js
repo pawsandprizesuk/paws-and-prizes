@@ -2709,7 +2709,7 @@ function renderSocialPosts(){
  if(prior&&competitions.some(c=>String(c.id)===prior))select.value=prior;
  if(!select.options.length)select.innerHTML='<option value="">Create a competition draft first</option>';
  if(!socialPosts.length){host.innerHTML='<div class="empty">No promotion drafts yet. Choose a competition above and prepare Facebook and Instagram captions.</div>';return;}
- host.innerHTML='<table><thead><tr><th>Platform / competition</th><th>Caption</th><th>Planned time</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+socialPosts.map(p=>'<tr><td><strong>'+esc(p.platform)+'</strong><div class="small">'+esc(p.competition_title||("Competition #"+p.competition_id))+'</div></td><td><textarea data-social-caption="'+p.id+'" maxlength="5000">'+esc(p.caption)+'</textarea></td><td><input type="datetime-local" data-social-time="'+p.id+'" value="'+esc(p.scheduled_for||"")+'"></td><td>'+esc(String(p.status||"draft").replaceAll("_"," "))+'</td><td><button class="btn" data-social-save="'+p.id+'">Save</button> <button class="btn" data-social-approve="'+p.id+'" '+(p.status==="draft"?"":"disabled")+'>Approve draft</button> <button class="btn" data-social-cancel="'+p.id+'" '+(["cancelled","published"].includes(p.status)?"disabled":"")+'>Cancel</button></td></tr>').join("")+'</tbody></table><p class="small">Approval does not publish anything. Posts remain queued until the Meta connection and server-side publishing checks are live.</p>';
+ host.innerHTML='<table><thead><tr><th>Platform / competition</th><th>Caption</th><th>Planned time</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+socialPosts.map(p=>'<tr><td><strong>'+esc(p.platform)+'</strong><div class="small">'+esc(p.competition_title||("Competition #"+p.competition_id))+'</div></td><td><textarea data-social-caption="'+p.id+'" maxlength="5000">'+esc(p.caption)+'</textarea></td><td><input type="datetime-local" data-social-time="'+p.id+'" value="'+esc(p.scheduled_for||"")+'"></td><td>'+esc(String(p.status||"draft").replaceAll("_"," "))+'</td><td><button class="btn" data-social-save="'+p.id+'">Save</button> <button class="btn" data-social-approve="'+p.id+'" '+(p.status==="draft"&&p.competition_status==="live"&&ownerSettings.site_mode==="live"?"":"disabled")+'>Approve draft</button> <button class="btn" data-social-cancel="'+p.id+'" '+(["cancelled","published"].includes(p.status)?"disabled":"")+'>Cancel</button></td></tr>').join("")+'</tbody></table><p class="small">Approval does not publish anything. Posts remain queued until the Meta connection and server-side publishing checks are live.</p>';
 }
 async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
@@ -4453,7 +4453,7 @@ export default {
 
         if (adminSocialPosts) {
           if(method==="GET"){
-            const rows=await env.DB.prepare("SELECT q.*,c.title AS competition_title FROM social_post_queue q LEFT JOIN competitions c ON c.id=q.competition_id ORDER BY q.id DESC LIMIT 100").all();
+            const rows=await env.DB.prepare("SELECT q.*,c.title AS competition_title,c.status AS competition_status FROM social_post_queue q LEFT JOIN competitions c ON c.id=q.competition_id ORDER BY q.id DESC LIMIT 100").all();
             return json(rows.results||[]);
           }
           if(method==="POST"){
