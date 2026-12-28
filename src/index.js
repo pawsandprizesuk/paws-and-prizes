@@ -3955,13 +3955,14 @@ export default {
             const c=await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(cid).first();
             if(!c||c.status!=="closed")return json({error:"Close the competition before running the draw."},400);
             if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"A draw has already been recorded. A second draw is blocked."},409);
+            await env.DB.prepare("INSERT OR IGNORE INTO competition_draw_locks (competition_id,locked_at,lock_token) VALUES (?,?,?)").bind(cid,new Date().toISOString(),crypto.randomUUID()).run();
             const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference,entry_source,postal_entry_id FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
-            if(!entries.length)return json({error:"No eligible entries have been recorded."},400);
-            if(Number(c.tickets_sold)!==entries.length)return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);
+            if(!entries.length){await env.DB.prepare("DELETE FROM competition_draw_locks WHERE competition_id=?").bind(cid).run();return json({error:"No eligible entries have been recorded."},400);}
+            if(Number(c.tickets_sold)!==entries.length){await env.DB.prepare("DELETE FROM competition_draw_locks WHERE competition_id=?").bind(cid).run();return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);}
             let prizes=[];try{prizes=JSON.parse(c.prize_icons||"[]")}catch{}
             if(!Array.isArray(prizes)||!prizes.length)prizes=[{rank:1,emoji:"🏆",label:"Main prize"}];
             prizes=prizes.slice(0,10).sort((a,b)=>Number(a.rank)-Number(b.rank));
-            if(entries.length<prizes.length)return json({error:"There are fewer eligible tickets than prize ranks."},400);
+            if(entries.length<prizes.length){await env.DB.prepare("DELETE FROM competition_draw_locks WHERE competition_id=?").bind(cid).run();return json({error:"There are fewer eligible tickets than prize ranks."},400);}
             const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference,entry_source:e.entry_source||"paid",postal_entry_id:e.postal_entry_id||null})));
             const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(snapshot));
             const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
