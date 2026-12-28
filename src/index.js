@@ -2692,7 +2692,7 @@ document.addEventListener("click",function(event){
 function renderOwnerApprovals(){
  const pendingCompetitions=competitions.filter(c=>String(c.status||"").toLowerCase()==="draft").length;
  const pendingApplications=applications.filter(a=>!["approved","rejected","paid","closed","completed"].includes(String(a.status||"new").toLowerCase())).length;
- const manualPayouts=payouts.filter(p=>String(p.status||"").toLowerCase()==="manual_review"||Number(p.amount||0)>1000&&String(p.status||"").toLowerCase()!=="paid").length;
+ const manualPayouts=payouts.filter(p=>{const status=String(p.status||"").toLowerCase();return status==="manual_review"||(Number(p.amount||0)>1000&&!["paid","rejected"].includes(status));}).length;
  const privacyItems=privacyRequests.filter(p=>!["completed","closed","rejected"].includes(String(p.status||"received").toLowerCase())).length;
  const rows=[
   {title:"Competition drafts",count:pendingCompetitions,desc:"Check prize details, ticket figures, rules and customer-facing preview.",view:"competitions",action:"Review competitions"},
