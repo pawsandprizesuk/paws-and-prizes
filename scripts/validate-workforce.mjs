@@ -96,6 +96,8 @@ for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfi
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 const cashTierParser = workerSource.match(/function readCashPrizeTiers\(\)\s*\{[\s\S]*?\n\}/)?.[0] || ""; 
 assert.ok(cashTierParser.includes("amount=Math.floor(enteredAmount)") && cashTierParser.includes("amount<1"), "Cash prize tiers must round down to whole pounds and reject values below £1 after rounding.");
+assert.ok(workerSource.includes("const extraPrize=Math.floor(Math.max(0,Number(value(\"cExtraPrizeCost\")||0)))") && workerSource.includes("cashTierCheck.tiers.map(t=>t.count+\" x £\"+t.amount)"), "Additional cash prizes and saved prize tiers must use the same whole-pound amounts shown in the forecast.");
+assert.ok(workerSource.includes("average_tickets_per_order < 1") && workerSource.includes("average_tickets_per_order:Math.max(1,Number(value(\"cAverageOrder\")||1))"), "Average tickets per order must be at least one in both the form and server validation.");
 for (const indexName of [
   "idx_finance_transactions_date_id",
   "idx_finance_pot_movements_date_id",
