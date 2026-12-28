@@ -369,6 +369,49 @@ async function initializeTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  for (const column of [
+    "amount_pence INTEGER NOT NULL DEFAULT 0",
+    "currency TEXT NOT NULL DEFAULT 'GBP'",
+    "ticket_quantity INTEGER NOT NULL DEFAULT 0",
+    "idempotency_key TEXT NOT NULL DEFAULT ''",
+    "payment_status TEXT NOT NULL DEFAULT 'created'",
+    "paid_at TEXT"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE customer_orders ADD COLUMN " + column).run(); } catch {}
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS payment_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      provider_session_id TEXT NOT NULL DEFAULT '',
+      provider_payment_id TEXT NOT NULL DEFAULT '',
+      amount_pence INTEGER NOT NULL CHECK(amount_pence > 0),
+      currency TEXT NOT NULL DEFAULT 'GBP' CHECK(currency='GBP'),
+      status TEXT NOT NULL DEFAULT 'created' CHECK(status IN ('created','pending','succeeded','failed','cancelled','refunded','disputed')),
+      failure_code TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payment_attempts_order ON payment_attempts(order_id,id DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS payment_webhook_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL,
+      provider_event_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      payload_hash TEXT NOT NULL,
+      processing_status TEXT NOT NULL DEFAULT 'received' CHECK(processing_status IN ('received','processed','ignored','failed')),
+      failure_reason TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      processed_at TEXT,
+      UNIQUE(provider,provider_event_id)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payment_webhook_status ON payment_webhook_events(processing_status,received_at)").run();
+
   const winnerColumns = await env.DB.prepare("PRAGMA table_info(competition_winners)").all();
   const winnerColumnNames = new Set((winnerColumns.results || []).map(column => column.name));
   if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await env.DB.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
