@@ -79,11 +79,10 @@ All routes require rate limits appropriate to the operation, strict request vali
 
 ## 5. Transactional email boundary
 
-No email provider/domain configuration has been selected or verified yet. Therefore:
-- Build templates and a provider-neutral sending interface.
-- Queue messages with unique idempotency keys and bounded retry behaviour.
-- Keep delivery status, provider message ID, attempt count and safe failure reason.
-- Do not claim verification, password reset or transactional email works end-to-end until a provider is selected, credentials are configured as secrets, sending domain is verified, and delivery/bounce/retry tests pass.
+A Resend sending adapter and verification/password-reset templates are present in development, but no API key, verified sender domain or delivery configuration has been set up or tested. Therefore:
+- Configure a restricted Resend API key and a sender on the verified Paws & Prizes domain only after the business email/domain is ready.
+- Add a durable outbox with unique idempotency keys, bounded retry/backoff, delivery status, provider message ID, attempt count and safe failure reason.
+- Do not claim verification, password reset or transactional email works end-to-end until credentials are configured as secrets, the sending domain is verified, and delivery/bounce/retry/provider-outage tests pass.
 - Never place a verification token in logs or admin activity descriptions.
 
 ## 6. Required security tests
