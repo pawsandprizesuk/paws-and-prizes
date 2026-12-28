@@ -10,6 +10,9 @@ function loadFunction(name){
 }
 const calculateDemoPaymentFees=loadFunction("calculateDemoPaymentFees");
 const calculateDemoPawFund=loadFunction("calculateDemoPawFund");
+assert.ok(source.includes("financeSettingsRows"),"Competition reports must load the saved finance assumptions.");
+assert.ok(source.includes("fees=calculateDemoPaymentFees(revenue,ordersCount,financeFeePercent,financeOrderFee)"),"Competition reports must use the same configurable payment-fee helper.");
+assert.ok(source.includes("pawFund=calculateDemoPawFund(beforePaw,financePawRate)"),"Competition reports must use the shared Paw Fund percentage.");
 
 assert.equal(calculateDemoPaymentFees(100,2),1.90);
 assert.equal(calculateDemoPaymentFees(100,2,2,0.25),2.50);
