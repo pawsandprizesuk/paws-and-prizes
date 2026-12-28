@@ -2353,20 +2353,22 @@ function updateCompetitionPricingAdvice(){
  const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0));
  const feePercent=Number(value("cFeeRate")||0),orderFee=Math.max(0,Number(value("cOrderFee")||0));
  const averagePerOrder=Math.max(1,Math.floor(Number(value("cAverageOrder")||1)));
- const pawPercent=Number(value("cPawRate")||0),targetMarginPercent=Number(value("cTargetMargin")||0),targetSalesPercent=Number(value("cTargetSales")||50);
- const feeRate=Math.max(0,feePercent)/100,pawRate=Math.max(0,pawPercent)/100;
+ const pawPercent=Number(value("cPawRate")||0),taxPercent=Math.max(0,Number(ownerSettings.corporation_tax_reserve_percent??0)),targetMarginPercent=Number(value("cTargetMargin")||0),targetSalesPercent=Number(value("cTargetSales")||50);
+ const feeRate=Math.max(0,feePercent)/100,pawRate=Math.max(0,pawPercent)/100,taxRate=Math.min(100,taxPercent)/100;
  const targetMargin=Math.max(0,targetMarginPercent)/100,targetSales=Math.min(1,Math.max(.01,targetSalesPercent/100));
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
- if(feePercent<0||feePercent>=100||pawPercent<0||pawPercent>100||targetMarginPercent<0||targetMarginPercent>=100||targetSalesPercent<=0||targetSalesPercent>100){
-  panel.innerHTML="<strong>Competition safety check</strong><p class='error'>Check the percentages: payment fees must be from 0% to under 100%, Paw Fund from 0% to 100%, target surplus from 0% to under 100%, and target sales from above 0% to 100%.</p>";return;
+ if(feePercent<0||feePercent>=100||pawPercent<0||pawPercent>100||taxPercent>100||targetMarginPercent<0||targetMarginPercent>=100||targetSalesPercent<=0||targetSalesPercent>100){
+  panel.innerHTML="<strong>Competition safety check</strong><p class='error'>Check the percentages: payment fees must be from 0% to under 100%, tax reserve and Paw Fund from 0% to 100%, target surplus from 0% to under 100%, and target sales from above 0% to 100%.</p>";return;
  }
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
-  const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
-  const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
-  return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
+  const beforeTax=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
+  const taxReserve=Number((Math.max(0,beforeTax)*taxRate).toFixed(2));
+  const afterTax=Number((beforeTax-taxReserve).toFixed(2));
+  const paw=Number((Math.max(0,afterTax)*pawRate).toFixed(2));
+  return {sold,revenue,fees,taxReserve,paw,profit:Number((beforeTax-taxReserve-paw).toFixed(2))};
  }
  const soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
  const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
@@ -2376,10 +2378,10 @@ function updateCompetitionPricingAdvice(){
  const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
  let low=0,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
- const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
+ const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.taxReserve)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
  const advice=recommended?(targetMargin>0?"Suggested ticket price: "+fmt(recommended)+" to aim for a "+targetMarginPercent.toFixed(1)+"% estimated surplus at "+targetSalesPercent.toFixed(0)+"% sold.":"Suggested ticket price: "+fmt(recommended)+" to cover the entered costs at "+targetSalesPercent.toFixed(0)+"% sold (before excluded tax and liabilities)."):"No suggested price can meet that target with the current fee and surplus assumptions. Reduce the target or review the prize budget and costs.";
  const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Payment fees</th><th>Paw Fund</th><th>Estimated surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", optional paid advertising "+fmt(marketing)+", other operating costs "+fmt(operating)+", estimated payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. Replace payment-fee estimates with your chosen provider's actual rates. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. This is not final net profit or a guarantee.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Payment fees</th><th>Tax reserve</th><th>Paw Fund</th><th>Estimated net</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", optional paid advertising "+fmt(marketing)+", other operating costs "+fmt(operating)+", estimated payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)"+(taxRate*100).toFixed(1)+"% tax reserve placeholder before the Paw Fund, which is calculated on positive after-tax profit at "+(pawRate*100).toFixed(1)+"%. Replace payment-fee estimates with your chosen provider's actual rates. VAT, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. The tax reserve is only a planning assumption, not a Corporation Tax calculation. This is not final net profit or a guarantee.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
 $("cCashTiers").addEventListener("input",()=>{autoPrizeMixEnabled=false;updateCashPrizeTierTotal();});
