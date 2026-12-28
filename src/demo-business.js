@@ -470,10 +470,10 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   const prizes=Number(cyclePrizeAccrual.toFixed(2));
   if(actualTickets===0) orders=0;
   const registrations=orders;
-  let feePercent=1.5,perOrderFee=0.20;
+  let feePercent=1.5,perOrderFee=0.20,configured={};
   try{
     const settings=await db.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('default_comp_fee_rate','default_comp_order_fee','paw_fund_percent')").all();
-    const configured=Object.fromEntries((settings.results||[]).map(row=>[row.setting_key,Number(row.setting_value)]));
+    configured=Object.fromEntries((settings.results||[]).map(row=>[row.setting_key,Number(row.setting_value)]));
     if(Number.isFinite(configured.default_comp_fee_rate)&&configured.default_comp_fee_rate>=0&&configured.default_comp_fee_rate<100)feePercent=configured.default_comp_fee_rate;
     if(Number.isFinite(configured.default_comp_order_fee)&&configured.default_comp_order_fee>=0)perOrderFee=configured.default_comp_order_fee;
   }catch(error){if(!/no such table/i.test(error?.message||String(error)))throw error;}
