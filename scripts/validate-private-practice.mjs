@@ -68,6 +68,26 @@ assert.ok(demo.includes("pp_demo_tasks") && demo.includes("pp_demo_events") &&
   demo.includes("robot_handoff") && registry.includes("export const ROBOT_ROLES"),
   "Robot tasks, handoffs and role definitions must be present for auditable simulator activity.");
 
+const socialPack = demo.slice(demo.indexOf("async function createSocialPack"), demo.indexOf("async function ensureNextCompetitionDraft"));
+assert.ok(socialPack.includes("Facebook") && socialPack.includes("Instagram") &&
+  socialPack.includes("TikTok") && socialPack.includes("YouTube") &&
+  socialPack.includes("awaiting_content_approval") && socialPack.includes("approval_requested"),
+  "Social robot must create four channel-specific mock posts and send them for owner approval, never publish live.");
+const competitionDraft = demo.slice(demo.indexOf("async function createCompetitionDraft"), demo.indexOf("async function createSocialPack"));
+assert.ok(competitionDraft.includes("awaiting_owner_review") && competitionDraft.includes("pp_demo_approvals"),
+  "Competition robot must create a draft and approval request, not publish a competition itself.");
+assert.ok(demo.includes("const work = [") && demo.includes('"ticket_engine"') &&
+  demo.includes('"payment_reconciliation"') && demo.includes('"draw_integrity"') &&
+  demo.includes('"prize_fulfilment"') && demo.includes('"privacy"') &&
+  demo.includes('"reporting"'),
+  "The simulator must create auditable work records for the key operating teams.");
+assert.ok(demo.includes('INSERT OR IGNORE INTO pp_demo_tasks') && demo.includes('await db.batch(taskWrites)'),
+  "Robot work must be written to the demo task register in bounded batches.");
+assert.ok(demo.includes("finance-loss-recovery") && demo.includes("Negative simulated operating result detected"),
+  "Finance robot must open a recovery task and alert when simulated trading falls below break-even.");
+assert.ok(demo.includes("pp_demo_campaign_posts") && demo.includes("Four platform-specific social drafts are ready for your approval"),
+  "Marketing/social work must produce actual mock-post records and an owner approval hand-off.");
+
 assert.ok(worker.includes('path === "/api/demo-competitions" && method === "GET"') &&
   worker.includes("Read-only demo storefront feed"),
   "Demo storefront feed must remain read-only.");
