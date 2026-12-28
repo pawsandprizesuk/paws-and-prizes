@@ -1688,11 +1688,7 @@ function renderHealth(){
  });
  const awaiting=orders.filter(o=>["awaiting_payment","manual_check"].includes(o.status));
  if(awaiting.length)issues.push(["warning","Customer orders",awaiting.length+" order record(s) still need payment review or a status update."]);
- const fundPercent=num(ownerSettings.paw_fund_percent??5);
- const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
- const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const afterTax=Math.max(0,income-expenses)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
- const estimated=afterTax*fundPercent/100;
+ const estimated=ownerFinanceSummary().pawFund;
  const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
  if(estimated>fundPaid)issues.push(["info","Paw Fund", "Estimated allocation is "+money(estimated)+". Recorded Paw Fund payments are "+money(fundPaid)+". Check whether a transfer is due and record it only once made."]);
  if(!transactions.length)issues.push(["warning","Finances","No finance transactions are recorded. Enter costs and income, then reconcile against actual provider and bank records."]);
@@ -1790,6 +1786,18 @@ function prizeCommitmentData(){
   return {competition:c,planned,paid,outstanding:isDraft?0:Math.max(0,planned-paid),isDraft};
  });
 }
+function ownerFinanceSummary(){
+ const category=t=>String(t.category||"").trim().toLowerCase();
+ const income=transactions.filter(t=>t.type==="income"&&category(t)!=="vat collected").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=transactions.filter(t=>t.type==="expense"&&!["vat payment","corporation tax payment","tax provision","paw fund payment","prize reserve"].includes(category(t))).reduce((n,t)=>n+num(t.amount),0);
+ const prizeOutstanding=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0);
+ const profitBeforeTax=income-expenses-prizeOutstanding;
+ const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const taxProvision=Math.max(0,profitBeforeTax)*rate("corporation_tax_reserve_percent");
+ const profitAfterTax=Math.max(0,profitBeforeTax-taxProvision);
+ const pawFund=profitAfterTax*rate("paw_fund_percent");
+ return {income,expenses,prizeOutstanding,profitBeforeTax,taxProvision,profitAfterTax,pawFund,retained:profitAfterTax-pawFund};
+}
 const POT_NAMES={prize:"Prize reserve",vat:"VAT reserve",operating:"Operating expenses",payroll:"Staff and payroll",corporation_tax:"Corporation tax",paw_fund:"Paw Fund",retained_profit:"Remaining company funds"};
 function renderPotLedger(){
  const keys=Object.keys(POT_NAMES);
@@ -1873,14 +1881,11 @@ function renderDailyProfit(){
 }
 function renderMoneyPots(){
  renderDailyProfit();
- const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
- const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
- const prize=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
- const taxableEstimate=Math.max(0,income-expenses);
- const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
- const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
- const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
+ const finance=ownerFinanceSummary();
+ const income=finance.income,rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const prize=finance.prizeOutstanding,vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
+ const tax=finance.taxProvision,fund=finance.pawFund;
+ const remaining=Math.max(0,finance.retained-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
 async function loadBusinessIntelligence(){
@@ -2070,12 +2075,8 @@ function render(){
  const sold=competitions.reduce((s,c)=>s+num(c.tickets_sold),0);
  const prize=competitions.reduce((s,c)=>s+num(c.prize_value),0);
  const live=competitions.filter(c=>c.status==="live").length;
- const income=transactions.filter(t=>t.type==="income").reduce((s,t)=>s+num(t.amount),0);
- const expenses=transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+num(t.amount),0);
- const profit=income-expenses;
- const allocationRate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
- const estimatedAfterTax=Math.max(0,profit)*(1-allocationRate("corporation_tax_reserve_percent"));
- const fund=estimatedAfterTax*allocationRate("paw_fund_percent");
+ const finance=ownerFinanceSummary();
+ const income=finance.income,expenses=finance.expenses,profit=finance.profitBeforeTax,fund=finance.pawFund;
  $("mTurnover").textContent=money(turnover);$("mIncome").textContent=money(income);
  $("mExpenses").textContent=money(expenses);$("mProfit").textContent=money(profit);
  $("mTickets").textContent=sold.toLocaleString("en-GB");$("mLive").textContent=live;
@@ -2092,7 +2093,7 @@ function render(){
  $("applications").innerHTML=applicationTable(applications);renderFundPayments();
  $("ticketTable").innerHTML=compTable(competitions);renderWinners();renderGrowthPlanner();
  $("reportComps").innerHTML=compTable(competitions);
- $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
+ $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Outstanding prize commitments: <strong>"+money(finance.prizeOutstanding)+"</strong></p><p>Provisional tax reserve: <strong>"+money(finance.taxProvision)+"</strong></p><p>Estimated Paw Fund allocation: <strong>"+money(fund)+"</strong></p><p class="small">*VAT collected/payments, tax settlements and Paw Fund payments are excluded from ordinary profit and must still be reconciled separately.</p>";
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
  $("loadMessage").className="notice";
 }
