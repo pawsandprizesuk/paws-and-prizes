@@ -3064,7 +3064,7 @@ export default {
           if(occupied.size/limit>.7){
             const available=[];
             for(let n=1;n<=limit;n++)if(!occupied.has(n))available.push(n);
-            for(let i=available.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+            for(let i=available.length-1;i>0;i--){const bound=i+1,ceiling=Math.floor(0x100000000/bound)*bound;let random;do{random=crypto.getRandomValues(new Uint32Array(1))[0]}while(random>=ceiling);const j=random%bound;[available[i],available[j]]=[available[j],available[i]];}
             selected.push(...available.slice(0,item.quantity));
           }else{
             const max=0x100000000,ceiling=Math.floor(max/limit)*limit;
