@@ -2580,8 +2580,8 @@ function openComp(c,duplicate=false){
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);
  $("cDrawDate").value=duplicate?"":toDateInput(c?.draw_date);
  $("cMinimumAge").value=c?.minimum_age??18;$("cTerritories").value=c?.eligible_territories||"";
- $("cFreeMethod").value=c?.free_entry_method||"";$("cFreeInstructions").value=c?.free_entry_instructions||"";
- $("cDrawMethod").value=c?.draw_method||"";
+ $("cFreeMethod").value=c?.free_entry_method||"Postal entry";$("cFreeInstructions").value=c?.free_entry_instructions||"";
+ $("cDrawMethod").value=c?.draw_method||"Server-side Web Crypto random selection with unbiased rejection sampling; winners selected without replacement; entry register locked before draw and SHA-256 entry snapshot retained.";
  $("cEntryLimit").value=c?.entry_limit_per_person??10;
  $("cStatus").value=duplicate?"draft":c?.status||"draft";
 
