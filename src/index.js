@@ -1462,12 +1462,14 @@ th{background:#10243d;color:#91a9c3}
  <div>
  <div class="nav-label">BUSINESS</div>
  <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
+ <a class="nav" href="#view-approvals" data-view="approvals">✓ &nbsp; Owner approvals &amp; tasks</a>
  <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
  <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="/admin/creative-studio">🎨 &nbsp; Creative Studio</a>
  <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition Growth Planner</a>
  <a class="nav" href="#view-social-growth" data-view="social-growth">📱 &nbsp; Social media growth</a>
+ <a class="nav" href="#view-integrations" data-view="integrations">🔌 &nbsp; Connections &amp; automation</a>
  <a class="nav" href="#view-business-intelligence" data-view="business-intelligence">📊 &nbsp; Business Intelligence Centre</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
@@ -1838,6 +1840,27 @@ th{background:#10243d;color:#91a9c3}
   refresh();
  })();
  </script>
+</section>
+
+<section id="view-approvals" class="hidden">
+ <h1>Owner approvals &amp; tasks</h1>
+ <p class="sub">One place to see the business records that may need your attention. Opening a section takes you to its existing controls; this page never bypasses approval checks.</p>
+ <div id="ownerApprovalsGrid" class="grid"></div>
+ <div class="panel"><h2>Robot work awaiting supervision</h2><p>Robot HQ contains the simulator's task queue, hand-offs, alerts and approval requests. Robot recommendations remain separate from real customer activity until the relevant live connections and launch checks are complete.</p><a class="btn" href="/admin/workforce">Open Robot HQ →</a></div>
+ <div class="notice"><strong>Owner rule:</strong> customer money, public publishing, prize draws, withdrawals and Paw Fund awards must never be approved by a robot alone. The system should prepare the work and show you the evidence; you make the decision.</div>
+</section>
+
+<section id="view-integrations" class="hidden">
+ <h1>Connections &amp; automation</h1>
+ <p class="sub">This is where you will connect the services Paws &amp; Prizes needs. A status is only marked connected after a real authorised connection has been tested.</p>
+ <div class="grid">
+  <div class="card"><div class="metric-label">Facebook &amp; Instagram</div><div class="metric">Not connected</div><p class="small">Robots can prepare captions and campaign drafts. Automatic publishing needs a Meta business connection and owner-approved permissions.</p><a class="btn" href="#view-social-growth" data-goto="social-growth">Open social media tools →</a></div>
+  <div class="card"><div class="metric-label">Payments &amp; checkout</div><div class="metric">Not connected</div><p class="small">No live card payments, verified payment webhooks, refunds or real wallet movements are enabled. Keep public checkout locked until a provider approves the exact competition model.</p><a class="btn" href="#view-business-plan" data-goto="business-plan">View launch requirements →</a></div>
+  <div class="card"><div class="metric-label">Customer emails</div><div class="metric">Not configured</div><p class="small">Invitation, verification, order, winner and support emails need a verified sending domain and an approved email-service connection.</p><a class="btn" href="#view-settings" data-goto="settings">Open owner settings →</a></div>
+  <div class="card"><div class="metric-label">Accounting &amp; bank records</div><div class="metric">Manual records</div><p class="small">Admin currently records transactions and money-pot movements. Reconciliation and accountant-ready exports must be tested before relying on the figures for filing.</p><a class="btn" href="#view-finances" data-goto="finances">Open finance →</a></div>
+ </div>
+ <div class="panel"><h2>What the robots may do</h2><ul><li>Prepare competition captions, images and platform-specific post drafts.</li><li>Queue content for your review and record whether you approved it.</li><li>Suggest a posting schedule and report results after a platform connection is authorised.</li><li>Never spend money, publish a material claim, message customers, change prizes or move funds without the required permission.</li></ul></div>
+ <div class="notice"><strong>Security:</strong> never paste social, payment or email passwords into a normal Admin form. Connections must use provider authorisation and protected Worker secrets; access tokens must not be exposed to the customer website.</div>
 </section>
 
 <section id="view-business-plan" class="hidden">
@@ -2626,13 +2649,27 @@ document.addEventListener("click",function(event){
  if(approval){event.preventDefault();decideDemoApproval(approval.getAttribute("data-demo-approval"),approval.getAttribute("data-decision"));return;}
  if(event.target.closest("#refreshDemoApprovals")){event.preventDefault();refreshDemoApprovalQueue();}
 });
+function renderOwnerApprovals(){
+ const pendingCompetitions=competitions.filter(c=>String(c.status||"").toLowerCase()==="draft").length;
+ const pendingApplications=applications.filter(a=>!["approved","rejected","paid","closed","completed"].includes(String(a.status||"new").toLowerCase())).length;
+ const manualPayouts=payouts.filter(p=>String(p.status||"").toLowerCase()==="manual_review"||Number(p.amount||0)>1000&&String(p.status||"").toLowerCase()!=="paid").length;
+ const privacyItems=privacyRequests.filter(p=>!["completed","closed","rejected"].includes(String(p.status||"received").toLowerCase())).length;
+ const rows=[
+  {title:"Competition drafts",count:pendingCompetitions,desc:"Check prize details, ticket figures, rules and customer-facing preview.",view:"competitions",action:"Review competitions"},
+  {title:"Mission Paw Fund applications",count:pendingApplications,desc:"Read requests, make your own decision and record any award.",view:"pawfund",action:"Review applications"},
+  {title:"Customer payouts",count:manualPayouts,desc:"Review high-value or held withdrawal requests before any payment action.",view:"payouts",action:"Review payouts"},
+  {title:"Privacy requests",count:privacyItems,desc:"Check customer data-access, correction or deletion requests.",view:"orders",action:"Open customer records"}
+ ];
+ const target=$("ownerApprovalsGrid");if(!target)return;
+ target.innerHTML=rows.map(row=>'<div class="card"><div class="metric-label">'+esc(row.title)+'</div><div class="metric">'+row.count.toLocaleString("en-GB")+'</div><p class="small">'+esc(row.desc)+'</p><button type="button" class="btn" data-goto="'+row.view+'">'+esc(row.action)+' →</button></div>').join("");
+}
 async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
    api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/test-invites"),api("/api/admin/privacy-requests"),api("/api/admin/demo/state").catch(()=>null),api("/api/admin/postal-entries").catch(()=>[])
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];postalEntries=results[19]||[];testMembers=results[15].members||[];testInvites=results[16].invites||[];privacyRequests=results[17].requests||[];renderTestMembers();renderTestInvites();renderPrivacyRequests();renderDemoFinanceMirror(results[18]);renderDemoApprovalQueue(results[18]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];postalEntries=results[19]||[];testMembers=results[15].members||[];testInvites=results[16].invites||[];privacyRequests=results[17].requests||[];renderTestMembers();renderTestInvites();renderPrivacyRequests();renderDemoFinanceMirror(results[18]);renderDemoApprovalQueue(results[18]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();renderOwnerApprovals();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 async function refreshPotMovementViews(){
