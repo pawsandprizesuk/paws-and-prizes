@@ -21,9 +21,9 @@ This tracker distinguishes code present in development from features that have b
 | Per-person limits | Database trigger applies one limit across paid and postal entries by email | Identity/duplicate-account controls and review of lawful limit design |
 | Draw safety | Draw lock blocks new entries; draw record and winner rows are batched atomically; SHA-256 snapshot stored | Independent draw-process review and real D1 concurrency testing |
 | Private family checkout | Separate test-member accounts, fictional wallet, practice purchases and history | Full browser and deployed D1 test |
-| Live customer accounts | Not yet built | Verification email, password reset, sessions, account controls and support |
-| Payment safety foundation | Provider-neutral state machine, integer-pence order fields, payment-attempt ledger and unique webhook-event ledger added | Provider-specific signature adapter, checkout, event application, refunds and disputes still require an approved provider |
-| Email delivery | Not yet built | Select and configure an email service, domain authentication and delivery monitoring |
+| Live customer accounts | Registration, verification, sign-in, password reset and profile APIs/pages implemented behind owner-controlled gates | Configure and verify email delivery; complete browser/D1/provider end-to-end and security tests; keep registration disabled until policies are approved |
+| Customer privacy requests | Signed-in customer request form, owner-only queue, separate customer-visible responses/private notes and limited identity export | Full DSAR data scope, identity-check procedure, documented response deadlines, correction/erasure/restriction/portability handling and privacy review |\n| Customer order history | Customer-scoped read-only endpoint and account view; nullable customer foreign key added to existing orders | Live checkout must create customer-linked orders; actual ticket numbers need a secure order/entry relationship; never infer ownership from email |\n| Payment safety foundation | Provider-neutral payment state machine, integer-pence fields, payment-attempt ledger and unique webhook-event ledger added | Server-created multi-item orders, reservations, approved-provider checkout, signed webhook adapter, atomic ticket allocation, refunds and disputes |
+| Email delivery | Resend adapter and verification/reset templates implemented in development | Configure restricted API key, verify sending domain, test delivery/bounce/retry/outage behaviour and add durable outbox with retry/backoff |
 | Bookkeeping / tax | Existing finance and forecast foundations | Accountant review, real bank/payment reconciliation, tax/VAT treatment and filing calendar |
 | Security / operations | Existing admin authentication and launch lock | Independent security review, backup restore, incident response and production monitoring |
 | Marketing automation | Existing content and robot foundations | Permission-safe publishing, consent/unsubscribe controls and platform-policy review |
@@ -43,11 +43,11 @@ This tracker distinguishes code present in development from features that have b
 ## Next delivery order
 
 1. Finish and validate postal-entry processing, including real D1 integration tests and audit display.
-2. Build live customer accounts separately from private test accounts.
-3. Build the provider-neutral order/payment state machine and idempotent webhook ledger.
-4. Select a payment provider only after written approval; then implement its exact integration.
-5. Complete refunds, chargebacks, email verification and customer notifications.
-6. Complete live finance reconciliation, draw audit, winner verification and prize-payment controls.
+2. Complete live customer authentication and account testing against Cloudflare D1, including real verification/reset email delivery and account-security edge cases.
+3. Build the live multi-competition order-item model, secure customer/order/entry relationships, stock reservation and ticket-allocation transaction. Keep checkout disabled while this is being tested.
+4. Obtain written approval from a suitable payment provider for the exact prize-competition model; only then implement its hosted checkout and exact signed-webhook adapter.
+5. Complete payment retries, refunds, chargebacks, customer notifications and full order-to-entry-to-provider-to-bank reconciliation.
+6. Complete customer privacy procedures and full linked-data export/erasure controls, plus draw audit, winner verification and prize-payment controls.
 7. Complete full browser, concurrency, security, backup/restore and operational testing.
 8. Obtain legal/accountant/provider sign-off and explicit owner approval before any merge or deployment.
 
