@@ -47,5 +47,8 @@ jobs:
       - name: Test finance operating-cost allocation
         run: node scripts/validate-finance-allocation.mjs
 
+      - name: Test demo payment fees
+        run: node scripts/validate-demo-payment-fees.mjs
+
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
