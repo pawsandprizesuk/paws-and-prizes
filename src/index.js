@@ -2195,7 +2195,7 @@ function openComp(c,duplicate=false){
  $("compFormTitle").textContent=duplicate?"Duplicate competition — new draft":c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
- const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");cashPrizeManualOverride=!!$("cCashTiers").value;$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
@@ -2332,6 +2332,7 @@ function updateCompetitionPricingAdvice(){
  panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
+let cashPrizeManualOverride=false;
 function generateSuggestedCashPrizes(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),price=Number(value("cPrice")||0);
  const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
@@ -2348,11 +2349,13 @@ function generateSuggestedCashPrizes(){
  const remainder=Math.floor((budget-used)/10)*10;
  if(remainder>=10)tiers.push(Math.max(1,Math.floor(remainder/10))+" x £10");
  $("cCashTiers").value=tiers.join("\n");
+ cashPrizeManualOverride=false;
  updateCashPrizeTierTotal();
  $("cPrize").value="Cash prizes: "+tiers[0].replace(/^1 x /,"")+" headline prize";
 }
 $("generateCashPrizes").addEventListener("click",generateSuggestedCashPrizes);
-$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
+$("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
+["cQuantity","cPrice"].forEach(id=>$(id).addEventListener("input",()=>{if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
 ["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
