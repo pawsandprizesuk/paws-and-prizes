@@ -10,7 +10,10 @@ const PLATFORM_LAUNCH_READY = false;
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
-  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons"
+  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
+  "operating_cost", "payment_fee_pct", "order_fee", "average_order_size",
+  "paw_fund_pct", "planning_sales_pct", "target_surplus_pct", "prize_budget_override",
+  "extra_prize_cost"
 ];
 
 const HEADERS = {
@@ -316,6 +319,22 @@ async function initializeTables(env) {
   const competitionColumnNames = new Set((competitionColumns.results || []).map(column => column.name));
   if (competitionColumnNames.size && !competitionColumnNames.has("prize_icons")) {
     await env.DB.prepare("ALTER TABLE competitions ADD COLUMN prize_icons TEXT NOT NULL DEFAULT '[]'").run();
+  }
+  const competitionFinanceColumns = [
+    ["operating_cost", "REAL NOT NULL DEFAULT 84"],
+    ["payment_fee_pct", "REAL NOT NULL DEFAULT 1.5"],
+    ["order_fee", "REAL NOT NULL DEFAULT 0.2"],
+    ["average_order_size", "REAL NOT NULL DEFAULT 2"],
+    ["paw_fund_pct", "REAL NOT NULL DEFAULT 5"],
+    ["planning_sales_pct", "REAL NOT NULL DEFAULT 50"],
+    ["target_surplus_pct", "REAL NOT NULL DEFAULT 15"],
+    ["prize_budget_override", "REAL NOT NULL DEFAULT 0"],
+    ["extra_prize_cost", "REAL NOT NULL DEFAULT 0"]
+  ];
+  for (const [column, definition] of competitionFinanceColumns) {
+    if (competitionColumnNames.size && !competitionColumnNames.has(column)) {
+      await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column + " " + definition).run();
+    }
   }
 
   await env.DB.prepare(`
@@ -2199,7 +2218,9 @@ function openComp(c,duplicate=false){
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");cashPrizeManualOverride=!!$("cCashTiers").value;$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
- $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
+ $("cOperating").value=c?.operating_cost??84;$("cFeeRate").value=c?.payment_fee_pct??1.5;$("cOrderFee").value=c?.order_fee??.20;$("cAverageOrder").value=c?.average_order_size??2;$("cPawRate").value=c?.paw_fund_pct??5;$("cTargetSales").value=c?.planning_sales_pct??50;$("cTargetMargin").value=c?.target_surplus_pct??15;$("cPrizeBudget").value=c?.prize_budget_override??0;$("cExtraPrizeCost").value=c?.extra_prize_cost??0;
+ $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
@@ -2384,6 +2405,7 @@ $("compForm").addEventListener("submit",async e=>{
   title:value("cTitle").trim(),theme:value("cTheme"),description:value("cDescription"),
   prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
   ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
+  operating_cost:Number(value("cOperating")||0),payment_fee_pct:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),average_order_size:Number(value("cAverageOrder")||1),paw_fund_pct:Number(value("cPawRate")||0),planning_sales_pct:Number(value("cTargetSales")||50),target_surplus_pct:Number(value("cTargetMargin")||0),prize_budget_override:Number(value("cPrizeBudget")||0),extra_prize_cost:Number(value("cExtraPrizeCost")||0),
   start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
   image_url:value("cImage"),
   gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
