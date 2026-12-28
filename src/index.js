@@ -1,6 +1,9 @@
 import { workforceDemoPage } from "./workforce-demo.js";
 import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
+import { buildCompetitionCompliancePack } from "./competition-compliance.js";
+import { handleCustomerAuth } from "./customer-auth.js";
+import { allocateRandomTicketNumber, isOldEnough } from "./entry-operations.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -10,7 +13,8 @@ const PLATFORM_LAUNCH_READY = false;
 const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
-  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons"
+  "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method", "entry_limit_per_person", "planning_sales_percent", "target_surplus_percent", "prize_budget_override", "prize_generation_mode"
 ];
 
 const HEADERS = {
@@ -194,7 +198,11 @@ async function initializeTables(env) {
   `).run();
 
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
-  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
+  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}'),('paw_fund_open','false')").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS paw_fund_submission_limits (request_hash TEXT PRIMARY KEY,last_submitted_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS social_post_queue (id INTEGER PRIMARY KEY AUTOINCREMENT,competition_id INTEGER NOT NULL,platform TEXT NOT NULL CHECK(platform IN ('facebook','instagram')),caption TEXT NOT NULL,scheduled_for TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved_waiting_connection','published','failed','cancelled')),owner_approved_at TEXT,external_post_id TEXT NOT NULL DEFAULT '',last_error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_social_post_queue_status ON social_post_queue(status,scheduled_for)").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_social_post_active_comp_platform ON social_post_queue(competition_id,platform) WHERE status!='cancelled'").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS site_metrics (
@@ -216,6 +224,36 @@ async function initializeTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  // Persist calculator assumptions per competition so edits restore every input.
+  for (const column of [
+    "extra_prize_cost REAL NOT NULL DEFAULT 0",
+    "operating_cost REAL NOT NULL DEFAULT 84",
+    "payment_fee_percent REAL NOT NULL DEFAULT 1.5",
+    "order_fee REAL NOT NULL DEFAULT 0.20",
+    "average_tickets_per_order REAL NOT NULL DEFAULT 3.25",
+    "paw_fund_percent REAL NOT NULL DEFAULT 5",
+    "planning_sales_percent REAL NOT NULL DEFAULT 50",
+    "target_surplus_percent REAL NOT NULL DEFAULT 15",
+    "prize_budget_override REAL NOT NULL DEFAULT 0",
+    "prize_generation_mode TEXT NOT NULL DEFAULT 'manual'"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
+  }
+
+  for (const column of [
+    "draw_date TEXT NOT NULL DEFAULT ''",
+    "minimum_age INTEGER NOT NULL DEFAULT 18",
+    "eligible_territories TEXT NOT NULL DEFAULT ''",
+    "free_entry_method TEXT NOT NULL DEFAULT ''",
+    "free_entry_instructions TEXT NOT NULL DEFAULT ''",
+    "draw_method TEXT NOT NULL DEFAULT ''",
+    "entry_limit_per_person INTEGER NOT NULL DEFAULT 10",
+    "legal_pack_snapshot TEXT NOT NULL DEFAULT ''",
+    "legal_pack_version TEXT NOT NULL DEFAULT ''",
+    "legal_pack_published_at TEXT"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
+  }
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS finance_pot_movements (
@@ -253,7 +291,38 @@ async function initializeTables(env) {
   `).run();
 
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
+  for (const column of ["entry_source TEXT NOT NULL DEFAULT 'paid'","postal_entry_id INTEGER"]) {
+    try { await env.DB.prepare("ALTER TABLE competition_entries ADD COLUMN " + column).run(); } catch {}
+  }
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_entries_person ON competition_entries(competition_id,customer_email,entry_status)").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_competition_entries_postal_id ON competition_entries(postal_entry_id) WHERE postal_entry_id IS NOT NULL").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_competition_entry_person_limit BEFORE INSERT ON competition_entries WHEN (SELECT COUNT(*) FROM competition_entries WHERE competition_id=NEW.competition_id AND lower(customer_email)=lower(NEW.customer_email) AND entry_status='eligible') >= COALESCE((SELECT entry_limit_per_person FROM competitions WHERE id=NEW.competition_id),10) BEGIN SELECT RAISE(ABORT,'ENTRY_LIMIT_REACHED'); END").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS postal_entry_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      competition_id INTEGER NOT NULL,
+      competition_name TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      date_of_birth TEXT NOT NULL,
+      postal_address TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+      ticket_number INTEGER,
+      reviewed_at TEXT,
+      rejection_reason TEXT NOT NULL DEFAULT '',
+      admin_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_postal_entries_queue ON postal_entry_submissions(status,received_at,id)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_postal_entries_comp_email ON postal_entry_submissions(competition_id,email,status)").run();
+
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draw_locks (competition_id INTEGER PRIMARY KEY, locked_at TEXT NOT NULL, lock_token TEXT NOT NULL)").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_competition_entries_draw_lock_v2 BEFORE INSERT ON competition_entries WHEN EXISTS(SELECT 1 FROM competition_draws WHERE competition_id=NEW.competition_id) OR EXISTS(SELECT 1 FROM competition_draw_locks WHERE competition_id=NEW.competition_id) BEGIN SELECT RAISE(ABORT,'DRAW_LOCKED'); END").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
@@ -309,6 +378,142 @@ async function initializeTables(env) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  for (const column of [
+    "amount_pence INTEGER NOT NULL DEFAULT 0",
+    "currency TEXT NOT NULL DEFAULT 'GBP'",
+    "ticket_quantity INTEGER NOT NULL DEFAULT 0",
+    "idempotency_key TEXT NOT NULL DEFAULT ''",
+    "payment_status TEXT NOT NULL DEFAULT 'created'",
+    "paid_at TEXT"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE customer_orders ADD COLUMN " + column).run(); } catch {}
+  }
+  // Live customer identity storage is separate from test_members and admin_users.
+  // Customer auth is implemented behind owner-controlled release gates; registration remains disabled until policies, email delivery and end-to-end tests are approved.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email_normalized TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_email' CHECK(status IN ('pending_email','active','suspended','closed')),
+      email_verified_at TEXT,
+      age_confirmed_at TEXT,
+      age_statement_version TEXT NOT NULL DEFAULT '',
+      terms_version TEXT NOT NULL DEFAULT '',
+      privacy_version TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_login_at TEXT
+    )
+  `).run();
+  // Existing manually recorded orders stay unlinked. Only trusted checkout finalisation may set customer_id.
+  try {
+    await env.DB.prepare("ALTER TABLE customer_orders ADD COLUMN customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT").run();
+  } catch {}
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_orders_customer_created ON customer_orders(customer_id,created_at DESC,id DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_sessions (
+      token_hash TEXT PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_used_at TEXT,
+      revoked_at TEXT,
+      revoke_reason TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_email_tokens (
+      token_hash TEXT PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at TEXT,
+      revoked_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_password_reset_tokens (
+      token_hash TEXT PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at TEXT,
+      revoked_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_privacy_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+      request_type TEXT NOT NULL CHECK(request_type IN ('access','rectification','erasure','restriction','portability','objection')),
+      status TEXT NOT NULL DEFAULT 'received' CHECK(status IN ('received','in_review','awaiting_customer','completed','declined')),
+      customer_message TEXT NOT NULL DEFAULT '',
+      admin_response TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TEXT,
+      restricted_staff_notes TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+  const privacyRequestColumns = await env.DB.prepare("PRAGMA table_info(customer_privacy_requests)").all();
+  const privacyRequestColumnNames = new Set((privacyRequestColumns.results || []).map(column => column.name));
+  for (const [name, definition] of [
+    ["customer_message", "customer_message TEXT NOT NULL DEFAULT ''"],
+    ["admin_response", "admin_response TEXT NOT NULL DEFAULT ''"],
+    ["updated_at", "updated_at TEXT NOT NULL DEFAULT ''"]
+  ]) {
+    if (!privacyRequestColumnNames.has(name)) {
+      await env.DB.prepare("ALTER TABLE customer_privacy_requests ADD COLUMN " + definition).run();
+    }
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_auth_rate_limits (
+      bucket_hash TEXT PRIMARY KEY,
+      window_start INTEGER NOT NULL,
+      request_count INTEGER NOT NULL DEFAULT 0
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_sessions_customer_expiry ON customer_sessions(customer_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_email_tokens_customer_expiry ON customer_email_tokens(customer_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_reset_tokens_customer_expiry ON customer_password_reset_tokens(customer_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_privacy_requests_customer_created ON customer_privacy_requests(customer_id,received_at DESC,id DESC)").run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS payment_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      provider_session_id TEXT NOT NULL DEFAULT '',
+      provider_payment_id TEXT NOT NULL DEFAULT '',
+      amount_pence INTEGER NOT NULL CHECK(amount_pence > 0),
+      currency TEXT NOT NULL DEFAULT 'GBP' CHECK(currency='GBP'),
+      status TEXT NOT NULL DEFAULT 'created' CHECK(status IN ('created','pending','succeeded','failed','cancelled','refunded','disputed')),
+      failure_code TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payment_attempts_order ON payment_attempts(order_id,id DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS payment_webhook_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL,
+      provider_event_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      payload_hash TEXT NOT NULL,
+      processing_status TEXT NOT NULL DEFAULT 'received' CHECK(processing_status IN ('received','processed','ignored','failed')),
+      failure_reason TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      processed_at TEXT,
+      UNIQUE(provider,provider_event_id)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_payment_webhook_status ON payment_webhook_events(processing_status,received_at)").run();
+
   const winnerColumns = await env.DB.prepare("PRAGMA table_info(competition_winners)").all();
   const winnerColumnNames = new Set((winnerColumns.results || []).map(column => column.name));
   if (winnerColumnNames.size && !winnerColumnNames.has("ticket_number")) await env.DB.prepare("ALTER TABLE competition_winners ADD COLUMN ticket_number INTEGER").run();
@@ -331,6 +536,76 @@ async function initializeTables(env) {
       last_login_at TEXT
     )
   `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_invites_email_expiry ON test_invites(email,expires_at)").run();
+
+  // Separate named admin identities and least-privilege roles. These tables are
+  // deliberately only the storage foundation: no team login is enabled until
+  // every admin page/API is protected by the same role-aware authorization.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('owner','competition_manager','support')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
+      created_by INTEGER REFERENCES admin_users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_login_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('competition_manager','support')),
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      admin_user_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_admin_user_id INTEGER REFERENCES admin_users(id),
+      actor_label TEXT NOT NULL DEFAULT 'owner',
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL DEFAULT '',
+      target_id TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_users_status_role ON admin_users(status,role,email)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_invites_email_expiry ON admin_invites(email,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_user_expiry ON admin_sessions(admin_user_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created ON admin_audit_log(created_at DESC,id DESC)").run();
+
   const testMemberColumns = await env.DB.prepare("PRAGMA table_info(test_members)").all();
   const testMemberColumnNames = new Set((testMemberColumns.results || []).map(column => column.name));
   if (testMemberColumnNames.size && !testMemberColumnNames.has("age_confirmed_at")) {
@@ -393,6 +668,73 @@ async function initializeTables(env) {
     )
   `).run();
 
+  // Fictional customer wallet, isolated from live and business finance records.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_accounts (
+      member_id INTEGER PRIMARY KEY REFERENCES test_members(id) ON DELETE CASCADE,
+      balance_pence INTEGER NOT NULL DEFAULT 0 CHECK(balance_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      amount_pence INTEGER NOT NULL,
+      balance_after_pence INTEGER NOT NULL CHECK(balance_after_pence >= 0),
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('demo_credit','demo_purchase','demo_refund','demo_prize','owner_adjustment')),
+      description TEXT NOT NULL,
+      reference_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  // Private practice shop order ledger. These records are deliberately separate
+  // from live competition_entries, orders, finance_transactions and payment tables.
+  // Unique ticket ownership and idempotency keys protect against duplicate checkout.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_key TEXT NOT NULL UNIQUE,
+      member_id INTEGER NOT NULL REFERENCES test_members(id),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      currency TEXT NOT NULL DEFAULT 'GBP' CHECK(currency='GBP'),
+      subtotal_pence INTEGER NOT NULL CHECK(subtotal_pence >= 0),
+      status TEXT NOT NULL DEFAULT 'completed' CHECK(status IN ('pending','completed','refunded','cancelled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES test_orders(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      competition_title TEXT NOT NULL,
+      ticket_price_pence INTEGER NOT NULL CHECK(ticket_price_pence >= 0),
+      quantity INTEGER NOT NULL CHECK(quantity > 0),
+      line_total_pence INTEGER NOT NULL CHECK(line_total_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_order_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES test_orders(id) ON DELETE CASCADE,
+      item_id INTEGER NOT NULL REFERENCES test_order_items(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_number INTEGER NOT NULL CHECK(ticket_number > 0),
+      member_id INTEGER NOT NULL REFERENCES test_members(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(competition_key,ticket_number)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_orders_member_created ON test_orders(member_id,created_at DESC,id DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_items_order ON test_order_items(order_id,id)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_tickets_member ON test_order_tickets(member_id,created_at DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_order_tickets_competition ON test_order_tickets(competition_key,ticket_number)").run();
+
   // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
   // Keep them after table creation so a fresh database can initialise safely.
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_finance_transactions_date_id ON finance_transactions(transaction_date DESC,id DESC)").run();
@@ -447,6 +789,77 @@ async function logActivity(env, action, details = "") {
     .bind(String(action).slice(0,100), String(details).slice(0,500)).run();
 }
 
+async function createFollowOnCompetitionDraft(env, source) {
+  if (!source || !Number.isInteger(Number(source.id))) return null;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS competition_followups (
+    source_competition_id INTEGER PRIMARY KEY,
+    draft_competition_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  const claim = await env.DB.prepare(
+    "INSERT OR IGNORE INTO competition_followups (source_competition_id) VALUES (?)"
+  ).bind(Number(source.id)).run();
+  if (!claim.meta?.changes) {
+    const existing = await env.DB.prepare(
+      "SELECT draft_competition_id FROM competition_followups WHERE source_competition_id=?"
+    ).bind(Number(source.id)).first();
+    return Number(existing?.draft_competition_id) || null;
+  }
+  const title = ("Next draft after #" + source.id + ": " + String(source.title || "Cash competition")).slice(0,200);
+  const draft = {
+    title,
+    theme: source.theme || "",
+    description: "BOT-PREPARED FOLLOW-ON DRAFT. Based on competition #" + source.id + ". Review and edit every section, including the prize breakdown, ticket quantity, ticket price, costs, dates, artwork and rules, before approval. This draft is not published automatically.",
+    prize: source.prize || "",
+    prize_value: Number(source.prize_value || 0),
+    ticket_quantity: Number(source.ticket_quantity || 1000),
+    ticket_price: Number(source.ticket_price || 0),
+    start_date: "",
+    closing_date: "",
+    status: "draft",
+    image_url: source.image_url || "",
+    gallery_images: source.gallery_images || "",
+    rules: source.rules || "",
+    prize_icons: source.prize_icons || "[]",
+    extra_prize_cost: Number(source.extra_prize_cost || 0),
+    operating_cost: Number(source.operating_cost ?? 84),
+    payment_fee_percent: Number(source.payment_fee_percent ?? 1.5),
+    order_fee: Number(source.order_fee ?? 0.20),
+    average_tickets_per_order: Number(source.average_tickets_per_order || 3.25),
+    paw_fund_percent: Number(source.paw_fund_percent ?? 5),
+    planning_sales_percent: Number(source.planning_sales_percent ?? 50),
+    target_surplus_percent: Number(source.target_surplus_percent ?? 15),
+    prize_budget_override: Number(source.prize_budget_override ?? 0),
+    prize_generation_mode: source.prize_generation_mode === "auto" ? "auto" : "manual"
+  };
+  const fields = FIELDS.filter(field => field in draft);
+  const saved = await env.DB.prepare(
+    "INSERT INTO competitions (" + fields.join(",") + ") VALUES (" + fields.map(() => "?").join(",") + ")"
+  ).bind(...fields.map(field => draft[field])).run();
+  const draftId = Number(saved.meta?.last_row_id);
+  if (!draftId) throw new Error("The follow-on draft could not be created.");
+  await env.DB.prepare(
+    "UPDATE competition_followups SET draft_competition_id=? WHERE source_competition_id=?"
+  ).bind(draftId, Number(source.id)).run();
+  await logActivity(env, "Competition generator prepared next draft", "Draft #" + draftId + " created after competition #" + source.id + " went live. Owner approval required.");
+  return draftId;
+}
+
+function competitionFinancialPublicationBlock(competition){
+ const quantity=Math.floor(Number(competition.ticket_quantity||0)),price=Number(competition.ticket_price||0);
+ const sales=Math.min(1,Math.max(.01,Number(competition.planning_sales_percent??50)/100));
+ const target=Math.min(.90,Math.max(0,Number(competition.target_surplus_percent??15)/100));
+ const sold=Math.floor(quantity*sales),revenue=sold*price;
+ const average=Math.max(1,Number(competition.average_tickets_per_order??3.25));
+ const fees=revenue*Math.max(0,Number(competition.payment_fee_percent??1.5))/100+Math.ceil(sold/average)*Math.max(0,Number(competition.order_fee??.2));
+ const prizeCost=Math.max(0,Number(competition.prize_value||0))+Math.max(0,Number(competition.extra_prize_cost||0));
+ const beforePaw=revenue-fees-prizeCost-Math.max(0,Number(competition.operating_cost??84));
+ const paw=Math.max(0,beforePaw)*Math.max(0,Number(competition.paw_fund_percent??5))/100;
+ const surplus=beforePaw-paw,required=revenue*target;
+ if(quantity<1||price<=0)return "A live competition needs a valid ticket quantity and ticket price.";
+ if(surplus<required)return "The prize package is not affordable at the chosen "+Math.round(sales*100)+"% planning sales level. Estimated surplus is £"+surplus.toFixed(2)+"; your target is £"+required.toFixed(2)+". Reduce the prize budget, change the ticket figures or adjust your planning assumptions before publishing.";
+ return "";
+}
 function cleanCompetition(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return null;
@@ -463,7 +876,8 @@ function cleanCompetition(input) {
       !out.title.trim() || out.title.length > 200) return null;
 
   for (const field of ["theme", "description", "prize", "rules",
-                       "image_url", "gallery_images", "prize_icons"]) {
+                       "image_url", "gallery_images", "prize_icons", "draw_date",
+                       "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method", "prize_generation_mode"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
@@ -485,7 +899,9 @@ function cleanCompetition(input) {
     out.prize_icons = JSON.stringify(markers.map(marker => ({rank:Number(marker.rank),emoji:marker.emoji.trim(),label:marker.label.trim()})).sort((a,b)=>a.rank-b.rank));
   }
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
-                       "prize_value"]) {
+                       "prize_value", "extra_prize_cost", "operating_cost",
+                       "payment_fee_percent", "order_fee", "average_tickets_per_order",
+                       "paw_fund_percent", "minimum_age", "entry_limit_per_person", "planning_sales_percent", "target_surplus_percent", "prize_budget_override"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -495,8 +911,10 @@ function cleanCompetition(input) {
     const n = Number(out[field]);
     if (!Number.isFinite(n) || n < 0) return null;
 
-    if ((field === "ticket_quantity" || field === "tickets_sold") &&
+    if ((field === "ticket_quantity" || field === "tickets_sold" || field === "minimum_age" || field === "entry_limit_per_person") &&
         !Number.isInteger(n)) return null;
+    if (field === "minimum_age" && n < 18) return null;
+    if (field === "entry_limit_per_person" && n < 1) return null;
 
     out[field] = n;
   }
@@ -506,12 +924,84 @@ function cleanCompetition(input) {
     return null;
   }
 
-  for (const field of ["start_date", "closing_date"]) {
+  if (("payment_fee_percent" in out && out.payment_fee_percent > 100) ||
+      ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
+      ("average_tickets_per_order" in out && out.average_tickets_per_order < 1) ||
+      ("planning_sales_percent" in out && (out.planning_sales_percent < 1 || out.planning_sales_percent > 100)) ||
+      ("target_surplus_percent" in out && out.target_surplus_percent > 90) ||
+      ("prize_generation_mode" in out && !["auto","manual"].includes(out.prize_generation_mode))) return null;
+
+  for (const field of ["start_date", "closing_date", "draw_date"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
 
   return out;
+}
+
+async function loadCompetitionComplianceContext(db) {
+  const rows = await db.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
+  const settings = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
+  return {
+    operator: {
+      legal_name:settings.legal_operator_name||"",
+      contact_email:settings.support_email||"",
+      contact_address:settings.legal_contact_address||"",
+      winner_terms:settings.winner_terms||"",
+      refund_policy:settings.refund_policy||"",
+      cancellation_policy:settings.cancellation_policy||"",
+      complaints_process:settings.complaints_process||"",
+      privacy_policy_url:settings.privacy_policy_url||""
+    },
+    approvals: {
+      legal_review_approved:settings.legal_review_approved==="true",
+      legal_template_version:settings.legal_template_version||"",
+      legal_review_reference:settings.legal_review_reference||"",
+      payment_provider_approved:settings.payment_provider_approved==="true",
+      payment_provider_name:settings.payment_provider_name||"",
+      payment_provider_reference:settings.payment_provider_reference||"",
+      free_route_equal_chance:settings.free_route_equal_chance==="true",
+      privacy_notice_ready:settings.privacy_notice_ready==="true",
+      complaints_process_ready:settings.complaints_process_ready==="true",
+      player_protection_ready:settings.player_protection_ready==="true",
+      prize_funding_confirmed:settings.prize_funding_confirmed==="true"
+    },
+    settings
+  };
+}
+
+async function publicCompetitionComplianceReport(env, competition) {
+  const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+  if (mode?.setting_value !== "live") return null;
+  const context = await loadCompetitionComplianceContext(env.DB);
+  const report = buildCompetitionCompliancePack(competition,context.operator,context.approvals);
+  report.template_version = context.approvals.legal_template_version || "unversioned";
+  return report;
+}
+
+function pawFundApplicationPage(isOpen,eligibility){
+ const shell='<style>*{box-sizing:border-box}body{margin:0;background:#fbf8ef;color:#171b18;font:16px/1.55 system-ui,Arial,sans-serif;padding:20px}.wrap{max-width:760px;margin:30px auto;background:#fffefa;border:1px solid #e9e2d2;border-radius:22px;padding:clamp(20px,5vw,40px)}h1{line-height:1.1}p{color:#687168}.field{margin:15px 0}.field label{display:block;font-weight:700;margin-bottom:6px}input,textarea,select{width:100%;padding:12px;border:1px solid #d7d1c4;border-radius:9px;font:inherit}textarea{min-height:120px}button,.button{display:inline-block;border:0;border-radius:999px;background:#f4c84b;color:#171b18;padding:13px 20px;font-weight:850;cursor:pointer}button:disabled{opacity:.6}.notice{background:#fff2c2;border-radius:12px;padding:14px;color:#65521c}.muted{font-size:13px;color:#687168}.honeypot{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}#message{margin-top:15px;font-weight:700}</style><main class="wrap"><p>🐾 PAWS &amp; PRIZES · MISSION PAW FUND</p>';
+ const safeEligibility=String(eligibility||"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+ if(!isOpen)return shell+'<h1>Applications are currently closed</h1><p>Thank you for thinking of the Paw Fund. We are not accepting applications at the moment. Please check back here for updates.</p><a class="button" href="/paw-fund.html">Back to the Paw Fund</a></main>';
+ return shell+'<h1>Apply for Paw Fund support</h1><p>Tell us about your pet and the help you are requesting. Every application is reviewed by the owner; submitting this form does not guarantee support.</p><div class="notice"><strong>Eligibility and assessment rules</strong><p>'+safeEligibility+'</p></div><div class="notice">If you are dealing with an emergency, contact your veterinary practice directly. This form is not an emergency service and may not be reviewed immediately.</div><form id="pawApply"><div class="field"><label for="name">Your full name *</label><input id="name" name="name" maxlength="120" autocomplete="name" required></div><div class="field"><label for="email">Email address *</label><input id="email" name="email" type="email" maxlength="200" autocomplete="email" required></div><div class="field"><label for="phone">Your phone number *</label><input id="phone" name="phone" type="tel" maxlength="40" autocomplete="tel" required></div><div class="field"><label for="pet">Pet name *</label><input id="pet" name="pet" maxlength="80" required></div><div class="field"><label for="species">Animal type / species *</label><input id="species" name="species" maxlength="80" placeholder="For example, dog, cat, rabbit" required></div><div class="field"><label for="age">Pet age (if known)</label><input id="age" name="age" maxlength="40"></div><div class="field"><label for="vet">Veterinary practice name *</label><input id="vet" name="vet" maxlength="180" required></div><div class="field"><label for="vetphone">Veterinary practice phone number *</label><input id="vetphone" name="vetphone" type="tel" maxlength="40" required></div><div class="field"><label for="vetemail">Veterinary practice email (if known)</label><input id="vetemail" name="vetemail" type="email" maxlength="200"></div><div class="field"><label for="amount">Amount of help requested (£) *</label><input id="amount" name="amount" type="number" min="1" max="100000" step=".01" required></div><div class="field"><label for="reason">What help does your pet need, and why? *</label><textarea id="reason" name="reason" maxlength="5000" required></textarea></div><div class="field"><label><input id="vetConsent" type="checkbox" required style="width:auto"> I give Paws &amp; Prizes permission to contact the veterinary practice named above to verify the estimate and discuss direct payment if my application is approved.</label></div><div class="field"><label><input id="privacy" type="checkbox" required style="width:auto"> I have read the <a href="/privacy.html">Privacy Notice</a> and understand my information will be used to assess this application.</label></div><div class="honeypot"><label for="website">Leave this field empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div><p class="muted">Please do not enter bank card details, passwords or unnecessary sensitive medical information. We may ask for a written veterinary estimate separately. Your information is private and is not displayed publicly.</p><button id="submit" type="submit">Submit application</button><div id="message" role="status" aria-live="polite"></div></form><p><a href="/paw-fund.html">← Back to the Paw Fund</a></p></main><script>(function(){var form=document.getElementById("pawApply");if(!form)return;form.addEventListener("submit",async function(e){e.preventDefault();var button=document.getElementById("submit"),msg=document.getElementById("message");button.disabled=true;msg.textContent="Sending your application…";var data={name:form.elements.name.value,email:form.elements.email.value,phone:form.elements.phone.value,pet:form.elements.pet.value,species:form.elements.species.value,age:form.elements.age.value,vet:form.elements.vet.value,vetphone:form.elements.vetphone.value,vetemail:form.elements.vetemail.value,amount:form.elements.amount.value,reason:form.elements.reason.value,vet_consent:document.getElementById("vetConsent").checked,privacy_consent:document.getElementById("privacy").checked,website:form.elements.website.value};try{var response=await fetch("/api/paw-fund/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});var result=await response.json();if(!response.ok)throw new Error(result.error||"Your application could not be sent.");form.reset();msg.textContent="Thank you. Your application has been received. Reference: "+result.reference;}catch(err){msg.textContent=err.message||"Please try again later.";}finally{button.disabled=false;}});})();</script>';
+}function testerRegisterPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Registration</title>
+  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:460px;background:#fff;border:1px solid #ead99f;border-radius:20px;padding:30px;box-shadow:0 12px 35px #3327000c}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}p{color:#666}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}button:disabled{opacity:.6}#message{overflow-wrap:anywhere;color:#a12727}.demo{padding:10px;background:#fff8dd;border-radius:8px;font-size:13px}</style></head><body><main>
+  <div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Join our private practice</h1><p>This is a private pre-launch testing account. It uses fictional demo credit only and cannot take real payments.</p>
+  <div class="demo">DEMO ONLY · You must be 18 or over. Your personal invitation is single-use and linked to your email address.</div>
+  <form id="register"><label for="name">Your name</label><input id="name" maxlength="100" autocomplete="name" required>
+  <label for="email">Invited email address</label><input id="email" type="email" maxlength="200" autocomplete="email" required>
+  <label for="password">Create a password (at least 12 characters)</label><input id="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+  <label style="display:flex;gap:9px;align-items:flex-start;font-weight:400"><input id="age" type="checkbox" style="width:auto;margin-top:4px" required> I confirm I am 18 or over.</label>
+  <button id="submit">Create my practice account</button><p id="message" role="alert"></p></form></main>
+  <script>
+  const invite=new URLSearchParams(location.search).get("invite")||"";
+  document.getElementById("register").addEventListener("submit",async function(e){
+    e.preventDefault();const button=document.getElementById("submit"),message=document.getElementById("message");if(!invite){message.textContent="A personal invitation link is required.";return;}button.disabled=true;message.textContent="Creating your private account…";
+    try{const response=await fetch("/api/test/register",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,password:document.getElementById("password").value,age_confirmed:document.getElementById("age").checked,invite_token:invite})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Registration failed.");location.replace("/account.html");}
+    catch(error){message.textContent=error.message||"Unable to create your account."}finally{button.disabled=false}
+  });
+  </script></body></html>`;
 }
 
 function loginPage(returnTo = "/admin") {
@@ -603,71 +1093,29 @@ function maintenancePage() {
 }
 
 function adminHubPage() { return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171b18"><title>Paws &amp; Prizes | Admin HQ</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07182d"><title>Paws &amp; Prizes | Owner Home</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(135deg,#f8f1e2 0%,#fff9ec 48%,#efe2c9 100%);color:#173F38;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;padding:clamp(14px,3vw,30px)}
-a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}.wrap{max-width:1180px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:2px 0 24px;padding:12px 18px;border:2px solid #d6b15c;border-radius:20px;background:linear-gradient(105deg,#fffdf7,#f4e6c8);box-shadow:0 8px 24px #173f3810}.brand{display:flex;align-items:center;gap:12px}.paw{width:48px;height:48px;border:1px solid #d6b15c;border-radius:15px;display:grid;place-items:center;font-size:25px;background:linear-gradient(145deg,#245b50,#12342f);box-shadow:0 8px 20px #173f3825}.brand strong{display:block;letter-spacing:.8px}.brand small{color:#98712c;font-size:10px;letter-spacing:1.5px}.out{border:1px solid #3b5873;background:#205249;color:#E4F0E9;border-radius:11px;padding:10px 14px;font-weight:750}.eyebrow{color:#98712c;font-size:11px;font-weight:850;letter-spacing:1.9px}.hero h1{font-family:Georgia,serif;font-size:clamp(31px,5vw,49px);line-height:1.05;letter-spacing:-1.2px;margin:9px 0 10px;color:#173f38}.intro{color:#53665d;max-width:720px;margin:0 0 23px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{display:flex;flex-direction:column;min-height:315px;padding:24px;border:1px solid #294966;border-radius:21px;background:linear-gradient(145deg,#245B50,#205249);box-shadow:0 18px 42px #0003;overflow:hidden;position:relative}.card:after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;right:-85px;top:-90px;background:#d9ae6010;pointer-events:none}.card.robot{border-color:#19777b;background:linear-gradient(145deg,#103b4c,#173F38)}.card-head{display:flex;align-items:center;gap:13px}.icon{width:55px;height:55px;border-radius:16px;display:grid;place-items:center;font-size:30px;background:#28645A;border:1px solid #4F9487}.robot .icon{background:#28645A;border-color:#4F9487}.tag{display:inline-flex;border:1px solid #41617d;color:#c1d9ed;border-radius:99px;padding:5px 10px;font-size:10px;font-weight:850;letter-spacing:1px}.robot .tag{border-color:#4F9487;color:#8df0df}.card h2{font-size:25px;margin:16px 0 7px;letter-spacing:-.4px}.card p{color:#D2DFD5;margin:0 0 14px;max-width:490px}.points{color:#FFF9EC;font-size:13px;line-height:1.85;padding-left:19px;margin:0 0 20px}.open{display:block;text-align:center;margin-top:auto;padding:14px 16px;border-radius:12px;background:linear-gradient(90deg,#e5bd68,#A98235);color:#173F38;font-weight:900;box-shadow:0 7px 18px #0002}.robot .open{background:linear-gradient(90deg,#B9DCD1,#70B7AA);color:#173F38}.card-shortcut{margin:10px 0 0;text-align:center;font-size:12px;color:#9fc5da}.card-shortcut a{text-decoration:underline;text-underline-offset:3px}.how{margin-top:16px;border:1px solid #2c4964;border-radius:18px;padding:19px 20px;background:#173F38}.how h2{font-size:16px;margin:0 0 13px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.step{display:flex;gap:10px;color:#D2DFD5;font-size:12px}.num{flex:0 0 25px;height:25px;border-radius:8px;display:grid;place-items:center;background:#1d3853;color:#f4c86a;font-weight:900}.step b{display:block;color:#FFF9EC;font-size:13px;margin-bottom:2px}.note{margin-top:14px;border:1px solid #4a493b;border-radius:14px;padding:13px 16px;color:#b6c4d0;background:#171d26;font-size:12px}.note strong{color:#f4c86a}
-@media(max-width:700px){.top{margin-bottom:22px}.grid{grid-template-columns:1fr}.card{min-height:0;padding:18px}.card .open{margin-top:8px}.steps{grid-template-columns:1fr;gap:11px}.how{padding:16px}.hero h1{font-size:34px}}
-body{background:radial-gradient(ellipse at 50% -12%,#245b50 0,#173f38 48%,#102d29 100%);color:#fff9ec}
-.paw,.icon{background:linear-gradient(145deg,#245b50,#12342f);border-color:#d6b15c;color:#fff9ec}
-.brand small,.eyebrow,.num{color:#e5c36f}
-.out{border-color:#d6b15c;background:#245b50;color:#fff9ec}
-.card,.how{border-color:#d6b15c;background:linear-gradient(145deg,#fffdf7,#fff4df);color:#173f38;box-shadow:0 18px 42px #173f3812}
-.card p,.intro,.step{color:#53665d}
-.card h2,.how h2,.step b{color:#173f38}
-.card.robot{border-color:#4f9487;background:linear-gradient(145deg,#e8f1e9,#fff9ec)}
-.card.robot .icon{background:#245b50;border-color:#d6b15c}
-.tag,.robot .tag{border-color:#b99a52;color:#77591a}
-.open{background:linear-gradient(90deg,#e8c979,#c49a42);color:#173f38}
-.robot .open{background:linear-gradient(90deg,#b8d9cc,#70b7aa);color:#173f38}
-.note{border-color:#d6b15c;background:#fff4df;color:#53665d}
-.pp-admin-brandline{height:7px;border-radius:999px;background:linear-gradient(90deg,#d6b15c,#fff0c8,#245b50);margin:-12px 0 22px}
-@media(max-width:700px){body{padding:12px}.top{padding:12px;border:1px solid #d6b15c;border-radius:18px;background:#fff9ec;color:#173f38}.top .out{color:#fff9ec}}
-
-/* Original sunshine-yellow and ink-black Paws & Prizes palette */
-body{background:linear-gradient(135deg,#fbf8ef 0%,#fffefa 55%,#fff2c2 100%)!important;color:#171b18!important}
-.top{border:2px solid #f4c84b!important;background:linear-gradient(105deg,#fffefa,#fff2c2)!important;box-shadow:0 8px 24px #171b180d!important}
-.paw{background:linear-gradient(145deg,#171b18,#252c26)!important;border:1px solid #f4c84b!important;color:#fff2c2!important;box-shadow:0 8px 20px #171b1825!important}
-.brand strong,.hero h1,.card h2,.how h2,.step b{color:#171b18!important}
-.brand small,.eyebrow{color:#98720d!important}
-.out{border:1px solid #d5a91e!important;background:#171b18!important;color:#fff2c2!important}
-.intro,.card p,.step,.note{color:#687168!important}
-.card,.how{border:1px solid #e9e2d2!important;background:#fffefa!important;color:#171b18!important;box-shadow:0 18px 42px #171b1812!important}
-.card.robot{border-color:#e9e2d2!important;background:linear-gradient(145deg,#fffefa,#fff8e5)!important}
-.card .icon,.robot .icon{background:#171b18!important;border:1px solid #f4c84b!important;color:#fff2c2!important}
-.tag{border:1px solid #e9e2d2!important;background:#fff2c2!important;color:#705713!important}
-.open,.robot .open{background:linear-gradient(90deg,#ffe28b,#f4c84b)!important;color:#171b18!important;box-shadow:0 7px 18px #171b1812!important}
-.card-shortcut{color:#705713!important}
-.note{border:1px solid #e9e2d2!important;background:#fff8e5!important}
-.pp-admin-brandline{background:linear-gradient(90deg,#171b18,#f4c84b,#fff2c2)!important}
-@media(max-width:700px){.top{background:#fffefa!important;border-color:#f4c84b!important}.top .out{color:#fff2c2!important}}
-
-/* Unified midnight-blue technology theme shared across every owner HQ. */
-body{background:radial-gradient(ellipse at 50% -15%,#1b5275 0,#07182d 48%,#030914 100%)!important;color:#eef8ff!important}
-.top{border:1px solid #347eae!important;background:linear-gradient(100deg,#07172b,#102e4e)!important;box-shadow:0 8px 28px #0007!important}
-.paw,.icon{background:linear-gradient(145deg,#17466a,#0a1d34)!important;border:1px solid #55c8f2!important;color:#eaf8ff!important}
-.brand strong,.hero h1,.card h2,.how h2,.step b{color:#f0faff!important}
-.brand small,.eyebrow,.num{color:#72d8ff!important}
-.out{border:1px solid #397fa8!important;background:linear-gradient(120deg,#123d5e,#0b2742)!important;color:#eaf8ff!important}
-.intro,.card p,.step,.note{color:#a9c2da!important}
-.card,.how{border:1px solid #285f86!important;background:linear-gradient(145deg,#102e4d,#081b31)!important;color:#eef8ff!important;box-shadow:0 12px 30px #0005!important}
-.card.robot{border-color:#397fa8!important;background:linear-gradient(145deg,#123b59,#0a2038)!important}
-.card .icon,.robot .icon{background:linear-gradient(145deg,#17466a,#0a1d34)!important;border:1px solid #55c8f2!important}
-.tag,.robot .tag{border:1px solid #397fa8!important;background:#102b46!important;color:#a9e9ff!important}
-.open,.robot .open{background:linear-gradient(100deg,#247eaa,#145278)!important;color:#fff!important;box-shadow:0 0 18px #168dff35!important}
-.card-shortcut{color:#8edfff!important}
-.note{border:1px solid #285f86!important;background:linear-gradient(110deg,#102b46,#091b30)!important}
-.pp-admin-brandline{background:linear-gradient(90deg,#123d5e,#55c8f2,#d6b15c)!important}
-@media(max-width:700px){.top{background:linear-gradient(100deg,#07172b,#102e4e)!important;border-color:#347eae!important}.top .out{color:#eaf8ff!important}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#1b5275 0,#07182d 48%,#030914 100%);color:#eef8ff;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;padding:clamp(12px,3vw,28px)}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}.wrap{max-width:1050px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border:1px solid #347eae;border-radius:18px;background:linear-gradient(100deg,#07172b,#102e4e);box-shadow:0 8px 28px #0007}.brand{display:flex;align-items:center;gap:11px;font-weight:900;letter-spacing:.7px}.paw{width:43px;height:43px;border-radius:13px;display:grid;place-items:center;background:#123d5e;border:1px solid #55c8f2;font-size:23px}.brand small{display:block;color:#72d8ff;font-size:10px;letter-spacing:1.4px}.out,.secondary{border:1px solid #397fa8;background:#102e4d;color:#eaf8ff;border-radius:10px;padding:10px 13px;font-weight:750}.hero{padding:25px 4px 18px}.eyebrow{color:#72d8ff;font-size:10px;font-weight:900;letter-spacing:1.8px}.hero h1{font-size:clamp(30px,5vw,45px);line-height:1.08;letter-spacing:-1px;margin:8px 0}.hero p{color:#a9c2da;max-width:690px;margin:0}.safety{display:flex;gap:11px;align-items:flex-start;padding:13px 15px;margin:4px 0 18px;border:1px solid #397fa8;border-radius:13px;background:#102b46;color:#c9e8f7;font-size:13px}.safety b{display:block;color:#f0faff;margin-bottom:2px}.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.action{display:flex;flex-direction:column;min-height:220px;padding:19px;border:1px solid #285f86;border-radius:17px;background:linear-gradient(145deg,#102e4d,#081b31);box-shadow:0 12px 30px #0004}.action.primary{border-color:#55c8f2;background:linear-gradient(145deg,#123d5e,#0b2038)}.action .symbol{width:43px;height:43px;display:grid;place-items:center;border-radius:12px;background:#17466a;border:1px solid #397fa8;font-size:22px}.action h2{font-size:21px;margin:13px 0 5px}.action p{color:#a9c2da;font-size:13px;margin:0 0 17px}.go{display:block;text-align:center;margin-top:auto;padding:11px 13px;border-radius:10px;background:linear-gradient(100deg,#247eaa,#145278);color:#fff;font-weight:850;border:1px solid #55c8f2}.primary .go{background:linear-gradient(100deg,#e8c979,#c49a42);border-color:#d6b15c;color:#14243a}.section{margin-top:22px}.section h2{font-size:17px;margin:0 0 10px}.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.quick a{padding:13px;border:1px solid #285f86;border-radius:12px;background:#091b30;font-weight:750;font-size:13px}.quick span{display:block;color:#a9c2da;font-size:11px;font-weight:400;margin-top:3px}.foot{margin:18px 0 4px;color:#8da9c2;font-size:11px}
+@media(max-width:700px){body{padding:11px}.top{padding:10px 12px}.actions{grid-template-columns:1fr}.action{min-height:0;padding:16px}.action p{margin-bottom:13px}.quick{grid-template-columns:1fr 1fr}.hero{padding-top:21px}.hero h1{font-size:34px}}
 </style></head><body><div class="wrap">
-<header class="top"><div class="brand"><div class="paw">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout">Sign out</button></header>
-<section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Two simple workspaces. Manual Admin is where you manage the business; Robot HQ is where you supervise the automated workforce and its simulator.</p></section>
-<section class="grid">
-<article class="card"><div class="card-head"><div class="icon">🧑‍💼</div><span class="tag">MANUAL CONTROL</span></div><h2>Manual Admin</h2><p>Your original admin dashboard stays in place. Use this when you want to make changes yourself and work directly with the business records.</p><ul class="points"><li>Create and manage competitions</li><li>Review customers, orders and support</li><li>Record finances, reports and Paw Fund</li><li>Manage website content and settings</li></ul><a class="open" href="/admin/classic">Enter Manual Admin →</a></article>
-<article class="card robot"><div class="card-head"><div class="icon">🤖</div><span class="tag">ROBOT WORKFORCE · DEMO</span></div><h2>Robot HQ</h2><p>Watch the specialist team work through simulated business tasks, see changing figures and review requests that need your approval.</p><ul class="points"><li>See all 30 robot roles and assignments</li><li>Follow demo visitors, sales and business figures</li><li>Watch competition-to-campaign workflows</li><li>Review robot jobs, alerts and approvals</li></ul><a class="open" href="/admin/workforce">Enter Robot HQ →</a></article>
+<header class="top"><div class="brand"><div class="paw">🐾</div><div>PAWS &amp; PRIZES<small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout" type="button">Sign out</button></header>
+<section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Let's get things moving.</h1><p>Three simple actions for running Paws &amp; Prizes. Your robots prepare the routine work; you review the important decisions.</p></section>
+<div class="safety"><span aria-hidden="true">🛡️</span><div><b>Pre-launch protection is still switched on</b>Real-money checkout and public publishing remain unavailable until payment, legal, customer-protection and end-to-end checks are completed. You can practise the workflow safely in the simulator.</div></div>
+<section class="actions" aria-label="Main business actions">
+<article class="action primary"><div class="symbol" aria-hidden="true">🏆</div><h2>Create</h2><p>Start a competition. The system helps prepare the prize package, calculations, listing and checks.</p><a class="go" href="/admin/classic#view-competitions">Create a competition →</a></article>
+<article class="action"><div class="symbol" aria-hidden="true">✓</div><h2>Review &amp; publish</h2><p>Review saved competitions, check the figures and see what is ready for your approval.</p><a class="go" href="/admin/classic#view-competitions">Review competitions →</a></article>
+<article class="action"><div class="symbol" aria-hidden="true">📣</div><h2>Post</h2><p>Prepare promotional content and review your social channels. Live posting needs an authorised connection and your approval.</p><a class="go" href="/admin/classic#view-social-growth">Open marketing →</a></article>
 </section>
-
-<div class="note"><strong>Demo safety:</strong> Robot HQ is a simulation. Figures and activity are fictional; it does not take payments, publish real posts, spend advertising money or move real funds. Opening Robot HQ does not turn on live automation. Manual Admin remains your existing control area.</div>
+<section class="section"><h2>Your everyday shortcuts</h2><div class="quick">
+<a href="/admin/classic#view-overview">Daily overview<span>What needs your attention</span></a>
+<a href="/admin/workforce">Robot HQ<span>Workforce and task activity</span></a>
+<a href="/admin/demo">Business simulator<span>Practise with fictional money</span></a>
+<a href="/admin/classic#view-finances">Finance<span>Income, costs and reserves</span></a>
+<a href="/admin/classic#view-orders">Customers &amp; orders<span>Customer and order records</span></a>
+<a href="/admin/classic#view-pawfund">Mission Paw Fund<span>Applications and assistance</span></a>
+</div></section>
+<p class="foot">Paws &amp; Prizes · Owner-only control centre · The simulator is separate from real customer and payment records.</p>
 </div><script>document.getElementById("logout").addEventListener("click",async()=>{try{await fetch("/api/admin/logout",{method:"POST",credentials:"same-origin"})}finally{location.href="/admin/login"}});</script></body></html>`; }
 
 function workforcePage() {
@@ -1042,12 +1490,14 @@ th{background:#10243d;color:#91a9c3}
  <div>
  <div class="nav-label">BUSINESS</div>
  <a class="nav active" href="#view-overview" data-view="overview">▦ &nbsp; Overview</a>
+ <a class="nav" href="#view-approvals" data-view="approvals">✓ &nbsp; Owner approvals &amp; tasks</a>
  <a class="nav" href="#view-business-plan" data-view="business-plan">📋 &nbsp; Business plan &amp; launch HQ</a>
  <a class="nav" href="#view-pawsome-pal" data-view="pawsome-pal">🐾 &nbsp; My Pawsome Pal</a>
  <a class="nav" href="#view-competitions" data-view="competitions">🏆 &nbsp; Competitions</a>
  <a class="nav" href="/admin/creative-studio">🎨 &nbsp; Creative Studio</a>
  <a class="nav" href="#view-growth-planner" data-view="growth-planner">📈 &nbsp; Competition Growth Planner</a>
  <a class="nav" href="#view-social-growth" data-view="social-growth">📱 &nbsp; Social media growth</a>
+ <a class="nav" href="#view-integrations" data-view="integrations">🔌 &nbsp; Connections &amp; automation</a>
  <a class="nav" href="#view-business-intelligence" data-view="business-intelligence">📊 &nbsp; Business Intelligence Centre</a>
  <a class="nav" href="#view-orders" data-view="orders">👥 &nbsp; Customers &amp; orders</a>
  <a class="nav" href="#view-payouts" data-view="payouts">💷 &nbsp; Customer payouts</a>
@@ -1079,6 +1529,14 @@ th{background:#10243d;color:#91a9c3}
   <div class="card"><div class="metric-label">Prize value recorded</div><div class="metric" id="mPrize">£0.00</div><div class="small">Prize values entered</div></div>
   <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="mFund">£0.00</div><div class="small">Estimate only; not a transfer</div></div>
  </div>
+ <div class="panel"><h2>Your simple daily owner check</h2><p class="small">Start here when you open Admin. You do not need to do every job yourself — check the robots' work and handle the decisions only you can make.</p><div class="grid">
+  <div class="card"><div class="metric-label">1 · Check what needs you</div><h3>Owner approvals &amp; tasks</h3><p class="small">Review competition drafts, Paw Fund requests, high-value payouts and customer privacy requests.</p><button class="btn" data-goto="approvals">Open approvals →</button></div>
+  <div class="card"><div class="metric-label">2 · Check the workforce</div><h3>Robot HQ</h3><p class="small">See which robots are working, what they completed and anything they have flagged.</p><a class="btn" href="/admin/workforce">Open Robot HQ →</a></div>
+  <div class="card"><div class="metric-label">3 · Check competitions</div><h3>Sales and prize status</h3><p class="small">Check live competition progress, closing dates, ticket records and draw readiness.</p><button class="btn" data-goto="competitions">Open competitions →</button></div>
+  <div class="card"><div class="metric-label">4 · Check the money</div><h3>Finance and Paw Fund</h3><p class="small">Compare recorded income and costs with provider and bank statements. Check the Paw Fund allocation before recording a transfer.</p><button class="btn" data-goto="finances">Open finances →</button></div>
+  <div class="card"><div class="metric-label">5 · Check the mission</div><h3>Mission Paw Fund</h3><p class="small">Read applications and decide manually whether support can be offered from available funds.</p><button class="btn" data-goto="pawfund">Open Paw Fund →</button></div>
+  <div class="card"><div class="metric-label">6 · Promote</div><h3>Social media</h3><p class="small">Review campaign drafts. Automatic publishing stays off until Facebook and Instagram are securely connected.</p><button class="btn" data-goto="social-growth">Open promotion →</button></div>
+ </div></div>
  <div class="panel"><div class="panel-head"><h2>Competition performance</h2><button class="btn" data-goto="competitions">Manage competitions</button></div>
  <div id="overviewComps" class="table-wrap"></div></div>
  <div class="panel"><h2>Important reminders</h2>
@@ -1104,15 +1562,26 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
-  <div class="field"><label for="cMarketing">Marketing costs (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="84"></div>
-  <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
+  <input id="cMarketing" type="hidden" value="0"><div class="field full"><p class="small">Paid advertising is included from your saved business defaults. Change it in Owner Settings only if you choose to pay for adverts; organic robot-led promotion remains £0.</p></div>
+  <div class="field"><label for="cOperating">Other operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="0"><p class="small">Include real hosting, software, API and subscription costs.</p></div>
   <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
-  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="2"></div>
+  <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="0.25" value="3.25"></div>
   <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
-  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
+  <div class="field"><label for="cTargetSales">Planning sales target (%)</label><input id="cTargetSales" type="number" min="1" max="100" step="1" value="50"><p class="small">Choose the sales level used to test whether this competition is affordable.</p></div>
+  <div class="field"><label for="cTargetSurplus">Desired net surplus (%)</label><input id="cTargetSurplus" type="number" min="0" max="90" step=".5" value="15"><p class="small">Your target after prizes, fees, operating costs and Paw Fund.</p></div>
+  <div class="field"><label for="cPrizeBudget">Prize budget override (£)</label><input id="cPrizeBudget" type="number" min="0" step="1" value="0"><p class="small">Leave at £0 to calculate the affordable prize budget automatically.</p></div>
+  <div class="field full"><button class="btn" type="button" id="generateCashPrizes">Suggest attractive cash prizes</button><span class="small">Automatically builds a headline cash prize and supporting prizes. Change the figures to refresh the suggestion; edit a prize tier to take manual control.</span></div>
+  <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Live financial forecast</strong><p>As you change ticket numbers, ticket price, cash prize tiers or costs, this forecast recalculates automatically. Nothing is saved or published until you choose to save and approve the competition.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
+  <div class="field"><label for="cDrawDate">Planned draw date &amp; time</label><input id="cDrawDate" type="datetime-local"></div>
+  <div class="field"><label for="cMinimumAge">Minimum age</label><input id="cMinimumAge" type="number" min="18" step="1" value="18"></div>
+  <div class="field"><label for="cTerritories">Eligible territories</label><input id="cTerritories" maxlength="300" placeholder="Specify eligible countries / regions"></div>
+  <div class="field"><label for="cFreeMethod">Free-entry method</label><input id="cFreeMethod" maxlength="120" placeholder="Approved free-entry route"></div>
+  <div class="field full"><label for="cFreeInstructions">Free-entry instructions</label><textarea id="cFreeInstructions" maxlength="2000" placeholder="Enter the actual approved steps, address and deadline. Do not use a placeholder."></textarea></div>
+  <div class="field"><label for="cEntryLimit">Maximum entries per person</label><input id="cEntryLimit" type="number" min="1" step="1" value="10"></div>
+  <div class="field full"><label for="cDrawMethod">Draw method</label><textarea id="cDrawMethod" maxlength="1000" placeholder="Describe the actual approved, auditable draw process. Do not claim technical features that are not built and tested."></textarea></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
   <div class="field"><label>Tickets sold</label><input value="Calculated from the ticket register" disabled></div>
   <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
@@ -1121,6 +1590,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field full"><label for="cPrizeIcons">Special prize icons — one per line</label><textarea id="cPrizeIcons" rows="4" placeholder="1 | 🐾 | Grand prize&#10;2 | 🦴 | Runner-up&#10;3 | 🐾 | Bonus prize"></textarea><p class="small">Format: prize rank | emoji | prize label. Add up to 10 markers. Example: 🐾 for the top prize and 🦴 for the next prize.</p></div>
   <div class="field full"><label for="cGallery">Gallery image URLs (comma separated)</label><textarea id="cGallery"></textarea></div>
   <div class="field full"><label for="cRules">Competition rules</label><textarea id="cRules"></textarea></div>
+  <div class="field full"><div class="notice"><strong>Legal pack and publication checks</strong><p>Prepare a completeness report using the operator details and approval evidence in Owner Settings. This is not a legal certificate.</p><button class="btn" type="button" id="checkCompetitionCompliance">Check legal pack readiness</button><div id="competitionComplianceResult" class="small" role="status"></div></div></div>
  </div>
  <div class="notice">New competitions start as <strong>Draft</strong>. Preview them first. Artwork is created locally from your chosen photo and competition details; it is not AI-generated. Prize icons label special prize ranks only — they do not allocate or randomise ticket numbers or run a draw.</div>
  <div class="actions"><button class="btn" type="button" id="previewComp">Preview competition</button><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
@@ -1185,6 +1655,10 @@ th{background:#10243d;color:#91a9c3}
   </div>
   <button class="btn primary" id="saveSocialMetrics" type="submit">Save social figures</button><p id="socialMetricsMessage" role="status"></p>
  </form>
+ <div class="panel"><h2>Promotion post queue</h2><p class="small">Prepare Facebook and Instagram captions from a competition record. You can edit them, add a planned time and approve the wording. Approved posts stay on hold until a secure Meta connection and publishing service are configured.</p>
+  <form id="socialDraftForm" class="form-grid"><div class="field"><label for="spCompetition">Competition</label><select id="spCompetition" required></select></div><div class="field"><label>Platforms</label><p class="small">A Facebook and Instagram draft will be prepared.</p></div><div class="field full"><button class="btn primary" type="submit" id="generateSocialDrafts">Prepare promotion drafts</button><span id="socialDraftMessage" role="status"></span></div></form>
+  <div id="socialPostQueue" class="table-wrap"></div>
+ </div>
  <div class="panel"><h2>What we'll add next</h2><ul><li>Follower growth over time, with dated snapshots.</li><li>Reach, views, likes, comments and engagement per platform.</li><li>Which posts send visitors to Paws &amp; Prizes.</li><li>Website registrations and sales attributed to each channel.</li><li>Automatic refresh after each platform connection is approved.</li></ul><p class="small">The platforms have different permissions and reporting rules. We will use official integrations where available; no guessed or fabricated figures.</p></div>
 </section>
 <section id="view-business-intelligence" class="hidden">
@@ -1234,7 +1708,9 @@ th{background:#10243d;color:#91a9c3}
  </div>
  <div class="grid" id="customerSummary"></div>
  <div class="panel"><div class="panel-head"><h2>Customer directory</h2><span class="small">Customers grouped by email from saved order records</span></div><div id="customersTable" class="table-wrap"></div></div>
- <div class="panel"><div class="panel-head"><h2>Founding member testers</h2><span class="small" id="testMemberCount">Loading…</span></div><p class="small">Private pre-launch accounts only. These members have not made purchases or received real competition entries.</p><div id="testMembersTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Invite a private tester</h2><span class="small">Personal invitation · one use · 7 days</span></div><form id="testInviteForm"><div class="form-grid"><div class="field"><label for="testInviteEmail">Friend or family email address</label><input id="testInviteEmail" type="email" maxlength="200" required placeholder="name@example.com"></div><div class="field" style="align-self:end"><button class="btn primary" type="submit">Create personal invitation</button></div></div><p class="small">The invitation is tied to their email. You will need to copy and send the link to them yourself; it does not send an email yet.</p><div id="testInviteMessage" class="notice" role="status" hidden></div></form><div id="testInvitesTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Founding member testers</h2><span class="small" id="testMemberCount">Loading…</span></div><p class="small">Private pre-launch accounts only. Practice purchases and ticket numbers stay in a separate fictional test ledger; no real entries or money are involved.</p><div id="testMembersTable" class="table-wrap"></div></div>
+ <div class="panel"><div class="panel-head"><h2>Customer privacy requests</h2><span class="small" id="privacyRequestCount">Loading…</span></div><p class="small">Review customer data-rights requests here. Keep private notes factual and only record information needed to handle the request. A deletion request may need legal or accounting retention checks before any data is removed.</p><div id="privacyRequestsTable" class="table-wrap"></div></div>
  <div class="panel"><div class="panel-head"><h2>Orders</h2><span id="orderCount" class="small">0 records</span></div><div class="form-grid" style="margin-bottom:14px"><div class="field full"><label for="orderSearch">Search orders or customers</label><input id="orderSearch" type="search" placeholder="Search name, email, order reference or competition"></div></div><div id="ordersTable" class="table-wrap"></div></div>
 </section>
 
@@ -1330,6 +1806,7 @@ th{background:#10243d;color:#91a9c3}
  </div><div class="actions"><button class="btn primary" type="submit">Save winner record</button><span id="winnerMessage" role="status"></span></div></form></div>
  <div class="panel"><h2>Winner and fulfilment register</h2><div id="winnerTable" class="table-wrap"></div></div>
  <div class="panel"><h2>Record verified paid ticket entries</h2><p class="small">Use only after payment has been confirmed. Enter the ticket numbers allocated by your checkout process. This remains a manual import until a payment provider is integrated.</p><form id="ticketEntryForm"><div class="form-grid"><div class="field"><label for="teCompetition">Competition *</label><select id="teCompetition" required></select></div><div class="field"><label for="teOrder">Order reference *</label><input id="teOrder" required maxlength="100"></div><div class="field"><label for="teName">Customer name *</label><input id="teName" required maxlength="160"></div><div class="field"><label for="teEmail">Customer email *</label><input id="teEmail" type="email" required maxlength="200"></div><div class="field"><label for="tePayment">Payment reference *</label><input id="tePayment" required maxlength="200"></div><div class="field full"><label for="teNumbers">Allocated ticket numbers *</label><textarea id="teNumbers" required placeholder="17, 204, 811"></textarea></div></div><div class="actions"><button class="btn primary">Record verified tickets</button><span id="ticketEntryMessage" role="status"></span></div></form></div>
+ <div class="panel"><h2>Free postal entries</h2><p class="small">Record a physical postal entry when it arrives. The system checks age and entry limits, then keeps it pending until you approve or reject it. Approval allocates a random ticket number into the same competition entry register as paid entries. This panel is disabled until the public service is approved and live.</p><form id="postalEntryForm"><div class="form-grid"><div class="field"><label for="peCompetition">Competition *</label><select id="peCompetition" required></select></div><div class="field"><label for="peName">Entrant full name *</label><input id="peName" required maxlength="160"></div><div class="field"><label for="peDob">Date of birth *</label><input id="peDob" type="date" required></div><div class="field"><label for="peEmail">Email address *</label><input id="peEmail" type="email" required maxlength="200"></div><div class="field"><label for="pePhone">Phone number</label><input id="pePhone" maxlength="40"></div><div class="field full"><label for="peAddress">Full postal address *</label><textarea id="peAddress" required maxlength="700"></textarea></div></div><div class="actions"><button class="btn primary" type="submit">Record received postcard</button><span id="postalEntryMessage" role="status"></span></div></form><h3>Postal entry review queue</h3><div id="postalEntryTable" class="table-wrap"></div></div>
  <div class="panel"><h2>Run the competition draw</h2><p class="small">Only closed competitions with a fully reconciled ticket register can be drawn. The system uses Web Crypto, selects unique winners without replacement, stores a SHA-256 entry snapshot and blocks repeat draws.</p><form id="drawForm"><div class="field"><label for="dCompetition">Closed competition *</label><select id="dCompetition" required></select></div><div class="actions"><button class="btn primary">Run secure draw</button><span id="drawMessage" role="status"></span></div></form><div id="drawResults"></div></div>
  <div class="panel"><h2>Competition ticket summary</h2><div id="ticketTable" class="table-wrap"></div></div>
 </section>
@@ -1353,7 +1830,7 @@ th{background:#10243d;color:#91a9c3}
  <div class="card"><div class="metric-label">Paid out</div><div class="metric" id="pPaid">£0.00</div><div class="small">Payments recorded in application statuses</div></div>
  </div>
  <div class="panel"><h2>Application management</h2><p class="small">When the public form is built and opened, submissions will appear here for review. Sensitive applicant information must remain private.</p><div id="applications" class="table-wrap"></div></div>
- <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
+ <div class="panel"><h2>Public application controls</h2><p>The public Paw Fund page now links to a private application form. It stays closed until you switch on <strong>Open Paw Fund applications</strong> in Owner settings. Submissions appear in Application management below for you to review manually.</p><button class="btn" type="button" data-goto="settings">Open / close applications in Owner settings →</button><p class="small">The form collects applicant contact details, pet information, the requested amount, veterinary practice contact details and permission for you to contact the vet. It does not promise an award or make a payment.</p></div>
 </section>
 
 <section id="view-pawsome-pal" class="hidden">
@@ -1404,6 +1881,28 @@ th{background:#10243d;color:#91a9c3}
   refresh();
  })();
  </script>
+</section>
+
+<section id="view-approvals" class="hidden">
+ <h1>Owner approvals &amp; tasks</h1>
+ <p class="sub">One place to see the business records that may need your attention. Opening a section takes you to its existing controls; this page never bypasses approval checks.</p>
+ <div id="ownerApprovalsGrid" class="grid"></div>
+ <div class="panel"><h2>Robot work awaiting supervision</h2><p>Robot HQ contains the simulator's task queue, hand-offs, alerts and approval requests. Robot recommendations remain separate from real customer activity until the relevant live connections and launch checks are complete.</p><a class="btn" href="/admin/workforce">Open Robot HQ →</a></div>
+ <div class="notice"><strong>Owner rule:</strong> customer money, public publishing, prize draws, withdrawals and Paw Fund awards must never be approved by a robot alone. The system should prepare the work and show you the evidence; you make the decision.</div>
+</section>
+
+<section id="view-integrations" class="hidden">
+ <h1>Connections &amp; automation</h1>
+ <p class="sub">This is where you will connect the services Paws &amp; Prizes needs. A status is only marked connected after a real authorised connection has been tested.</p>
+ <div class="grid">
+  <div class="card"><div class="metric-label">Facebook &amp; Instagram</div><div class="metric">Not connected</div><p class="small">Admin can prepare caption drafts from competition details. Robot-led publishing is not connected yet and will need a secure Meta business connection plus your approval.</p><a class="btn" href="#view-social-growth" data-goto="social-growth">Open social media tools →</a></div>
+  <div class="card"><div class="metric-label">Payments &amp; checkout</div><div class="metric">Not connected</div><p class="small">No live card payments, verified payment webhooks, refunds or real wallet movements are enabled. Keep public checkout locked until a provider approves the exact competition model.</p><a class="btn" href="#view-business-plan" data-goto="business-plan">View launch requirements →</a></div>
+  <div class="card"><div class="metric-label">Customer emails</div><div class="metric">Not configured</div><p class="small">Invitation, verification, order, winner and support emails need a verified sending domain and an approved email-service connection.</p><a class="btn" href="#view-settings" data-goto="settings">Open owner settings →</a></div>
+  <div class="card"><div class="metric-label">Accounting &amp; bank records</div><div class="metric">Manual records</div><p class="small">Admin currently records transactions and money-pot movements. Reconciliation and accountant-ready exports must be tested before relying on the figures for filing.</p><a class="btn" href="#view-finances" data-goto="finances">Open finance →</a></div>
+ </div>
+ <div class="panel"><h2>Card payment account · prepare before connecting</h2><p>Prize competition websites may need a specialist merchant account. Do not assume a standard card processor will accept the business. Stripe lists prize contests under its gambling restrictions; PayPal says entry-fee activities with a prize require its approval. Treat both as unsuitable until the provider confirms your exact model in writing.</p><p class="small">One specialist provider currently advertising UK competition merchant accounts is eCom Pay. This is an option to assess, not an endorsement or a guarantee of acceptance. Compare the written fees, rolling reserve, settlement timing, chargeback costs, refund rules and contract before choosing.</p><h3>Documents to prepare</h3><ul><li>Registered business details and a dedicated business bank account.</li><li>Owner/director photo ID and proof of address.</li><li>Business plan, expected sales and prize-funding explanation.</li><li>Written legal opinion or relevant Gambling Commission confirmation where requested.</li><li>Competition rules, free-entry route, prize evidence and winner/draw process.</li><li>Privacy, refund, cancellation, complaints, age-check and customer-protection policies.</li><li>A private test login so the provider can inspect the customer journey without taking real payments.</li></ul><p class="small">A specialist provider's application may also ask for bank statements, tax/UTR or VAT details, domain ownership and evidence of customer-protection controls. Requirements vary by provider.</p><p><a href="https://stripe.com/gb/legal/restricted-businesses" target="_blank" rel="noopener">Stripe restricted-business policy</a> · <a href="https://www.paypal.com/uk/legalhub/paypal/acceptableuse-full" target="_blank" rel="noopener">PayPal acceptable-use policy</a> · <a href="https://ecompay.co.uk/apply/competitions/" target="_blank" rel="noopener">eCom Pay competition application</a></p></div>
+ <div class="panel"><h2>What the robots may do</h2><ul><li>Prepare competition captions, images and platform-specific post drafts.</li><li>Queue content for your review and record whether you approved it.</li><li>Suggest a posting schedule and report results after a platform connection is authorised.</li><li>Never spend money, publish a material claim, message customers, change prizes or move funds without the required permission.</li></ul></div>
+ <div class="notice"><strong>Security:</strong> never paste social, payment or email passwords into a normal Admin form. Connections must use provider authorisation and protected Worker secrets; access tokens must not be exposed to the customer website.</div>
 </section>
 
 <section id="view-business-plan" class="hidden">
@@ -1496,13 +1995,45 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label for="sBusiness">Business name</label><input id="sBusiness" maxlength="120" placeholder="Paws &amp; Prizes UK"></div>
    <div class="field"><label for="sEmail">Customer support email</label><input id="sEmail" type="email" maxlength="200" placeholder="pawsandprizesuk@gmail.com"></div>
    <div class="field"><label for="sFund">Paw Fund allocation (%) of after-tax profit</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
+   <div class="field"><label><input id="sPawFundOpen" type="checkbox" style="width:auto;margin-right:8px"> Open Paw Fund applications to the public</label><p class="small">Leave off until your eligibility rules, privacy notice and application review process are ready. You choose when to open and close applications.</p></div>
+   <div class="field full"><label for="sPawFundEligibility">Paw Fund eligibility and assessment rules</label><textarea id="sPawFundEligibility" maxlength="4000" placeholder="Explain who can apply, what support may be considered, any evidence needed and how decisions are made."></textarea><p class="small">These rules are shown on the public application form. Do not open applications until they are complete and your privacy notice and complaints process are ready.</p></div>
    <div class="field"><label for="sVatReserve">VAT reserve (%) of recorded income</label><input id="sVatReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sOpsReserve">Operating reserve (%) of recorded income</label><input id="sOpsReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sPayrollReserve">Staff &amp; payroll reserve (%) of recorded income</label><input id="sPayrollReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sCorpTaxReserve">Corporation tax planning rate (%)</label><input id="sCorpTaxReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
    <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
+  <div class="field full"><h3>Competition calculator defaults</h3><p class="small">Saved assumptions prefill new competitions. Organic robot-led promotion is budgeted at £0; enter real software, hosting and API costs when known.</p></div>
+  <div class="field"><label for="sDefaultAds">Optional paid advertising (£)</label><input id="sDefaultAds" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="sDefaultOperating">Other operating costs (£)</label><input id="sDefaultOperating" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="sDefaultFeeRate">Estimated payment fee (%)</label><input id="sDefaultFeeRate" type="number" min="0" max="99.99" step=".01" value="1.5"></div>
+  <div class="field"><label for="sDefaultOrderFee">Estimated fixed fee per order (£)</label><input id="sDefaultOrderFee" type="number" min="0" step=".01" value=".20"></div>
+  <div class="field"><label for="sDefaultAverageOrder">Average tickets per order</label><input id="sDefaultAverageOrder" type="number" min="1" step="1" value="2"></div>
+  <div class="field"><label for="sDefaultPawRate">Paw Fund contribution (%)</label><input id="sDefaultPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
+  <div class="field"><label for="sDefaultTargetSales">Planning sales target (%)</label><input id="sDefaultTargetSales" type="number" min="1" max="100" step="1" value="50"></div>
+  <div class="field"><label for="sDefaultTargetSurplus">Target surplus (%)</label><input id="sDefaultTargetSurplus" type="number" min="0" max="90" step=".5" value="0"></div>
    <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
+   <div class="field full"><h3>Legal operator details</h3><p class="small">Enter the real registered operator details. Do not use a placeholder address or business identity.</p></div>
+   <div class="field"><label for="sLegalName">Legal company / operator name</label><input id="sLegalName" maxlength="200"></div>
+   <div class="field"><label for="sLegalAddress">Customer-facing contact address</label><textarea id="sLegalAddress" maxlength="500"></textarea></div>
+   <div class="field full"><h3>External approval evidence</h3><p class="small">Only tick these after the relevant professional or provider has genuinely approved the exact model. Saving a tick is an owner record, not independent verification.</p></div>
+   <div class="field"><label><input id="sLegalApproved" type="checkbox" style="width:auto;margin-right:8px"> Qualified legal review completed</label></div>
+   <div class="field"><label for="sLegalVersion">Approved legal template version</label><input id="sLegalVersion" maxlength="80"></div>
+   <div class="field full"><label for="sLegalReference">Legal reviewer / written approval reference</label><input id="sLegalReference" maxlength="300"></div>
+   <div class="field"><label><input id="sProviderApproved" type="checkbox" style="width:auto;margin-right:8px"> Payment provider approved the model in writing</label></div>
+   <div class="field"><label for="sProviderName">Approved payment provider</label><input id="sProviderName" maxlength="120"></div>
+   <div class="field full"><label for="sProviderReference">Provider approval / account reference</label><input id="sProviderReference" maxlength="300"></div>
+   <div class="field full"><label><input id="sFreeParity" type="checkbox" style="width:auto;margin-right:8px"> Free and paid entries have equal chance and shared draw eligibility (reviewed)</label></div>
+   <div class="field"><label><input id="sPrivacyReady" type="checkbox" style="width:auto;margin-right:8px"> Privacy information reviewed</label></div>
+   <div class="field"><label><input id="sComplaintsReady" type="checkbox" style="width:auto;margin-right:8px"> Complaints process ready</label></div>
+   <div class="field"><label><input id="sProtectionReady" type="checkbox" style="width:auto;margin-right:8px"> Player-protection controls ready</label></div>
+   <div class="field"><label><input id="sPrizeFunding" type="checkbox" style="width:auto;margin-right:8px"> Prize funding confirmed</label></div>
+   <div class="field full"><h3>Standard customer policies</h3><p class="small">These are drafts for professional review. Do not treat them as approved legal wording.</p></div>
+   <div class="field full"><label for="sWinnerTerms">Winner contact, verification and prize-payment timetable</label><textarea id="sWinnerTerms" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sRefundPolicy">Refund and payment-dispute policy</label><textarea id="sRefundPolicy" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sCancellationPolicy">Cancellation and technical-failure policy</label><textarea id="sCancellationPolicy" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sComplaintsProcess">Complaints process and contact details</label><textarea id="sComplaintsProcess" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sPrivacyUrl">Approved privacy notice URL</label><input id="sPrivacyUrl" type="url" maxlength="500" placeholder="https://"></div>
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
  </form>
@@ -1595,7 +2126,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],drawRecords=[],testMembers=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],postalEntries=[],drawRecords=[],testMembers=[],testInvites=[],privacyRequests=[],socialPosts=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 // Cache short-lived Admin HQ reads to avoid duplicate D1-backed requests on tab changes.
@@ -1670,9 +2201,9 @@ function renderFundPayments(){
  $("fundPaymentTable").innerHTML=fundPayments.length?'<table><thead><tr><th>Date</th><th>Applicant / application</th><th>Paid</th><th>Reference</th><th>Notes</th></tr></thead><tbody>'+fundPayments.map(p=>'<tr><td>'+esc(p.payment_date)+'</td><td>'+esc(applications.find(a=>String(a.id)===String(p.application_id))?.applicant_name||("Application #"+p.application_id))+'<div class="small">Application #'+p.application_id+'</div></td><td>'+money(p.amount)+'</td><td>'+esc(p.payment_reference||"—")+'</td><td>'+esc(p.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No award payments recorded yet.</div>';
 }
 function applicationTable(items){
- if(!items.length)return '<div class="empty">No applications recorded. Applications are currently closed.</div>';
- return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
- items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
+ if(!items.length)return '<div class="empty">No applications recorded. The public form is closed until you open it in Owner settings.</div>';
+ return '<table><thead><tr><th>Applicant &amp; details</th><th>Requested</th><th>Status &amp; award</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
+ items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">Application #'+a.id+' · '+esc(a.created_at||"")+'</div><details style="margin-top:8px"><summary>Pet, vet and request details</summary><div class="small" style="white-space:pre-wrap;max-width:420px;margin-top:8px"><strong>Pet details</strong>\n'+esc(a.animal_details||"Not supplied")+'\n\n<strong>Request and veterinary practice</strong>\n'+esc(a.application_details||"Not supplied")+'</div></details></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
 }
 function renderHealth(){
  const issues=[];
@@ -1711,11 +2242,13 @@ function renderActivity(){
 function renderTicketOperations(){
  const options=competitions.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");
  const a=$("teCompetition"),av=a.value;a.innerHTML='<option value="">Choose competition</option>'+options;a.value=av;
+ const pe=$("peCompetition"),pev=pe.value;pe.innerHTML='<option value="">Choose competition</option>'+competitions.filter(c=>c.status==="live").map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");pe.value=pev;
  const available=competitions.filter(c=>c.status==="closed"&&!drawRecords.some(d=>Number(d.competition_id)===Number(c.id)));
  const b=$("dCompetition"),bv=b.value;b.innerHTML='<option value="">Choose closed competition</option>'+available.map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · #'+c.id+'</option>').join("");b.value=bv;
  const counts={};ticketEntries.forEach(e=>{if(e.entry_status==="eligible")counts[e.competition_id]=(counts[e.competition_id]||0)+1});
  $("ticketTable").innerHTML='<table><thead><tr><th>Competition</th><th>Status</th><th>Capacity</th><th>Eligible entries</th><th>Draw</th></tr></thead><tbody>'+competitions.map(c=>{const d=drawRecords.find(x=>Number(x.competition_id)===Number(c.id));return '<tr><td>'+esc(c.title)+' · #'+c.id+'</td><td>'+statusPill(c.status)+'</td><td>'+num(c.ticket_quantity)+'</td><td>'+ (counts[c.id]||0)+'</td><td>'+(d?'Draw #'+d.id:c.status==="closed"?"Ready":"Not closed")+'</td></tr>'}).join("")+'</tbody></table>';
- $("ticketTable").innerHTML+='<h3>Individual ticket register</h3>'+(ticketEntries.length?'<table><thead><tr><th>Ticket / competition</th><th>Customer</th><th>Order</th><th>Eligibility</th><th>Save</th></tr></thead><tbody>'+ticketEntries.map(e=>'<tr><td>#'+e.ticket_number+' · '+esc(competitions.find(c=>Number(c.id)===Number(e.competition_id))?.title||("Competition #"+e.competition_id))+'<div class="small">Entry #'+e.id+'</div></td><td>'+esc(e.customer_name)+'<div class="small">'+esc(e.customer_email)+'</div></td><td>'+esc(e.order_reference||"—")+'</td><td><select data-ticketstatus="'+e.id+'">'+[['eligible','Eligible'],['void','Void'],['refunded','Refunded']].map(([v,l])=>'<option value="'+v+'" '+(e.entry_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><button class="btn" data-ticketsave="'+e.id+'">Save</button></td></tr>').join("")+'</tbody></table>':'<div class="empty">No ticket entries recorded yet.</div>');
+ $("ticketTable").innerHTML+='<h3>Individual ticket register</h3>'+(ticketEntries.length?'<table><thead><tr><th>Ticket / competition</th><th>Customer</th><th>Source / order</th><th>Eligibility</th><th>Save</th></tr></thead><tbody>'+ticketEntries.map(e=>'<tr><td>#'+e.ticket_number+' · '+esc(competitions.find(c=>Number(c.id)===Number(e.competition_id))?.title||("Competition #"+e.competition_id))+'<div class="small">Entry #'+e.id+'</div></td><td>'+esc(e.customer_name)+'<div class="small">'+esc(e.customer_email)+'</div></td><td>'+(e.entry_source==="postal_free"?"Free postal":"Paid")+" · "+esc(e.order_reference||"—")+'</td><td><select data-ticketstatus="'+e.id+'">'+[['eligible','Eligible'],['void','Void'],['refunded','Refunded']].map(([v,l])=>'<option value="'+v+'" '+(e.entry_status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><button class="btn" data-ticketsave="'+e.id+'">Save</button></td></tr>').join("")+'</tbody></table>':'<div class="empty">No ticket entries recorded yet.</div>');
+ $("postalEntryTable").innerHTML=postalEntries.length?'<table><thead><tr><th>Submission</th><th>Entrant</th><th>Received</th><th>Status / ticket</th><th>Review</th></tr></thead><tbody>'+postalEntries.map(p=>'<tr><td>#'+p.id+' · '+esc(p.competition_name)+'</td><td><strong>'+esc(p.full_name)+'</strong><div class="small">'+esc(p.email)+'</div><div class="small">DOB: '+esc(p.date_of_birth)+'</div><div class="small">'+esc(p.postal_address)+'</div><div class="small">'+esc(p.phone||"")+'</div></td><td>'+esc(p.received_at)+'</td><td>'+statusPill(p.status)+(p.ticket_number?' · Ticket #'+p.ticket_number:'')+(p.rejection_reason?'<div class="small">'+esc(p.rejection_reason)+'</div>':'')+'</td><td>'+(p.status==="pending"?'<button class="btn" data-postal-approve="'+p.id+'">Approve &amp; allocate</button> <button class="btn danger" data-postal-reject="'+p.id+'">Reject</button>':'Reviewed '+esc(p.reviewed_at||""))+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No postal submissions recorded.</div>';
  $("drawResults").innerHTML=drawRecords.map(d=>{let w=[];try{w=JSON.parse(d.results_json)}catch{}return '<div class="notice"><strong>Draw #'+d.id+' · '+esc(competitions.find(c=>Number(c.id)===Number(d.competition_id))?.title||"Competition")+'</strong><div class="small">'+d.entries_count+' entries · SHA-256 '+esc(d.entries_hash)+'</div>'+w.map(x=>'<p>'+esc(x.emoji)+' Rank '+x.rank+': <strong>'+esc(x.customer_name)+'</strong> · Ticket #'+x.ticket_number+' · '+esc(x.label)+'</p>').join("")+'</div>'}).join("")||'<div class="empty">No draws recorded.</div>';
 }
 function renderWinners(){
@@ -1738,13 +2271,29 @@ function renderPayouts(){
  $("payoutSummary").innerHTML=[["Automatic queue",counts.auto_queue],["Manual review",counts.manual_review],["Approved",counts.approved],["Processing",counts.processing],["Paid",counts.paid]].map(([k,v])=>'<div class="card"><div class="metric-label">'+k+'</div><div class="metric">'+v+'</div></div>').join("");
  $("payoutTable").innerHTML=payouts.length?'<table><thead><tr><th>Customer</th><th>Amount</th><th>Route / status</th><th>Payment reference</th><th>Private notes</th><th>Update</th></tr></thead><tbody>'+payouts.map(p=>'<tr><td><strong>'+esc(p.customer_name)+'</strong><div class="small">'+esc(p.customer_email)+'</div><div class="small">Request #'+p.id+' · '+esc(p.requested_date)+'</div></td><td>'+money(p.amount)+'</td><td><strong>'+(num(p.amount)>1000?'MANUAL — over £1,000':'Automatic queue — £1,000 or less')+'</strong><div><select data-payout-status="'+p.id+'">'+[['auto_queue','Automatic queue'],['manual_review','Manual review'],['approved','Approved'],['processing','Processing'],['paid','Paid'],['rejected','Rejected']].map(([v,l])=>'<option value="'+v+'" '+(p.status===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></td><td><input data-payout-ref="'+p.id+'" maxlength="200" value="'+esc(p.payment_reference||'')+'"></td><td><textarea data-payout-notes="'+p.id+'">'+esc(p.admin_notes||'')+'</textarea></td><td><button class="btn" data-payout-save="'+p.id+'">Save</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">No cash withdrawal requests recorded yet.</div>';
 }
+function renderTestInvites(){
+ const target=$("testInvitesTable");if(!target)return;
+ target.innerHTML=testInvites.length?
+  '<h3>Recent invitations</h3><table><thead><tr><th>Email</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+
+  testInvites.map(inv=>{const status=inv.used_at?"Used":inv.revoked_at?"Revoked":Number(inv.expires_at)<=Math.floor(Date.now()/1000)?"Expired":"Awaiting registration";return '<tr><td>'+esc(inv.email)+'</td><td>'+statusPill(status)+'</td><td>'+esc(new Date(Number(inv.expires_at)*1000).toLocaleString("en-GB"))+'</td><td>'+(!inv.used_at&&!inv.revoked_at&&Number(inv.expires_at)>Math.floor(Date.now()/1000)?'<button class="btn" type="button" data-test-invite-revoke="'+inv.id+'">Revoke</button>':'—')+'</td></tr>';}).join("")+
+  '</tbody></table>':'<div class="empty">No personal invitations created yet.</div>';
+}
+function renderPrivacyRequests(){
+ const count=$("privacyRequestCount"),target=$("privacyRequestsTable");if(!count||!target)return;
+ count.textContent=privacyRequests.length+" requests";
+ if(!privacyRequests.length){target.innerHTML='<div class="empty">No customer privacy requests have been received.</div>';return;}
+ const labels={access:"Access",rectification:"Correction",erasure:"Deletion",restriction:"Restriction",portability:"Portability",objection:"Objection"};
+ const statuses=[["received","Received"],["in_review","In review"],["awaiting_customer","Awaiting customer"],["completed","Completed"],["declined","Declined"]];
+ target.innerHTML='<div class="notice">Customer-facing responses are visible in the customer account. Staff notes remain private to admins.</div><table><thead><tr><th>Customer / request</th><th>Customer details</th><th>Status</th><th>Customer response</th><th>Private staff notes</th><th>Update</th></tr></thead><tbody>'+
+ privacyRequests.map(r=>'<tr><td><strong>'+esc(r.display_name||"Customer")+'</strong><div class="small">'+esc(r.email_normalized||"")+'</div><div class="small">Request #'+Number(r.id)+' · '+esc(labels[r.request_type]||r.request_type)+'</div><div class="small">Received '+esc(r.received_at||"")+'</div><button class="btn" type="button" data-privacy-export="'+r.id+'">Export identity data</button></td><td style="min-width:180px;white-space:pre-wrap">'+esc(r.customer_message||"No extra details supplied.")+'</td><td><select data-privacy-status="'+r.id+'">'+statuses.map(([v,l])=>'<option value="'+v+'" '+(r.status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><textarea data-privacy-response="'+r.id+'" maxlength="2000" rows="3" placeholder="Response shown to the customer">'+esc(r.admin_response||"")+'</textarea></td><td><textarea data-privacy-notes="'+r.id+'" maxlength="2000" rows="3" placeholder="Admin-only notes">'+esc(r.restricted_staff_notes||"")+'</textarea></td><td><button class="btn primary" type="button" data-privacy-save="'+r.id+'">Save update</button></td></tr>').join("")+'</tbody></table>';
+}
 function renderTestMembers(){
  const count=$("testMemberCount"),target=$("testMembersTable");
  if(!count||!target)return;
  count.textContent=testMembers.length+" registered";
  target.innerHTML=testMembers.length?
-  '<table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Registered</th><th>Last sign-in</th></tr></thead><tbody>'+
-  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td>'+esc(m.created_at||"—")+'</td><td>'+esc(m.last_login_at||"Not signed in yet")+'</td></tr>').join("")+
+  '<div class="notice">Practice balances only. Top-ups and resets change fictional demo credit and never move real money.</div><table><thead><tr><th>Member</th><th>Email</th><th>Status</th><th>Demo balance</th><th>Practice activity</th><th>Owner controls</th><th>Registered / last sign-in</th></tr></thead><tbody>'+
+  testMembers.map(m=>'<tr><td><strong>'+esc(m.display_name||"—")+'</strong><div class="small">Member #'+esc(m.id)+'</div></td><td>'+esc(m.email||"—")+'</td><td>'+statusPill(m.status||"active")+'</td><td><strong>'+money(Number(m.balance_pence||0)/100)+'</strong></td><td>'+Number(m.practice_orders||0)+' orders · '+Number(m.practice_tickets||0)+' tickets<div class="small">Spent: '+money(Number(m.practice_spend_pence||0)/100)+'</div></td><td><div style="display:flex;gap:6px;min-width:190px"><input data-test-wallet-amount="'+m.id+'" type="number" min="1" max="1000" step=".01" value="25" aria-label="Demo credit pounds" style="width:88px;padding:8px"><button class="btn" type="button" data-test-wallet-credit="'+m.id+'">Add £</button></div><button class="btn" type="button" data-test-wallet-reset="'+m.id+'">Reset to £0</button></td><td>'+esc(m.created_at||"—")+'<div class="small">Last sign-in: '+esc(m.last_login_at||"Not yet")+'</div></td></tr>').join("")+
   '</tbody></table>':'<div class="empty">No founding members have registered yet. Once invited testers create accounts, they will appear here.</div>';
 }
 function renderOrders(){
@@ -1918,12 +2467,34 @@ function renderSocialMetrics(){
 function renderSettingsForm(){
  $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
  $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
- $("sFund").value=ownerSettings.paw_fund_percent??"5";
+ $("sFund").value=ownerSettings.paw_fund_percent??"5";$("sPawFundOpen").checked=ownerSettings.paw_fund_open==="true";$("sPawFundEligibility").value=ownerSettings.paw_fund_eligibility||"";
 $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
+ $("sDefaultAds").value=ownerSettings.default_comp_marketing_cost??"0";$("sDefaultOperating").value=ownerSettings.default_comp_operating_cost??"0";
+ $("sDefaultFeeRate").value=ownerSettings.default_comp_fee_rate??"1.5";$("sDefaultOrderFee").value=ownerSettings.default_comp_order_fee??"0.20";
+ $("sDefaultAverageOrder").value=ownerSettings.default_comp_average_order??"2";$("sDefaultPawRate").value=ownerSettings.default_comp_paw_rate??"5";
+ $("sDefaultTargetSales").value=ownerSettings.default_comp_target_sales??"50";$("sDefaultTargetSurplus").value=ownerSettings.default_comp_target_margin??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
+ $("sLegalName").value=ownerSettings.legal_operator_name||"";
+ $("sLegalAddress").value=ownerSettings.legal_contact_address||"";
+ $("sLegalApproved").checked=ownerSettings.legal_review_approved==="true";
+ $("sLegalVersion").value=ownerSettings.legal_template_version||"";
+ $("sLegalReference").value=ownerSettings.legal_review_reference||"";
+ $("sProviderApproved").checked=ownerSettings.payment_provider_approved==="true";
+ $("sProviderName").value=ownerSettings.payment_provider_name||"";
+ $("sProviderReference").value=ownerSettings.payment_provider_reference||"";
+ $("sFreeParity").checked=ownerSettings.free_route_equal_chance==="true";
+ $("sPrivacyReady").checked=ownerSettings.privacy_notice_ready==="true";
+ $("sComplaintsReady").checked=ownerSettings.complaints_process_ready==="true";
+ $("sProtectionReady").checked=ownerSettings.player_protection_ready==="true";
+ $("sPrizeFunding").checked=ownerSettings.prize_funding_confirmed==="true";
+ $("sWinnerTerms").value=ownerSettings.winner_terms||"";
+ $("sRefundPolicy").value=ownerSettings.refund_policy||"";
+ $("sCancellationPolicy").value=ownerSettings.cancellation_policy||"";
+ $("sComplaintsProcess").value=ownerSettings.complaints_process||"";
+ $("sPrivacyUrl").value=ownerSettings.privacy_policy_url||"";
 }
 const PLAN_GROUPS=[
  ["1. Company, ownership and money",[
@@ -2135,13 +2706,36 @@ document.addEventListener("click",function(event){
  if(approval){event.preventDefault();decideDemoApproval(approval.getAttribute("data-demo-approval"),approval.getAttribute("data-decision"));return;}
  if(event.target.closest("#refreshDemoApprovals")){event.preventDefault();refreshDemoApprovalQueue();}
 });
+function renderOwnerApprovals(){
+ const pendingCompetitions=competitions.filter(c=>String(c.status||"").toLowerCase()==="draft").length;
+ const pendingApplications=applications.filter(a=>!["approved","rejected","paid","closed","completed"].includes(String(a.status||"new").toLowerCase())).length;
+ const manualPayouts=payouts.filter(p=>{const status=String(p.status||"").toLowerCase();return status==="manual_review"||(Number(p.amount||0)>1000&&!["paid","rejected"].includes(status));}).length;
+ const privacyItems=privacyRequests.filter(p=>!["completed","closed","rejected"].includes(String(p.status||"received").toLowerCase())).length;
+ const rows=[
+  {title:"Competition drafts",count:pendingCompetitions,desc:"Check prize details, ticket figures, rules and customer-facing preview.",view:"competitions",action:"Review competitions"},
+  {title:"Mission Paw Fund applications",count:pendingApplications,desc:"Read requests, make your own decision and record any award.",view:"pawfund",action:"Review applications"},
+  {title:"Customer payouts",count:manualPayouts,desc:"Review high-value or held withdrawal requests before any payment action.",view:"payouts",action:"Review payouts"},
+  {title:"Privacy requests",count:privacyItems,desc:"Check customer data-access, correction or deletion requests.",view:"orders",action:"Open customer records"}
+ ];
+ const target=$("ownerApprovalsGrid");if(!target)return;
+ target.innerHTML=rows.map(row=>'<div class="card"><div class="metric-label">'+esc(row.title)+'</div><div class="metric">'+row.count.toLocaleString("en-GB")+'</div><p class="small">'+esc(row.desc)+'</p><button type="button" class="btn" data-goto="'+row.view+'">'+esc(row.action)+' →</button></div>').join("");
+}
+function renderSocialPosts(){
+ const select=$("spCompetition"),host=$("socialPostQueue");if(!select||!host)return;
+ const prior=select.value;
+ select.innerHTML=competitions.filter(c=>["draft","scheduled","live"].includes(String(c.status||"").toLowerCase())).map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · '+esc(c.status)+'</option>').join("");
+ if(prior&&competitions.some(c=>String(c.id)===prior))select.value=prior;
+ if(!select.options.length)select.innerHTML='<option value="">Create a competition draft first</option>';
+ if(!socialPosts.length){host.innerHTML='<div class="empty">No promotion drafts yet. Choose a competition above and prepare Facebook and Instagram captions.</div>';return;}
+ host.innerHTML='<table><thead><tr><th>Platform / competition</th><th>Caption</th><th>Planned time</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+socialPosts.map(p=>'<tr><td><strong>'+esc(p.platform)+'</strong><div class="small">'+esc(p.competition_title||("Competition #"+p.competition_id))+'</div></td><td><textarea data-social-caption="'+p.id+'" maxlength="5000">'+esc(p.caption)+'</textarea></td><td><input type="datetime-local" data-social-time="'+p.id+'" value="'+esc(p.scheduled_for||"")+'"></td><td>'+esc(String(p.status||"draft").replaceAll("_"," "))+'</td><td><button class="btn" data-social-save="'+p.id+'">Save</button> <button class="btn" data-social-approve="'+p.id+'" '+(p.status==="draft"&&p.competition_status==="live"&&ownerSettings.site_mode==="live"?"":"disabled")+'>Approve draft</button> <button class="btn" data-social-cancel="'+p.id+'" '+(["cancelled","published"].includes(p.status)?"disabled":"")+'>Cancel</button></td></tr>').join("")+'</tbody></table><p class="small">Approval does not publish anything. Posts remain queued until the Meta connection and server-side publishing checks are live.</p>';
+}
 async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/demo/state").catch(()=>null)
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/test-invites"),api("/api/admin/privacy-requests"),api("/api/admin/demo/state").catch(()=>null),api("/api/admin/postal-entries").catch(()=>[]),api("/api/admin/social-posts").catch(()=>[])
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];testMembers=results[15].members||[];renderTestMembers();renderDemoFinanceMirror(results[16]);renderDemoApprovalQueue(results[16]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];postalEntries=results[19]||[];socialPosts=results[20]||[];testMembers=results[15].members||[];testInvites=results[16].invites||[];privacyRequests=results[17].requests||[];renderTestMembers();renderTestInvites();renderPrivacyRequests();renderDemoFinanceMirror(results[18]);renderDemoApprovalQueue(results[18]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();renderOwnerApprovals();renderSocialPosts();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 async function refreshPotMovementViews(){
@@ -2178,16 +2772,19 @@ async function refreshPayoutViews(){
  renderActivity();
 }
 async function refreshTicketViews(){
- const [records,recentActivity]=await Promise.all([
+ const [records,recentActivity,postal]=await Promise.all([
   api("/api/admin/tickets"),
-  api("/api/admin/activity")
+  api("/api/admin/activity"),
+  api("/api/admin/postal-entries")
  ]);
  ticketEntries=records;
+ postalEntries=postal||[];
  activity=recentActivity;
  renderTicketOperations();
  renderActivity();
 }
 function value(id){return $(id).value}
+let cashPrizeManualOverride=false;
 function openComp(c,duplicate=false){
  $("compForm").reset();
  $("compId").value=c&&!duplicate?c.id:"";
@@ -2195,19 +2792,49 @@ function openComp(c,duplicate=false){
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
- $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
- $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
+ $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cMarketing").value=ownerSettings.default_comp_marketing_cost??0;$("cOperating").value=c?.operating_cost??(ownerSettings.default_comp_operating_cost??0);
+ $("cFeeRate").value=c?.payment_fee_percent??(ownerSettings.default_comp_fee_rate??1.5);$("cOrderFee").value=c?.order_fee??(ownerSettings.default_comp_order_fee??.20);
+ $("cAverageOrder").value=c?.average_tickets_per_order??(ownerSettings.default_comp_average_order??2);$("cPawRate").value=c?.paw_fund_percent??(ownerSettings.default_comp_paw_rate??5);
+ $("cTargetSales").value=c?.planning_sales_percent??(ownerSettings.default_comp_target_sales??50);$("cTargetSurplus").value=c?.target_surplus_percent??(ownerSettings.default_comp_target_margin??0);$("cPrizeBudget").value=c?.prize_budget_override??0;
+ cashPrizeManualOverride=c ? (c.prize_generation_mode!=="auto") : false;
+ $("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);
+ $("cDrawDate").value=duplicate?"":toDateInput(c?.draw_date);
+ $("cMinimumAge").value=c?.minimum_age??18;$("cTerritories").value=c?.eligible_territories||"";
+ $("cFreeMethod").value=c?.free_entry_method||"Postal entry";$("cFreeInstructions").value=c?.free_entry_instructions||"";
+ $("cDrawMethod").value=c?.draw_method||"Server-side Web Crypto random selection with unbiased rejection sampling; winners selected without replacement; entry register locked before draw and SHA-256 entry snapshot retained.";
+ $("cEntryLimit").value=c?.entry_limit_per_person??10;
+ $("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
- $("compMessage").textContent="";updateCashPrizeTierTotal();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
+ $("compMessage").textContent="";updateCashPrizeTierTotal();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 window.openCompetitionForm = function(){ openComp(null); };
 function toDateInput(value){
  if(!value)return "";
- const s=String(value);
- return s.length>=16?s.slice(0,16):s;
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return String(value).slice(0,16);
+ return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+function toLondonIso(value){
+ if(!value)return "";
+ const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+ if(!match)return "";
+ const parts=match.slice(1).map(Number),[year,month,day,hour,minute]=parts;
+ const target=Date.UTC(year,month-1,day,hour,minute);
+ const formatter=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+ let instant=target;
+ for(let i=0;i<3;i++){
+  const values=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(part=>[part.type,part.value]));
+  const displayed=Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day),Number(values.hour),Number(values.minute));
+  instant=target-(displayed-instant);
+ }
+ const check=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(part=>[part.type,part.value]));
+ if(Number(check.year)!==year||Number(check.month)!==month||Number(check.day)!==day||Number(check.hour)!==hour||Number(check.minute)!==minute)return "";
+ return new Date(instant).toISOString();
 }
 /* New competition button is handled by the independent delegated handler below. */
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
@@ -2224,11 +2851,16 @@ function readPrizeIcons(){
  return {items:items.sort((a,b)=>a.rank-b.rank)};
 }
 function competitionDraftFromForm(){
- const markers=readPrizeIcons();
+ const markers=readPrizeIcons(),cashTierCheck=readCashPrizeTiers();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
- prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
- ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
- image_url:value("cImage").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),prize_icons_error:markers.error||""};
+ prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,
+ ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:toLondonIso(value("cStart")),closing_date:toLondonIso(value("cClosing")),draw_date:toLondonIso(value("cDrawDate")),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),draw_method:value("cDrawMethod").trim(),entry_limit_per_person:Number(value("cEntryLimit")||0),status:value("cStatus"),
+ image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
+ extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
+ payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
+ average_tickets_per_order:Math.max(1,Number(value("cAverageOrder")||1)),paw_fund_percent:Math.max(0,Number(value("cPawRate")||0)),
+ planning_sales_percent:Math.min(100,Math.max(1,Number(value("cTargetSales")||50))),target_surplus_percent:Math.min(90,Math.max(0,Number(value("cTargetSurplus")||0))),prize_budget_override:Math.max(0,Number(value("cPrizeBudget")||0)),prize_generation_mode:cashPrizeManualOverride?"manual":"auto",
+ prize_icons_error:markers.error||"",cash_tier_error:cashTierCheck.error||""};
 }
 async function createCompetitionArtwork(){
  const message=$("artworkMessage");message.textContent="Creating artwork…";
@@ -2295,22 +2927,23 @@ $("buildGrowthDraft").addEventListener("click",buildGrowthCompetitionDraft);
 $("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$("gpBuildMessage").textContent="Growth calculations refreshed from the records currently saved in Admin.";});
 function readCashPrizeTiers(){
  const lines=value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),tiers=[];let total=0,winners=0;
- for(const line of lines){const m=line.match(/^(\d+)\s*[x×]\s*£?\s*(\d+(?:\.\d{1,2})?)$/i);if(!m)return {error:"Use one cash tier per line, for example 3 x £750."};const count=Number(m[1]),amount=Number(m[2]);if(!Number.isSafeInteger(count)||count<1||count>100000||!Number.isFinite(amount)||amount<=0||amount>10000000)return {error:"Check each cash prize amount and number of winners."};winners+=count;total+=count*amount;if(winners>100000)return {error:"There are too many prize positions. Please review the tiers."};}
+ for(const line of lines){const m=line.match(/^(\d+)\s*[x×]\s*£?\s*(\d+(?:\.\d{1,2})?)$/i);if(!m)return {error:"Use one cash tier per line, for example 3 x £750."};const count=Number(m[1]),enteredAmount=Number(m[2]),amount=Math.floor(enteredAmount);if(!Number.isSafeInteger(count)||count<1||count>100000||!Number.isFinite(enteredAmount)||enteredAmount<=0||amount<1||enteredAmount>10000000)return {error:"Each cash prize must be at least £1 after rounding down to a whole pound. Check the amount and number of winners."};winners+=count;total+=count*amount;tiers.push({count,amount});if(winners>100000)return {error:"There are too many prize positions. Please review the tiers."};}
  return {tiers,total,winners};
 }
 function updateCashPrizeTierTotal(){
  const result=readCashPrizeTiers(),summary=$("cashTierSummary");
- if(result.error){summary.textContent=result.error;summary.className="small error";return false;}
+ if(result.error){summary.textContent=result.error;summary.className="small error";const panel=$("competitionPricingAdvice");if(panel)panel.innerHTML="<strong>Live financial forecast paused</strong><p>"+result.error+" Correct the cash-prize tier format to refresh the forecast.</p>";return false;}
  $("cPrizeValue").value=result.total.toFixed(2);
  summary.textContent=result.winners?result.winners+" cash-prize winners · total prize commitment "+money(result.total):"No cash prize tiers added yet.";
  summary.className="small";updateCompetitionPricingAdvice();return true;
 }
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
- const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
+ const extraPrize=Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),prizeCost=mainPrize+extraPrize;
  const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100));
  const panel=$("competitionPricingAdvice");if(!panel)return;
- if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
+ if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>Enter ticket figures and cash prizes to calculate affordability.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
@@ -2318,21 +2951,41 @@ function updateCompetitionPricingAdvice(){
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
- const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
+ const soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
  const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
- const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;\n const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;
+ const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[{ratio:.3,label:"Conservative"},{ratio:.5,label:"Expected"},{ratio:.7,label:"Strong"},{ratio:1,label:"Sell-out"}].map(r=>({...r,...forecast(chosen,r.ratio)}));
  let low=1,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
- const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
- const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
- const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
+ const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to target "+(targetMargin*100).toFixed(1)+"% net surplus at "+Math.round(targetSales*100)+"% sales, using the costs entered.":"No suitable ticket price found under £1,000. Review the ticket quantity, prize budget or costs.";
+ const risk=breakEven===null?"Even a sell-out does not cover the entered costs.":breakEven>Math.ceil(quantity*.7)?"Warning: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets.";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", paid advertising "+fmt(marketing)+", other operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks and free-entry route costs still need separate accounting. Estimates are not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);if(!cashPrizeManualOverride)generateSuggestedCashPrizes();updateCompetitionPricingAdvice();};
 }
-$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+function generateSuggestedCashPrizes(){
+ const quantity=Math.floor(Number(value("cQuantity")||0)),price=Number(value("cPrice")||0);
+ const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100));
+ const sold=Math.floor(quantity*targetSales),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
+ const extra=Math.max(0,Number(value("cExtraPrizeCost")||0)),affordable=Math.floor(Math.max(0,(revenue-fees-marketing-operating-extra)*(1-pawRate)-revenue*targetMargin));
+ const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor(requested>0?requested:affordable),panel=$("competitionPricingAdvice");
+ if(quantity<10||price<=0||budget<50){if(panel)panel.innerHTML="<strong>Prize suggestion paused</strong><p>These figures do not yet support a useful cash-prize package. Increase expected ticket revenue, reduce costs or lower the requested surplus.</p>";return false;}
+ if(requested>affordable){if(panel)panel.innerHTML="<strong>Prize budget is too high</strong><p>The requested £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+affordable.toLocaleString("en-GB")+". No prize tiers have been changed.</p>";return false;}
+ const top=Math.floor((budget*.5)/10)*10,second=Math.floor((budget*.2/2)/5)*5,third=Math.floor((budget*.15/3)/5)*5;
+ const tiers=[];if(top>=10)tiers.push("1 x £"+top);if(second>=5)tiers.push("2 x £"+second);if(third>=5)tiers.push("3 x £"+third);
+ const used=top+2*second+3*third,smallPool=Math.max(0,budget-used),smallCount=Math.min(10,Math.floor(smallPool/10));
+ if(smallCount>0){const small=Math.floor((smallPool/smallCount)/5)*5;if(small>=5)tiers.push(smallCount+" x £"+small);}
+ const totalWinners=tiers.reduce((n,line)=>n+Number(line.match(/^(\d+)/)[1]),0);
+ if(totalWinners>quantity||!tiers.length){if(panel)panel.innerHTML="<strong>Prize suggestion paused</strong><p>There is not enough room for a safe prize structure with this ticket quantity. Increase the quantity or adjust the budget.</p>";return false;}
+ $("cCashTiers").value=tiers.join("\n");updateCashPrizeTierTotal();return true;
+}
+$("generateCashPrizes").addEventListener("click",()=>{cashPrizeManualOverride=false;generateSuggestedCashPrizes();});
+$("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
+["cQuantity","cPrice","cExtraPrizeCost","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetSurplus","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
+
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
@@ -2350,20 +3003,24 @@ function previewCompetition(){
  $("compPreview").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 $("previewComp").addEventListener("click",previewCompetition);
+$("checkCompetitionCompliance").addEventListener("click",async()=>{
+ const output=$("competitionComplianceResult"),button=$("checkCompetitionCompliance");
+ button.disabled=true;output.textContent="Checking competition details and owner approval records…";
+ try{
+  const report=await api("/api/admin/competitions/compliance-preview",{method:"POST",body:JSON.stringify({competition:competitionDraftFromForm()})});
+  output.innerHTML="<strong>"+(report.blockers.length?"Not ready — "+report.blockers.length+" issue(s)":"Completeness checks passed — external approval still applies")+"</strong><ul>"+report.blockers.map(item=>"<li><strong>"+esc(item.label)+":</strong> "+esc(item.detail)+"</li>").join("")+"</ul><details><summary>View generated legal-pack draft</summary><pre style=\"white-space:pre-wrap\">"+esc(report.document_text||"")+"</pre></details><p>"+esc(report.disclaimer)+"</p>";
+ }catch(error){output.textContent=error.message||"Could not complete the check."}
+ finally{button.disabled=false}
+});
 updateCompetitionPricingAdvice();
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const id=value("compId");
- const data={
-  title:value("cTitle").trim(),theme:value("cTheme"),description:value("cDescription"),
-  prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
-  ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
-  start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
-  image_url:value("cImage"),
-  gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[])
- };
+ const data=competitionDraftFromForm();
+ if(data.cash_tier_error){setMessage("compMessage",data.cash_tier_error);return;}
+ if(data.prize_value<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
+ delete data.cash_tier_error;
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
- const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
  if(data.status==="live"){
   const missing=[];
   if(!data.title)missing.push("competition title");
@@ -2374,8 +3031,8 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
   if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
-  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
-  if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 50% sales");
+  const planningSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetSurplus=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100)),safetySold=Math.floor(data.ticket_quantity*planningSales),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  if(safetyProfit<safetyRevenue*targetSurplus)missing.push("a prize budget that meets your chosen surplus at "+Math.round(planningSales*100)+"% planned sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
   if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
@@ -2387,10 +3044,28 @@ $("compForm").addEventListener("submit",async e=>{
   const result=await api(id?"/api/admin/competitions/"+id:"/api/admin/competitions",{
    method:id?"PUT":"POST",body:JSON.stringify(data)
   });
-  setMessage("compMessage",id?"Competition updated successfully.":"Competition created successfully.",true);
+  const successMessage = result.follow_on_draft_id
+   ? (id?"Competition published and next draft #":"Competition published and next draft #")+result.follow_on_draft_id+" created for your review."
+   : (id?"Competition updated successfully.":"Competition created successfully.");
+  setMessage("compMessage",successMessage,true);
   await loadAll();$("compFormPanel").classList.add("hidden");
   showView("competitions");
  }catch(err){setMessage("compMessage",err.message)}
+});
+$("testInviteForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=e.submitter,output=$("testInviteMessage");button.disabled=true;output.hidden=false;output.textContent="Creating a personal invitation…";
+ try{
+  const result=await api("/api/admin/test-invites",{method:"POST",body:JSON.stringify({email:value("testInviteEmail").trim()})});
+  const link=location.origin+"/test/register?invite="+encodeURIComponent(result.invite.token);
+  output.innerHTML='<strong>Invitation created for '+esc(result.invite.email)+'.</strong><p>Copy this private link and send it to them. It expires in 7 days and can only be used once.</p><input readonly id="testInviteLink" value="'+esc(link)+'" style="width:100%"><button class="btn" type="button" id="copyTestInviteLink">Copy invitation link</button>';
+  $("testInviteEmail").value="";await loadAll();
+ }catch(err){output.textContent=err.message}finally{button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const copy=e.target.closest("#copyTestInviteLink");
+ if(copy){const input=$("testInviteLink");input.select();try{await navigator.clipboard.writeText(input.value);copy.textContent="Copied";}catch{copy.textContent="Select and copy the link above";}return;}
+ const revoke=e.target.closest("[data-test-invite-revoke]");
+ if(revoke){if(!confirm("Revoke this unused tester invitation?"))return;revoke.disabled=true;try{await api("/api/admin/test-invites",{method:"POST",body:JSON.stringify({action:"revoke",invite_id:Number(revoke.dataset.testInviteRevoke)})});await loadAll();}catch(err){alert(err.message)}finally{revoke.disabled=false}return;}
 });
 document.addEventListener("click",async e=>{
  const edit=e.target.closest("[data-edit]");
@@ -2398,6 +3073,48 @@ document.addEventListener("click",async e=>{
  const del=e.target.closest("[data-delete]");
  const txdel=e.target.closest("[data-txdelete]");
  const appsave=e.target.closest("[data-appsave]");
+ const walletCredit=e.target.closest("[data-test-wallet-credit]");
+ const walletReset=e.target.closest("[data-test-wallet-reset]");
+ if(walletCredit){
+  const id=Number(walletCredit.dataset.testWalletCredit),amount=Number(document.querySelector('[data-test-wallet-amount="'+id+'"]')?.value||0);
+  if(!Number.isFinite(amount)||amount<1||amount>1000){alert("Enter a top-up between £1 and £1,000.");return;}
+  walletCredit.disabled=true;
+  try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"credit",member_id:id,amount_pence:Math.round(amount*100)})});await loadAll();alert("Fictional practice credit added.");}
+  catch(err){alert(err.message)}finally{walletCredit.disabled=false}
+  return;
+ }
+ if(walletReset){
+  const id=Number(walletReset.dataset.testWalletReset);
+  if(!confirm("Reset this tester's fictional demo balance to £0?"))return;
+  walletReset.disabled=true;
+  try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"reset",member_id:id})});await loadAll();alert("Fictional practice balance reset.");}
+  catch(err){alert(err.message)}finally{walletReset.disabled=false}
+  return;
+ }
+ const privacyExport=e.target.closest("[data-privacy-export]");
+ if(privacyExport){
+  const id=Number(privacyExport.dataset.privacyExport);privacyExport.disabled=true;privacyExport.textContent="Preparing…";
+  try{
+   const response=await fetch("/api/admin/privacy-requests/"+id+"/export",{credentials:"same-origin",cache:"no-store"});
+   if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||"Could not create the data export.");}
+   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download="paws-and-prizes-customer-data-request-"+id+".json";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+  }catch(err){alert(err.message||"Could not create the data export.");}
+  finally{privacyExport.disabled=false;privacyExport.textContent="Export identity data";}
+  return;
+ }
+ const privacySave=e.target.closest("[data-privacy-save]");
+ if(privacySave){
+  const id=Number(privacySave.dataset.privacySave);
+  const status=document.querySelector('[data-privacy-status="'+id+'"]')?.value||"received";
+  const adminResponse=document.querySelector('[data-privacy-response="'+id+'"]')?.value||"";
+  const staffNotes=document.querySelector('[data-privacy-notes="'+id+'"]')?.value||"";
+  privacySave.disabled=true;privacySave.textContent="Saving…";
+  try{await api("/api/admin/privacy-requests",{method:"POST",body:JSON.stringify({action:"update",request_id:id,status,admin_response:adminResponse,staff_notes:staffNotes})});await loadAll();}
+  catch(err){alert(err.message||"Could not update privacy request.");}
+  finally{privacySave.disabled=false;privacySave.textContent="Save update";}
+  return;
+ }
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
  if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
@@ -2478,16 +3195,34 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};setMessage("socialMetricsMessage","Social channel figures saved. These are manual figures until official connections are set up.",true)}
  catch(err){setMessage("socialMetricsMessage",err.message)}finally{button.disabled=false}
 });
+$("socialDraftForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=$("generateSocialDrafts"),message=$("socialDraftMessage"),competitionId=Number(value("spCompetition"));
+ if(!competitionId){message.textContent="Create a competition draft first.";return;}
+ button.disabled=true;message.textContent="Preparing Facebook and Instagram drafts…";
+ try{const result=await api("/api/admin/social-posts",{method:"POST",body:JSON.stringify({action:"generate",competition_id:competitionId})});message.textContent=result.created+" promotion drafts prepared. Edit and review them below.";await loadAll();}
+ catch(err){message.textContent=err.message;}finally{button.disabled=false;}
+});
+document.addEventListener("click",async e=>{
+ const save=e.target.closest("[data-social-save]"),approve=e.target.closest("[data-social-approve]"),cancel=e.target.closest("[data-social-cancel]");
+ const target=save||approve||cancel;if(!target)return;
+ const id=Number(target.dataset.socialSave||target.dataset.socialApprove||target.dataset.socialCancel);
+ const action=save?"save":approve?"approve":"cancel";
+ const payload=action==="save"?{action,caption:document.querySelector('[data-social-caption="'+id+'"]').value,scheduled_for:document.querySelector('[data-social-time="'+id+'"]').value}:{action};
+ target.disabled=true;
+ try{await api("/api/admin/social-posts/"+id,{method:"PATCH",body:JSON.stringify(payload)});await loadAll();}
+ catch(err){alert(err.message);target.disabled=false;}
+});
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),paw_fund_open:String($("sPawFundOpen").checked),paw_fund_eligibility:value("sPawFundEligibility").trim(),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sDefaultPawRate"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetSurplus"),internal_notes:value("sNotes"),
+  legal_operator_name:value("sLegalName").trim(),legal_contact_address:value("sLegalAddress").trim(),legal_review_approved:String($("sLegalApproved").checked),legal_template_version:value("sLegalVersion").trim(),legal_review_reference:value("sLegalReference").trim(),payment_provider_approved:String($("sProviderApproved").checked),payment_provider_name:value("sProviderName").trim(),payment_provider_reference:value("sProviderReference").trim(),free_route_equal_chance:String($("sFreeParity").checked),privacy_notice_ready:String($("sPrivacyReady").checked),complaints_process_ready:String($("sComplaintsReady").checked),player_protection_ready:String($("sProtectionReady").checked),prize_funding_confirmed:String($("sPrizeFunding").checked),winner_terms:value("sWinnerTerms").trim(),refund_policy:value("sRefundPolicy").trim(),cancellation_policy:value("sCancellationPolicy").trim(),complaints_process:value("sComplaintsProcess").trim(),privacy_policy_url:value("sPrivacyUrl").trim()};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
 });
 $("savePlanProgress").addEventListener("click",async()=>{
  const progress={};document.querySelectorAll("[data-plan-task]").forEach(box=>{progress[box.dataset.planTask]=box.checked});
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress_v3:JSON.stringify(progress)};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sDefaultPawRate"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetSurplus"),internal_notes:value("sNotes"),plan_progress_v3:JSON.stringify(progress)};
  const button=$("savePlanProgress");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
  catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
@@ -2533,6 +3268,31 @@ $("ticketEntryForm").addEventListener("submit",async e=>{
  if(numbers.some(n=>!Number.isInteger(n))){setMessage("ticketEntryMessage","Enter whole ticket numbers separated by commas or spaces.");return;}
  const data={competition_id:Number(value("teCompetition")),order_reference:value("teOrder").trim(),customer_name:value("teName").trim(),customer_email:value("teEmail").trim(),payment_reference:value("tePayment").trim(),ticket_numbers:numbers};
  try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await refreshTicketViews()}catch(err){setMessage("ticketEntryMessage",err.message)}
+});
+$("postalEntryForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={competition_id:Number(value("peCompetition")),full_name:value("peName").trim(),date_of_birth:value("peDob"),postal_address:value("peAddress").trim(),email:value("peEmail").trim(),phone:value("pePhone").trim()};
+ const button=e.submitter;if(button)button.disabled=true;
+ try{const result=await api("/api/admin/postal-entries",{method:"POST",body:JSON.stringify(data)});$("postalEntryForm").reset();setMessage("postalEntryMessage","Postal submission #"+result.id+" recorded and awaiting review. No ticket has been allocated.",true);await refreshTicketViews()}
+ catch(error){setMessage("postalEntryMessage",error.message)}
+ finally{if(button)button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const approve=e.target.closest("[data-postal-approve]");
+ const reject=e.target.closest("[data-postal-reject]");
+ if(approve){
+  const id=Number(approve.dataset.postalApprove);approve.disabled=true;
+  try{const result=await api("/api/admin/postal-entries/"+id,{method:"PATCH",body:JSON.stringify({action:"approve"})});setMessage("postalEntryMessage","Postal entry approved. Random ticket #"+result.ticket_number+" allocated.",true);await refreshTicketViews()}
+  catch(error){setMessage("postalEntryMessage",error.message);approve.disabled=false}
+  return;
+ }
+ if(reject){
+  const id=Number(reject.dataset.postalReject),reason=prompt("Why is this postal entry invalid? This reason will be recorded.");
+  if(!reason||!reason.trim())return;
+  reject.disabled=true;
+  try{await api("/api/admin/postal-entries/"+id,{method:"PATCH",body:JSON.stringify({action:"reject",reason:reason.trim()})});setMessage("postalEntryMessage","Postal submission rejected with a recorded reason.",true);await refreshTicketViews()}
+  catch(error){setMessage("postalEntryMessage",error.message);reject.disabled=false}
+ }
 });
 $("drawForm").addEventListener("submit",async e=>{
  e.preventDefault();const c=competitions.find(x=>Number(x.id)===Number(value("dCompetition")));if(!c)return;
@@ -2660,22 +3420,34 @@ export default {
     const method = request.method.toUpperCase();
 
     try {
+      const customerAuthResponse = await handleCustomerAuth(request, env, path, method, ensureTables);
+      if (customerAuthResponse) return customerAuthResponse;
 
       if (path === "/api/test/register" && method === "POST") {
-        if (!env.DB || !env.PP_TEST_INVITE_CODE) return json({error:"Private testing registration is not configured yet."},503);
+        if (!env.DB) return json({error:"Private testing registration is not configured yet."},503);
         await ensureTables(env);
         const data=await body(request);
         const email=String(data?.email||"").trim().toLowerCase();
         const name=String(data?.name||"").trim();
         const password=String(data?.password||"");
         if(data?.age_confirmed!==true) return json({error:"You must confirm that you are 18 or over to register."},403);
-        if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
+        const inviteToken=String(data?.invite_token||"").trim();
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
         const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
         if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
+        if(inviteToken){
+          if(!/^[A-Za-z0-9_-]{32,100}$/.test(inviteToken)) return json({error:"That personal invitation is not valid."},403);
+          const claimed=await env.DB.prepare("UPDATE test_invites SET used_at=CURRENT_TIMESTAMP WHERE token_hash=? AND email=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?").bind(await testTokenHash(inviteToken),email,Math.floor(Date.now()/1000)).run();
+          if(Number(claimed?.meta?.changes||0)!==1) return json({error:"That personal invitation has expired, been used or does not match this email address."},403);
+        } else {
+          return json({error:"A personal invitation from the Paws & Prizes owner is required."},403);
+        }
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
         const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
+        // Each private tester receives £100 in fictional practice credit.
+        await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(result.meta.last_row_id).run();
+        await env.DB.prepare("INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key) VALUES(?,10000,10000,'demo_credit','Opening practice balance — fictional funds only',?)").bind(result.meta.last_row_id,"opening-demo-credit:"+result.meta.last_row_id).run();
         const token=await newTestSession(env,result.meta.last_row_id);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
@@ -2704,6 +3476,120 @@ export default {
         if(!member)return json({authenticated:false},401);
         const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
         return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/api/test/wallet"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        // Legacy test accounts receive a zero balance, never a repeat opening credit.
+        await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,0)").bind(member.id).run();
+        const account=await env.DB.prepare("SELECT balance_pence,updated_at FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const ledger=await env.DB.prepare("SELECT amount_pence,balance_after_pence,entry_type,description,created_at FROM test_wallet_ledger WHERE member_id=? ORDER BY id DESC LIMIT 30").bind(member.id).all();
+        return json({mode:"private_test",currency:"GBP",balance_pence:Number(account?.balance_pence||0),balance:Number(account?.balance_pence||0)/100,updated_at:account?.updated_at||null,ledger:ledger.results||[],notice:"DEMO ONLY — fictional funds have no cash value and cannot be withdrawn."});
+      }
+
+      if(path==="/api/test/competitions"&&method==="GET"){
+        if(!env.DB)return json({error:"Private testing is unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const mode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if(mode?.setting_value==="live")return json({error:"Private practice checkout is disabled while the public site is live."},403);
+        const rows=await env.DB.prepare("SELECT c.id,c.title,c.description,c.prize,c.prize_value,c.ticket_price,c.ticket_quantity,c.closing_date,COALESCE(t.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_key,COUNT(*) AS tickets_sold FROM test_order_tickets GROUP BY competition_key) t ON t.competition_key='live-comp-'||c.id WHERE c.status='live' AND c.ticket_quantity>0 AND (c.start_date IS NULL OR c.start_date='' OR date(c.start_date)<=date('now')) AND (c.closing_date IS NULL OR c.closing_date='' OR date(c.closing_date)>=date('now')) ORDER BY c.id DESC LIMIT 50").all();
+        return json((rows.results||[]).map(row=>({...row,competition_key:"live-comp-"+row.id,tickets_remaining:Math.max(0,Number(row.ticket_quantity||0)-Number(row.tickets_sold||0)),test_only:true})));
+      }
+
+      if(path==="/api/test/orders"&&(method==="GET"||method==="POST")){
+        if(!env.DB)return json({error:"Private testing is unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const mode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if(mode?.setting_value==="live")return json({error:"Private practice checkout is disabled while the public site is live."},403);
+        if(method==="GET"){
+          const rows=await env.DB.prepare("WITH recent_orders AS (SELECT * FROM test_orders WHERE member_id=? ORDER BY id DESC LIMIT 50) SELECT o.id,o.order_key,o.subtotal_pence,o.status,o.created_at,o.completed_at,i.id AS item_id,i.competition_key,i.competition_title,i.ticket_price_pence,i.quantity,i.line_total_pence,t.ticket_number FROM recent_orders o LEFT JOIN test_order_items i ON i.order_id=o.id LEFT JOIN test_order_tickets t ON t.order_id=o.id AND t.item_id=i.id ORDER BY o.id DESC,i.id,t.ticket_number").bind(member.id).all();
+          const grouped=new Map();
+          for(const row of rows.results||[]){
+            if(!grouped.has(row.id))grouped.set(row.id,{id:row.id,order_key:row.order_key,total:Number(row.subtotal_pence||0)/100,status:row.status,created_at:row.created_at,items:[]});
+            const order=grouped.get(row.id);
+            if(row.item_id){
+              let item=order.items.find(x=>x.item_id===row.item_id);
+              if(!item){item={item_id:row.item_id,competition_key:row.competition_key,title:row.competition_title,price:Number(row.ticket_price_pence||0)/100,quantity:Number(row.quantity||0),line_total:Number(row.line_total_pence||0)/100,tickets:[]};order.items.push(item);}
+              if(row.ticket_number!=null)item.tickets.push(Number(row.ticket_number));
+            }
+          }
+          return json([...grouped.values()]);
+        }
+        const data=await body(request);
+        const idempotencyKey=String(data?.idempotency_key||"").trim();
+        if(!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey))return json({error:"A valid checkout reference is required. Please try again."},400);
+        if(!Array.isArray(data?.items)||data.items.length<1||data.items.length>10)return json({error:"Choose between 1 and 10 competition lines."},400);
+        const requested=[],seen=new Set();
+        for(const item of data.items){
+          const id=Number(item?.competition_id),quantity=Number(item?.quantity);
+          if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(quantity)||quantity<1||quantity>100||seen.has(id))return json({error:"Each competition needs a valid ID and a quantity between 1 and 100."},400);
+          seen.add(id);requested.push({id,quantity});
+        }
+        const existing=await env.DB.prepare("SELECT id,member_id,subtotal_pence,status FROM test_orders WHERE idempotency_key=?").bind(idempotencyKey).first();
+        if(existing){
+          if(Number(existing.member_id)!==Number(member.id))return json({error:"That checkout reference has already been used."},409);
+          return json({ok:true,order_id:Number(existing.id),total:Number(existing.subtotal_pence||0)/100,status:existing.status,replayed:true});
+        }
+        const competitions=[];
+        let totalPence=0;
+        for(const item of requested){
+          const comp=await env.DB.prepare("SELECT id,title,prize,ticket_price,ticket_quantity,status FROM competitions WHERE id=? AND status='live' AND (start_date IS NULL OR start_date='' OR date(start_date)<=date('now')) AND (closing_date IS NULL OR closing_date='' OR date(closing_date)>=date('now'))").bind(item.id).first();
+          if(!comp)return json({error:"One of those practice competitions is no longer available."},409);
+          const pricePence=Math.round(Number(comp.ticket_price||0)*100),limit=Math.floor(Number(comp.ticket_quantity||0));
+          if(pricePence<1||limit<1)return json({error:"That competition cannot accept practice entries."},409);
+          const competitionKey="live-comp-"+comp.id;
+          const occupiedRows=await env.DB.prepare("SELECT ticket_number FROM test_order_tickets WHERE competition_key=?").bind(competitionKey).all();
+          const occupied=new Set((occupiedRows.results||[]).map(row=>Number(row.ticket_number)));
+          if(occupied.size+item.quantity>limit)return json({error:"There are not enough practice tickets left for "+comp.title+"."},409);
+          const selected=[];
+          if(occupied.size/limit>.7){
+            const available=[];
+            for(let n=1;n<=limit;n++)if(!occupied.has(n))available.push(n);
+            for(let i=available.length-1;i>0;i--){const bound=i+1,ceiling=Math.floor(0x100000000/bound)*bound;let random;do{random=crypto.getRandomValues(new Uint32Array(1))[0]}while(random>=ceiling);const j=random%bound;[available[i],available[j]]=[available[j],available[i]];}
+            selected.push(...available.slice(0,item.quantity));
+          }else{
+            const max=0x100000000,ceiling=Math.floor(max/limit)*limit;
+            let attempts=0;
+            while(selected.length<item.quantity&&attempts<item.quantity*100+1000){
+              attempts++;
+              const value=crypto.getRandomValues(new Uint32Array(1))[0];
+              if(value>=ceiling)continue;
+              const ticket=(value%limit)+1;
+              if(occupied.has(ticket)||selected.includes(ticket))continue;
+              selected.push(ticket);
+            }
+            if(selected.length!==item.quantity)return json({error:"Ticket allocation is busy. Please try checkout again."},409);
+          }
+          totalPence+=pricePence*item.quantity;
+          competitions.push({id:comp.id,key:competitionKey,title:comp.title,pricePence,quantity:item.quantity,tickets:selected});
+        }
+        if(!Number.isSafeInteger(totalPence)||totalPence<1||totalPence>10000000)return json({error:"The practice basket total is outside the allowed limit."},400);
+        const orderKey="test-order-"+member.id+"-"+idempotencyKey;
+        const statements=[
+          env.DB.prepare("INSERT INTO test_orders(order_key,member_id,idempotency_key,currency,subtotal_pence,status,completed_at) SELECT ?,?,?,'GBP',?,'completed',CURRENT_TIMESTAMP FROM test_wallet_accounts WHERE member_id=? AND balance_pence>=?").bind(orderKey,member.id,idempotencyKey,totalPence,member.id,totalPence),
+          env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence-?,updated_at=CURRENT_TIMESTAMP WHERE member_id=? AND balance_pence>=? AND EXISTS(SELECT 1 FROM test_orders WHERE order_key=?)").bind(totalPence,member.id,totalPence,orderKey),
+          env.DB.prepare("INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key) SELECT ?,?,balance_pence,'demo_purchase',?,? FROM test_wallet_accounts WHERE member_id=? AND EXISTS(SELECT 1 FROM test_orders WHERE order_key=?)").bind(member.id,-totalPence,"Private practice purchase — fictional funds only","test-order:"+orderKey,member.id,orderKey)
+        ];
+        for(const comp of competitions){
+          statements.push(env.DB.prepare("INSERT INTO test_order_items(order_id,competition_key,competition_title,ticket_price_pence,quantity,line_total_pence) SELECT id,?,?,?,?,? FROM test_orders WHERE order_key=?").bind(comp.key,comp.title,comp.pricePence,comp.quantity,comp.pricePence*comp.quantity,orderKey));
+          statements.push(env.DB.prepare("INSERT INTO test_order_tickets(order_id,item_id,competition_key,ticket_number,member_id) SELECT o.id,i.id,?,CAST(j.value AS INTEGER),? FROM test_orders o JOIN test_order_items i ON i.order_id=o.id AND i.competition_key=? JOIN json_each(?) j WHERE o.order_key=?").bind(comp.key,member.id,comp.key,JSON.stringify(comp.tickets),orderKey));
+        }
+        try{await env.DB.batch(statements);}catch(error){
+          const replay=await env.DB.prepare("SELECT id,member_id,subtotal_pence,status FROM test_orders WHERE idempotency_key=?").bind(idempotencyKey).first();
+          if(replay&&Number(replay.member_id)===Number(member.id))return json({ok:true,order_id:Number(replay.id),total:Number(replay.subtotal_pence||0)/100,status:replay.status,replayed:true});
+          return json({error:"The practice checkout could not be completed. Your practice balance has not been charged; please refresh and try again."},409);
+        }
+        const order=await env.DB.prepare("SELECT id,subtotal_pence,status FROM test_orders WHERE order_key=? AND member_id=?").bind(orderKey,member.id).first();
+        if(!order)return json({error:"Your practice balance is too low for this basket."},402);
+        const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        return json({ok:true,order_id:Number(order.id),total:Number(order.subtotal_pence||0)/100,status:order.status,balance_pence:Number(account?.balance_pence||0)},201);
       }
 
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
@@ -2765,6 +3651,21 @@ export default {
 
       if (path === "/api/health" && method === "GET") {
         return json({ ok: true, service: "paws-and-prizes" });
+      }
+
+      if ((path === "/test/account" || path === "/test/account/") && method === "GET") {
+        if(!env.DB)return json({error:"Private tester accounts are unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        return Response.redirect(new URL(member?"/account.html":"/login.html",url.origin),302);
+      }
+
+      if ((path === "/test/login" || path === "/test/login/") && method === "GET") {
+        return Response.redirect(new URL("/login.html",url.origin),302);
+      }
+
+      if ((path === "/test/register" || path === "/test/register/") && method === "GET") {
+        return adminPage(testerRegisterPage());
       }
 
       if ((path === "/admin/login" || path === "/admin/login/") &&
@@ -2943,6 +3844,43 @@ export default {
         return adminPage(dashboardPage());
       }
 
+      if(path==="/paw-fund/apply"&&method==="GET"){
+        if(!env.DB)return page(pawFundApplicationPage(false),503);
+        await ensureTables(env);
+        const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('paw_fund_open','paw_fund_eligibility')").all();
+        const settings=Object.fromEntries((rows.results||[]).map(r=>[r.setting_key,r.setting_value]));
+        return page(pawFundApplicationPage(settings.paw_fund_open==="true",settings.paw_fund_eligibility||""));
+      }
+      if(path==="/api/paw-fund/apply"&&method==="POST"){
+        if(!env.DB)return json({error:"The Paw Fund application service is unavailable."},503);
+        await ensureTables(env);
+        const open=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='paw_fund_open'").first();
+        if(open?.setting_value!=="true")return json({error:"Paw Fund applications are currently closed."},403);
+        const data=await body(request);
+        if(String(data?.website||"").trim())return json({ok:true,reference:"Received"},201);
+        const name=String(data?.name||"").trim(),email=String(data?.email||"").trim().toLowerCase(),phone=String(data?.phone||"").trim();
+        const pet=String(data?.pet||"").trim(),species=String(data?.species||"").trim(),age=String(data?.age||"").trim();
+        const vet=String(data?.vet||"").trim(),vetPhone=String(data?.vetphone||"").trim(),vetEmail=String(data?.vetemail||"").trim();
+        const amount=Number(data?.amount),reason=String(data?.reason||"").trim();
+        if(name.length<2||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||phone.length<5||phone.length>40||pet.length<1||pet.length>80||species.length<2||species.length>80||age.length>40||vet.length<2||vet.length>180||vetPhone.length<5||vetPhone.length>40||(vetEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vetEmail))||vetEmail.length>200||!Number.isFinite(amount)||amount<=0||amount>100000||reason.length<20||reason.length>5000||data?.vet_consent!==true||data?.privacy_consent!==true)return json({error:"Please complete every required field, check the contact and consent details, and explain the help your pet needs."},400);
+        const ip=request.headers.get("CF-Connecting-IP")||"";
+        if(ip&&env.SESSION_SECRET){
+          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ip+"|"+env.SESSION_SECRET));
+          const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+          const prior=await env.DB.prepare("SELECT last_submitted_at FROM paw_fund_submission_limits WHERE request_hash=?").bind(hash).first();
+          const now=Math.floor(Date.now()/1000);
+          await env.DB.prepare("DELETE FROM paw_fund_submission_limits WHERE last_submitted_at<?").bind(now-86400).run();
+          if(prior&&now-Number(prior.last_submitted_at)<900)return json({error:"Please wait a little before sending another application."},429);
+          await env.DB.prepare("INSERT INTO paw_fund_submission_limits(request_hash,last_submitted_at) VALUES(?,?) ON CONFLICT(request_hash) DO UPDATE SET last_submitted_at=excluded.last_submitted_at").bind(hash,now).run();
+        }
+        const animal="Pet: "+pet+"\nAnimal type: "+species+"\nAge: "+(age||"Not supplied");
+        const details="Applicant phone: "+phone+"\nVeterinary practice: "+vet+"\nVet phone: "+vetPhone+"\nVet email: "+(vetEmail||"Not supplied")+"\nRequested help: £"+amount.toFixed(2)+"\nReason: "+reason+"\nPermission to contact vet: Yes\nPrivacy notice accepted: Yes";
+        const saved=await env.DB.prepare("INSERT INTO fund_applications(applicant_name,contact_email,animal_details,application_details,requested_amount,status) VALUES(?,?,?,?,?,'new')").bind(name,email,animal,details,amount).run();
+        const id=Number(saved?.meta?.last_row_id||0);
+        await logActivity(env,"Paw Fund application received","Application #"+id+" · "+name+" · £"+amount.toFixed(2));
+        return json({ok:true,reference:"PF-"+String(id).padStart(6,"0")},201);
+      }
+
       // Public pages stay hidden until the owner deliberately launches the website.
       if (path === "/competition.html") {
         await ensureTables(env);
@@ -2979,7 +3917,12 @@ export default {
         const result = await env.DB.prepare(
           "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
         ).all();
-        return json(result.results || []);
+        const safeRows = (result.results || []).filter(comp => !!comp.legal_pack_snapshot && !!comp.legal_pack_version && !!comp.legal_pack_published_at).map(comp => {
+          let snapshot = {};
+          try { snapshot = JSON.parse(comp.legal_pack_snapshot || "{}"); } catch {}
+          return {...comp,legal_pack:Array.isArray(snapshot.sections)?snapshot.sections:[],legal_disclaimer:snapshot.public_disclaimer||"Read the competition terms carefully before entering.",legal_pack_version:comp.legal_pack_version,legal_pack_published_at:comp.legal_pack_published_at};
+        }).filter(comp => comp.legal_pack.length > 0);
+        return json(safeRows);
       }
 
       // Everything below this point is private admin API.
@@ -2999,14 +3942,24 @@ export default {
       const adminTickets = path === "/api/admin/tickets";
       const adminDraws = path === "/api/admin/draws";
       const adminLaunch = path === "/api/admin/launch";
+      const adminTestInvites = path === "/api/admin/test-invites";
       const adminTestMembers = path === "/api/admin/test-members";
+      const adminPrivacyRequests = path === "/api/admin/privacy-requests";
+      const adminPrivacyExportMatch = path.match(/^\/api\/admin\/privacy-requests\/(\d+)\/export$/);
+      const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
+      const adminCompliancePreview = path === "/api/admin/competitions/compliance-preview";
+      const adminPostalEntries = path === "/api/admin/postal-entries";
+      const adminSocialPosts = path === "/api/admin/social-posts";
+      const socialPostMatch = path.match(/^\/api\/admin\/social-posts\/(\d+)$/);
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminMetrics ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminPrivacyRequests || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview || adminPostalEntries || adminSocialPosts || socialPostMatch ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
+        /^\/api\/admin\/postal-entries\/\d+$/.test(path) ||
+        /^\/api\/admin\/privacy-requests\/\d+\/export$/.test(path) ||
         path.startsWith("/api/admin/payouts/") ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
@@ -3017,6 +3970,17 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminCompliancePreview) {
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"POST"});
+          const data = await body(request);
+          if (!data || !data.competition || typeof data.competition !== "object" || Array.isArray(data.competition)) return json({error:"Competition details are required."},400);
+          const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
+          const settings = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
+          const operator = {legal_name:settings.legal_operator_name||"",contact_email:settings.support_email||"",contact_address:settings.legal_contact_address||"",winner_terms:settings.winner_terms||"",refund_policy:settings.refund_policy||"",cancellation_policy:settings.cancellation_policy||"",complaints_process:settings.complaints_process||"",privacy_policy_url:settings.privacy_policy_url||""};
+          const approvals = {legal_review_approved:settings.legal_review_approved==="true",legal_template_version:settings.legal_template_version||"",legal_review_reference:settings.legal_review_reference||"",payment_provider_approved:settings.payment_provider_approved==="true",payment_provider_name:settings.payment_provider_name||"",payment_provider_reference:settings.payment_provider_reference||"",free_route_equal_chance:settings.free_route_equal_chance==="true",privacy_notice_ready:settings.privacy_notice_ready==="true",complaints_process_ready:settings.complaints_process_ready==="true",player_protection_ready:settings.player_protection_ready==="true",prize_funding_confirmed:settings.prize_funding_confirmed==="true"};
+          return json(buildCompetitionCompliancePack(data.competition,operator,approvals));
+        }
 
         if (adminMetrics) {
           if(method!=="GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
@@ -3036,8 +4000,120 @@ export default {
 
         if (adminTestMembers) {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
-          const rows=await env.DB.prepare("SELECT id,display_name,email,status,created_at,last_login_at FROM test_members ORDER BY id DESC LIMIT 250").all();
+          const rows=await env.DB.prepare(`SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,COALESCE(w.balance_pence,0) AS balance_pence,COALESCE(p.practice_orders,0) AS practice_orders,COALESCE(t.practice_tickets,0) AS practice_tickets,COALESCE(p.practice_spend_pence,0) AS practice_spend_pence FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id LEFT JOIN (SELECT member_id,COUNT(*) AS practice_orders,COALESCE(SUM(subtotal_pence),0) AS practice_spend_pence FROM test_orders WHERE status='completed' GROUP BY member_id) p ON p.member_id=m.id LEFT JOIN (SELECT o.member_id,COALESCE(SUM(i.quantity),0) AS practice_tickets FROM test_orders o JOIN test_order_items i ON i.order_id=o.id WHERE o.status='completed' GROUP BY o.member_id) t ON t.member_id=m.id ORDER BY m.id DESC LIMIT 250`).all();
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
+        }
+
+        if (adminPrivacyExportMatch) {
+          if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
+          const requestId = Number(adminPrivacyExportMatch[1]);
+          const customer = await env.DB.prepare("SELECT c.id,c.display_name,c.email_normalized,c.status,c.email_verified_at,c.age_confirmed_at,c.age_statement_version,c.terms_version,c.privacy_version,c.created_at,c.updated_at,c.last_login_at FROM customers c JOIN customer_privacy_requests r ON r.customer_id=c.id WHERE r.id=?").bind(requestId).first();
+          if (!customer) return json({error:"That privacy request could not be found."},404);
+          const requests = await env.DB.prepare("SELECT id,request_type,status,customer_message,admin_response,received_at,updated_at,completed_at FROM customer_privacy_requests WHERE customer_id=? ORDER BY id ASC LIMIT 100").bind(customer.id).all();
+          const exportData = {export_type:"Paws & Prizes customer identity data",generated_at:new Date().toISOString(),customer,privacy_requests:requests.results||[],excluded_security_data:["Password hashes and salts","Login session tokens","Email verification tokens","Password reset tokens"],scope_limitations:["This export covers the live customer identity and privacy-request records currently linked to the customer account.","Live purchases, tickets, payment records, support messages and marketing preferences are not yet linked to this customer identity system and are not included."]};
+          await logActivity(env,"Customer identity data export generated","Privacy request #"+requestId+" · Customer #"+customer.id);
+          return new Response(JSON.stringify(exportData,null,2),{status:200,headers:{"Content-Type":"application/json; charset=utf-8","Content-Disposition":"attachment; filename=paws-and-prizes-customer-data-"+customer.id+".json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+        }
+
+                if (adminPrivacyRequests) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT r.id,r.customer_id,c.display_name,c.email_normalized,r.request_type,r.status,r.customer_message,r.admin_response,r.restricted_staff_notes,r.received_at,r.updated_at,r.completed_at FROM customer_privacy_requests r JOIN customers c ON c.id=r.customer_id ORDER BY CASE WHEN r.status IN ('received','in_review','awaiting_customer') THEN 0 ELSE 1 END,r.received_at DESC,r.id DESC LIMIT 100").all();
+            return json({ requests: rows.results || [], total: (rows.results || []).length });
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          if (data?.action !== "update") return json({error:"Choose a valid privacy request action."},400);
+          const id = Number(data.request_id);
+          const status = String(data.status || "");
+          const allowedStatuses = new Set(["received","in_review","awaiting_customer","completed","declined"]);
+          const adminResponse = String(data.admin_response || "").trim();
+          const staffNotes = String(data.staff_notes || "").trim();
+          if (!Number.isSafeInteger(id) || id < 1 || !allowedStatuses.has(status) || adminResponse.length > 2000 || staffNotes.length > 2000) return json({error:"Check the privacy request update and try again."},400);
+          const updated = await env.DB.prepare("UPDATE customer_privacy_requests SET status=?,admin_response=?,restricted_staff_notes=?,updated_at=CURRENT_TIMESTAMP,completed_at=CASE WHEN ?='completed' THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE NULL END WHERE id=?").bind(status,adminResponse,staffNotes,status,id).run();
+          if (Number(updated?.meta?.changes || 0) !== 1) return json({error:"That privacy request could not be found."},404);
+          await logActivity(env,"Customer privacy request updated","Request #"+id+" · "+status);
+          return json({ok:true});
+        }
+
+        if (adminTestInvites) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT id,email,expires_at,used_at,revoked_at,created_at FROM test_invites ORDER BY id DESC LIMIT 100").all();
+            return json({mode:"private_test",invites:rows.results||[]});
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data=await body(request);
+          if(data?.action==="revoke"){
+            const inviteId=Number(data.invite_id);
+            if(!Number.isSafeInteger(inviteId)||inviteId<1)return json({error:"Choose a valid invitation."},400);
+            const result=await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteId).run();
+            if(Number(result?.meta?.changes||0)!==1)return json({error:"That invitation has already been used, revoked or does not exist."},409);
+            await logActivity(env,"Private tester invitation revoked","Invitation #"+inviteId);
+            return json({ok:true});
+          }
+          const inviteEmail=String(data?.email||"").trim().toLowerCase();
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)||inviteEmail.length>200) return json({error:"Enter a valid tester email address."},400);
+          const existing=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(inviteEmail).first();
+          if(existing) return json({error:"That email already has a tester account."},409);
+          const inviteToken=b64(crypto.getRandomValues(new Uint8Array(32))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+          const expires=Math.floor(Date.now()/1000)+7*24*60*60;
+          await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE email=? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteEmail).run();
+          const created=await env.DB.prepare("INSERT INTO test_invites(email,token_hash,expires_at) VALUES(?,?,?)").bind(inviteEmail,await testTokenHash(inviteToken),expires).run();
+          await logActivity(env,"Private tester invitation created",inviteEmail);
+          return json({ok:true,mode:"private_test",invite:{id:created.meta.last_row_id,email:inviteEmail,token:inviteToken,expires_at:expires,registration_path:"/test/register"},notice:"Single-use invitation for this email address. It expires in 7 days."},201);
+        }
+
+        if (adminTestWallets) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare(`
+              SELECT m.id,m.display_name,m.email,m.status,
+                COALESCE(w.balance_pence,0) AS balance_pence,
+                w.updated_at
+              FROM test_members m
+              LEFT JOIN test_wallet_accounts w ON w.member_id=m.id
+              ORDER BY m.id DESC LIMIT 250
+            `).all();
+            return json({mode:"private_test",members:rows.results||[],notice:"DEMO ONLY — balances are fictional and have no cash value."});
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          const memberId = Number(data?.member_id);
+          if (!Number.isSafeInteger(memberId) || memberId < 1) return json({error:"Choose a valid tester account."},400);
+          const member = await env.DB.prepare("SELECT id,display_name,status FROM test_members WHERE id=?").bind(memberId).first();
+          if (!member || member.status !== "active") return json({error:"That tester account is not active."},404);
+          await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,0)").bind(memberId).run();
+          const reference = "owner-demo-wallet:" + crypto.randomUUID();
+          if (data.action === "credit") {
+            const amount = Number(data.amount_pence);
+            if (!Number.isSafeInteger(amount) || amount < 100 || amount > 100000) return json({error:"Enter a top-up between £1 and £1,000."},400);
+            const description = String(data.description || "Owner practice-credit top-up").trim().slice(0,160) || "Owner practice-credit top-up";
+            const results = await env.DB.batch([
+              env.DB.prepare(`INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key)
+                SELECT w.member_id,?,w.balance_pence+?,'demo_credit',?,?
+                FROM test_wallet_accounts w JOIN test_members m ON m.id=w.member_id
+                WHERE w.member_id=? AND m.status='active' AND w.balance_pence+? <= 100000000`)
+                .bind(amount,amount,description,reference,memberId,amount),
+              env.DB.prepare(`UPDATE test_wallet_accounts SET balance_pence=balance_pence+?,updated_at=CURRENT_TIMESTAMP
+                WHERE member_id=? AND balance_pence+? <= 100000000
+                  AND EXISTS(SELECT 1 FROM test_members WHERE id=? AND status='active')`)
+                .bind(amount,memberId,amount,memberId)
+            ]);
+            if (Number(results?.[1]?.meta?.changes||0)!==1) return json({error:"Top-up could not be applied. Check the balance limit and try again."},409);
+          } else if (data.action === "reset") {
+            const results = await env.DB.batch([
+              env.DB.prepare(`INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key)
+                SELECT member_id,-balance_pence,0,'owner_adjustment','Owner reset practice balance',?
+                FROM test_wallet_accounts WHERE member_id=? AND balance_pence>0`)
+                .bind(reference,memberId),
+              env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=0,updated_at=CURRENT_TIMESTAMP WHERE member_id=?")
+                .bind(memberId)
+            ]);
+            if (Number(results?.[1]?.meta?.changes||0)!==1) return json({error:"The practice balance could not be reset."},409);
+          } else {
+            return json({error:"Choose a valid wallet action."},400);
+          }
+          const updated = await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(memberId).first();
+          await logActivity(env,"Private tester wallet updated",member.display_name+" · "+data.action+" · "+(Number(updated?.balance_pence||0)/100).toFixed(2)+" fictional GBP");
+          return json({ok:true,mode:"private_test",member_id:memberId,balance_pence:Number(updated?.balance_pence||0),balance:Number(updated?.balance_pence||0)/100,notice:"DEMO ONLY — fictional funds have no cash value."});
         }
 
         if (adminLaunch) {
@@ -3061,6 +4137,24 @@ export default {
           if (data.action === "go_live") {
             if (!PLATFORM_LAUNCH_READY) return json({error:"The customer account, payment, email and automated protection systems are not yet complete and tested. The website cannot be made live yet."},409);
             if (!required.every(key => checklist[key] === true)) return json({error:"The launch checklist is incomplete. Save all nine confirmations before going live."},409);
+            const complianceRows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
+            const complianceSettings = Object.fromEntries((complianceRows.results || []).map(row => [row.setting_key,row.setting_value]));
+            const operator = {legal_name:complianceSettings.legal_operator_name||"",contact_email:complianceSettings.support_email||"",contact_address:complianceSettings.legal_contact_address||"",winner_terms:complianceSettings.winner_terms||"",refund_policy:complianceSettings.refund_policy||"",cancellation_policy:complianceSettings.cancellation_policy||"",complaints_process:complianceSettings.complaints_process||"",privacy_policy_url:complianceSettings.privacy_policy_url||""};
+            const approvals = {legal_review_approved:complianceSettings.legal_review_approved==="true",legal_template_version:complianceSettings.legal_template_version||"",legal_review_reference:complianceSettings.legal_review_reference||"",payment_provider_approved:complianceSettings.payment_provider_approved==="true",payment_provider_name:complianceSettings.payment_provider_name||"",payment_provider_reference:complianceSettings.payment_provider_reference||"",free_route_equal_chance:complianceSettings.free_route_equal_chance==="true",privacy_notice_ready:complianceSettings.privacy_notice_ready==="true",complaints_process_ready:complianceSettings.complaints_process_ready==="true",player_protection_ready:complianceSettings.player_protection_ready==="true",prize_funding_confirmed:complianceSettings.prize_funding_confirmed==="true"};
+            const globalMissing = [];
+            if (!operator.legal_name || !operator.contact_address || !operator.contact_email) globalMissing.push("legal operator identity and contact details");
+            if (!approvals.legal_review_approved || !approvals.legal_template_version || !approvals.legal_review_reference) globalMissing.push("qualified legal review evidence");
+            if (!approvals.payment_provider_approved || !approvals.payment_provider_name || !approvals.payment_provider_reference) globalMissing.push("written payment-provider approval");
+            if (!operator.winner_terms || !operator.refund_policy || !operator.cancellation_policy || !operator.complaints_process || !operator.privacy_policy_url) globalMissing.push("complete customer policies and privacy notice");
+            if (!approvals.free_route_equal_chance || !approvals.privacy_notice_ready || !approvals.complaints_process_ready || !approvals.player_protection_ready) globalMissing.push("free-entry parity and customer-protection controls");
+            if (globalMissing.length) return json({error:"Public launch blocked. Complete the following business-wide compliance records: "+globalMissing.join("; ")},409);
+            const liveComps = await env.DB.prepare("SELECT * FROM competitions WHERE status='live'").all();
+            const checked = (liveComps.results || []).map(comp => ({id:comp.id,report:buildCompetitionCompliancePack(comp,operator,approvals)}));
+            const blocked = checked.filter(item => item.report.blockers.length);
+            if (blocked.length) return json({error:"Public launch blocked: "+blocked.length+" live competition(s) have incomplete compliance records. Review each competition's legal pack.",blocked_competitions:blocked.map(item=>({id:item.id,blockers:item.report.blockers}))},409);
+            const stamp = new Date().toISOString();
+            const snapshots = checked.map(item => env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?").bind(JSON.stringify({sections:item.report.sections,public_disclaimer:item.report.public_disclaimer}),String(complianceSettings.legal_template_version||"unversioned"),stamp,item.id));
+            if (snapshots.length) await env.DB.batch(snapshots);
             await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
             await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
             return json({ok:true,site_mode:"live"});
@@ -3116,6 +4210,82 @@ export default {
           return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
         }
 
+        if (adminPostalEntries) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT * FROM postal_entry_submissions ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,received_at DESC,id DESC LIMIT 500").all();
+            return json(rows.results || []);
+          }
+          if (method === "POST") {
+            const data = await body(request);
+            const competitionId = Number(data?.competition_id);
+            const email = String(data?.email || "").trim().toLowerCase();
+            const fullName = String(data?.full_name || "").trim();
+            const dateOfBirth = String(data?.date_of_birth || "").trim();
+            const address = String(data?.postal_address || "").trim();
+            const phone = String(data?.phone || "").trim();
+            if (!Number.isInteger(competitionId) || competitionId < 1 || !fullName || fullName.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || !address || address.length > 700 || !isOldEnough(dateOfBirth,18) || phone.length > 40) return json({error:"Check the postal entrant details. The entrant must be at least 18."},400);
+            const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            if (mode?.setting_value !== "live") return json({error:"Postal entries are disabled until the approved public service is live. Do not record real postal entries in setup or demo mode."},409);
+            const competition = await env.DB.prepare("SELECT id,title,status,start_date,closing_date,minimum_age,entry_limit_per_person FROM competitions WHERE id=?").bind(competitionId).first();
+            if (!competition || competition.status !== "live") return json({error:"Postal entries can only be recorded for a live competition."},409);
+            if (competition.start_date && new Date(competition.start_date).getTime() > Date.now()) return json({error:"This competition has not opened yet."},409);
+            if (!competition.closing_date || new Date(competition.closing_date).getTime() < Date.now()) return json({error:"The competition closing time has passed. This postal entry cannot be accepted."},409);
+            if (!isOldEnough(dateOfBirth,Number(competition.minimum_age||18))) return json({error:"The entrant does not meet this competition's minimum age."},400);
+            const limit = Math.max(1,Number(competition.entry_limit_per_person||10));
+            const count = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND lower(customer_email)=?) + (SELECT COUNT(*) FROM postal_entry_submissions WHERE competition_id=? AND lower(email)=? AND status='pending') AS count").bind(competitionId,email,competitionId,email).first();
+            if (Number(count?.count||0) >= limit) return json({error:"The entrant has reached the competition per-person entry limit, including pending postal entries."},409);
+            const receivedAt = new Date().toISOString();
+            const result = await env.DB.prepare("INSERT INTO postal_entry_submissions (competition_id,competition_name,full_name,date_of_birth,postal_address,email,phone,received_at) VALUES (?,?,?,?,?,?,?,?)").bind(competitionId,competition.title,fullName,dateOfBirth,address,email,phone,receivedAt).run();
+            await logActivity(env,"Free postal entry received","Competition #"+competitionId+" · Submission #"+result.meta?.last_row_id+" · "+fullName);
+            return json({ok:true,id:result.meta?.last_row_id,status:"pending",notice:"Recorded for manual validation. No ticket has been allocated yet."},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+
+        if (path.startsWith("/api/admin/postal-entries/") && method === "PATCH") {
+          const id = Number(path.slice("/api/admin/postal-entries/".length));
+          const data = await body(request);
+          if (!Number.isSafeInteger(id) || id < 1) return json({error:"Invalid postal submission."},400);
+          if (data?.action === "reject") {
+            const reason = String(data.reason || "").trim();
+            if (!reason || reason.length > 500) return json({error:"Enter a clear rejection reason."},400);
+            const result = await env.DB.prepare("UPDATE postal_entry_submissions SET status='rejected',rejection_reason=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(reason,id).run();
+            if (!result.meta?.changes) return json({error:"This postal submission is no longer pending."},409);
+            await logActivity(env,"Free postal entry rejected","Submission #"+id+" · "+reason.slice(0,180));
+            return json({ok:true,status:"rejected"});
+          }
+          if (data?.action !== "approve") return json({error:"Choose approve or reject."},400);
+          const submission = await env.DB.prepare("SELECT p.*,c.status AS competition_status,c.ticket_quantity,c.closing_date,c.minimum_age,c.entry_limit_per_person,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=c.id) AS draw_complete FROM postal_entry_submissions p JOIN competitions c ON c.id=p.competition_id WHERE p.id=? AND p.status='pending'").bind(id).first();
+          if (!submission) return json({error:"Pending postal submission not found."},404);
+          const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+          if (mode?.setting_value !== "live") return json({error:"Postal processing is disabled outside approved public live mode."},409);
+          if (!["live","closed"].includes(submission.competition_status) || submission.draw_complete) return json({error:"This competition is no longer accepting eligible entries or its draw is already locked."},409);
+          if (new Date(submission.received_at).getTime() > new Date(submission.closing_date).getTime()) return json({error:"The postal entry was received after the published closing time."},409);
+          if (!isOldEnough(submission.date_of_birth,Number(submission.minimum_age||18))) return json({error:"The entrant does not meet the minimum age."},409);
+          for (let attempt=0;attempt<4;attempt++) {
+            let ticketNumber;
+            try { ticketNumber = await allocateRandomTicketNumber(env.DB,submission.competition_id,Number(submission.ticket_quantity)); }
+            catch (error) { return json({error:error.message||"No ticket numbers remain."},409); }
+            try {
+              const results = await env.DB.batch([
+                env.DB.prepare("UPDATE postal_entry_submissions SET status='approved',ticket_number=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(ticketNumber,id),
+                env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference,entry_source,postal_entry_id) SELECT ?,?,?,?,'','','postal_free',? WHERE EXISTS (SELECT 1 FROM postal_entry_submissions WHERE id=? AND status='approved' AND ticket_number=?)").bind(submission.competition_id,ticketNumber,submission.full_name,submission.email,id,id,ticketNumber),
+                env.DB.prepare("UPDATE competitions SET tickets_sold=(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible') WHERE id=?").bind(submission.competition_id,submission.competition_id)
+              ]);
+              if (Number(results?.[0]?.meta?.changes||0)!==1) return json({error:"This postal submission has already been processed."},409);
+              await logActivity(env,"Free postal entry approved","Competition #"+submission.competition_id+" · Submission #"+id+" · Ticket #"+ticketNumber);
+              return json({ok:true,status:"approved",ticket_number:ticketNumber},200);
+            } catch (error) {
+              const message=String(error?.message||error);
+              if (message.includes("ENTRY_LIMIT_REACHED")) return json({error:"The entrant has reached the per-person entry limit."},409);
+              if (message.includes("DRAW_LOCKED")) return json({error:"The draw has been locked; this postal entry cannot be allocated."},409);
+              if (message.includes("UNIQUE constraint failed") && attempt<3) continue;
+              return json({error:"The postal entry could not be allocated safely. No ticket was issued; please retry or investigate."},409);
+            }
+          }
+          return json({error:"A unique ticket number could not be allocated. No ticket was issued."},409);
+        }
+
         if(adminTickets){
           if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_entries ORDER BY competition_id DESC,ticket_number ASC LIMIT 5000").all();return json(rows.results||[])}
           if(method==="POST"){
@@ -3128,7 +4298,14 @@ export default {
             if(c.draw_complete)return json({error:"The draw is complete; entries are locked."},409);
             const exists=await env.DB.prepare("SELECT id FROM competition_entries WHERE competition_id=? AND ticket_number IN ("+unique.map(()=>"?").join(",")+")").bind(cid,...unique).all();
             if((exists.results||[]).length)return json({error:"One or more ticket numbers are already assigned."},409);
-            await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
+            try {
+              await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
+            } catch (error) {
+              const message=String(error?.message||error);
+              if(message.includes("ENTRY_LIMIT_REACHED"))return json({error:"The customer has reached the per-person entry limit."},409);
+              if(message.includes("DRAW_LOCKED"))return json({error:"The draw has been locked; no further entries can be added."},409);
+              throw error;
+            }
             await env.DB.prepare("UPDATE competitions SET tickets_sold=MAX(tickets_sold,(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible')) WHERE id=?").bind(cid,cid).run();
             await logActivity(env,"Verified ticket entries recorded","Competition #"+cid+" · "+unique.length+" tickets · Order "+d.order_reference.slice(0,80));
             return json({ok:true,added:unique.length},201);
@@ -3139,9 +4316,9 @@ export default {
         if(ticketMatch&&method==="PATCH"){
           const data=await body(request);
           if(!data||!["eligible","void","refunded"].includes(data.entry_status))return json({error:"Choose eligible, void or refunded."},400);
-          const entry=await env.DB.prepare("SELECT e.id,e.competition_id,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=e.competition_id) AS draw_complete FROM competition_entries e WHERE e.id=?").bind(Number(ticketMatch[1])).first();
+          const entry=await env.DB.prepare("SELECT e.id,e.competition_id,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=e.competition_id) AS draw_complete,EXISTS(SELECT 1 FROM competition_draw_locks l WHERE l.competition_id=e.competition_id) AS draw_locked FROM competition_entries e WHERE e.id=?").bind(Number(ticketMatch[1])).first();
           if(!entry)return json({error:"Ticket entry not found."},404);
-          if(entry.draw_complete)return json({error:"The draw is complete. Ticket entries are locked."},409);
+          if(entry.draw_complete||entry.draw_locked)return json({error:"The draw has been locked. Ticket entries cannot be changed."},409);
           await env.DB.prepare("UPDATE competition_entries SET entry_status=? WHERE id=?").bind(data.entry_status,entry.id).run();
           await env.DB.prepare("UPDATE competitions SET tickets_sold=(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible') WHERE id=?").bind(entry.competition_id,entry.competition_id).run();
           await logActivity(env,"Ticket entry status updated","Entry #"+entry.id+" · "+data.entry_status);
@@ -3156,23 +4333,25 @@ export default {
             const c=await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(cid).first();
             if(!c||c.status!=="closed")return json({error:"Close the competition before running the draw."},400);
             if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"A draw has already been recorded. A second draw is blocked."},409);
-            const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
-            if(!entries.length)return json({error:"No eligible paid ticket entries have been recorded."},400);
-            if(Number(c.tickets_sold)!==entries.length)return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);
+            await env.DB.prepare("INSERT OR IGNORE INTO competition_draw_locks (competition_id,locked_at,lock_token) VALUES (?,?,?)").bind(cid,new Date().toISOString(),crypto.randomUUID()).run();
+            const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference,entry_source,postal_entry_id FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
+            if(!entries.length){await env.DB.prepare("DELETE FROM competition_draw_locks WHERE competition_id=?").bind(cid).run();return json({error:"No eligible entries have been recorded."},400);}
+            if(Number(c.tickets_sold)!==entries.length){await env.DB.prepare("DELETE FROM competition_draw_locks WHERE competition_id=?").bind(cid).run();return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);}
             let prizes=[];try{prizes=JSON.parse(c.prize_icons||"[]")}catch{}
             if(!Array.isArray(prizes)||!prizes.length)prizes=[{rank:1,emoji:"🏆",label:"Main prize"}];
             prizes=prizes.slice(0,10).sort((a,b)=>Number(a.rank)-Number(b.rank));
-            if(entries.length<prizes.length)return json({error:"There are fewer eligible tickets than prize ranks."},400);
-            const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference})));
+            if(entries.length<prizes.length){await env.DB.prepare("DELETE FROM competition_draw_locks WHERE competition_id=?").bind(cid).run();return json({error:"There are fewer eligible tickets than prize ranks."},400);}
+            const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference,entry_source:e.entry_source||"paid",postal_entry_id:e.postal_entry_id||null})));
             const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(snapshot));
             const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
             const pool=entries.slice(),winners=[];
             function randomIndex(max){const limit=Math.floor(4294967296/max)*max,b=new Uint32Array(1);do{crypto.getRandomValues(b)}while(b[0]>=limit);return b[0]%max}
-            for(const p of prizes){const e=pool.splice(randomIndex(pool.length),1)[0];winners.push({rank:Number(p.rank),emoji:String(p.emoji||""),label:String(p.label||""),ticket_number:Number(e.ticket_number),customer_name:e.customer_name,customer_email:e.customer_email,entry_id:e.id,order_reference:e.order_reference})}
+            for(const p of prizes){const e=pool.splice(randomIndex(pool.length),1)[0];winners.push({rank:Number(p.rank),emoji:String(p.emoji||""),label:String(p.label||""),ticket_number:Number(e.ticket_number),customer_name:e.customer_name,customer_email:e.customer_email,entry_id:e.id,order_reference:e.order_reference,entry_source:e.entry_source||"paid",postal_entry_id:e.postal_entry_id||null})}
             const date=new Date().toISOString().slice(0,10);
-            const saved=await env.DB.prepare("INSERT INTO competition_draws (competition_id,draw_date,entries_count,entries_hash,results_json,random_method) VALUES (?,?,?,?,?,?)").bind(cid,date,entries.length,hash,JSON.stringify(winners),"Web Crypto getRandomValues with unbiased rejection sampling; winners selected without replacement").run();
-            const drawId=saved.meta?.last_row_id;
-            for(const w of winners)await env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes,ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(cid,w.customer_name,w.customer_email,date,"pending","not_contacted","not_started","","Draw #"+drawId+" · entry #"+w.entry_id,w.ticket_number).run();
+            const drawStatements=[env.DB.prepare("INSERT INTO competition_draws (competition_id,draw_date,entries_count,entries_hash,results_json,random_method) VALUES (?,?,?,?,?,?)").bind(cid,date,entries.length,hash,JSON.stringify(winners),"Web Crypto getRandomValues with unbiased rejection sampling; winners selected without replacement")];
+            for(const w of winners)drawStatements.push(env.DB.prepare("INSERT INTO competition_winners (competition_id,winner_name,winner_email,draw_date,verification_status,contact_status,prize_status,dispatch_reference,admin_notes,ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(cid,w.customer_name,w.customer_email,date,"pending","not_contacted","not_started","","Entry #"+w.entry_id+" · "+(w.entry_source==="postal_free"?"free postal":"paid"),w.ticket_number));
+            const saved=await env.DB.batch(drawStatements);
+            const drawId=saved?.[0]?.meta?.last_row_id;
             await logActivity(env,"Secure competition draw completed","Competition #"+cid+" · "+entries.length+" entries · "+winners.length+" winners · SHA-256 "+hash);
             return json({ok:true,draw_id:drawId,entries_count:entries.length,entries_hash:hash,results:winners},201);
           }
@@ -3293,8 +4472,64 @@ export default {
           return json({ok:true});
         }
 
+        if (adminSocialPosts) {
+          if(method==="GET"){
+            const rows=await env.DB.prepare("SELECT q.*,c.title AS competition_title,c.status AS competition_status FROM social_post_queue q LEFT JOIN competitions c ON c.id=q.competition_id ORDER BY q.id DESC LIMIT 100").all();
+            return json(rows.results||[]);
+          }
+          if(method==="POST"){
+            const data=await body(request);
+            if(data?.action!=="generate")return json({error:"Unsupported promotion queue action."},400);
+            const competitionId=Number(data.competition_id);
+            if(!Number.isInteger(competitionId)||competitionId<1)return json({error:"Choose a competition."},400);
+            const comp=await env.DB.prepare("SELECT id,title,prize,prize_value,ticket_price,ticket_quantity,status,closing_date FROM competitions WHERE id=?").bind(competitionId).first();
+            if(!comp)return json({error:"Competition not found."},404);
+            if(!["draft","scheduled","live"].includes(comp.status))return json({error:"Only a draft, scheduled or live competition can have a promotion draft."},409);
+            const url=new URL("/competition.html?id="+competitionId,request.url).toString();
+            const prize=String(comp.prize||"Cash prizes").replace(/\nCash prizes:/i," · Cash prizes: ").slice(0,900);
+            const closing=comp.closing_date?new Date(comp.closing_date).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/London"}):"See competition page";
+            const caption="🐾 "+comp.title+"\n"+prize+"\nTicket price: £"+Number(comp.ticket_price||0).toFixed(2)+" · Ticket limit: "+Number(comp.ticket_quantity||0).toLocaleString("en-GB")+"\nClosing: "+closing+"\nSee the competition details and full rules: "+url+"\n18+ only. Please read the full rules and any free-entry information before entering.";
+            const statements=[];
+            for(const platform of ["facebook","instagram"]){
+              const exists=await env.DB.prepare("SELECT id FROM social_post_queue WHERE competition_id=? AND platform=? AND status!='cancelled' LIMIT 1").bind(competitionId,platform).first();
+              if(!exists)statements.push(env.DB.prepare("INSERT OR IGNORE INTO social_post_queue(competition_id,platform,caption,status) VALUES(?,?,?,'draft')").bind(competitionId,platform,caption));
+            }
+            if(statements.length)await env.DB.batch(statements);
+            await logActivity(env,"Social promotion drafts prepared",comp.title+" · "+statements.length+" platform draft(s)");
+            return json({ok:true,created:statements.length});
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        if(socialPostMatch&&method==="PATCH"){
+          const id=Number(socialPostMatch[1]),data=await body(request);
+          const post=await env.DB.prepare("SELECT * FROM social_post_queue WHERE id=?").bind(id).first();
+          if(!post)return json({error:"Promotion draft not found."},404);
+          if(data?.action==="save"){
+            if(!["draft","approved_waiting_connection"].includes(post.status)||typeof data.caption!=="string"||!data.caption.trim()||data.caption.length>5000||typeof data.scheduled_for!=="string"||data.scheduled_for.length>40||(data.scheduled_for&&!Number.isFinite(Date.parse(data.scheduled_for))))return json({error:"Check the caption and planned time. Published or cancelled posts cannot be edited."},400);
+            await env.DB.prepare("UPDATE social_post_queue SET caption=?,scheduled_for=?,status='draft',owner_approved_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.caption.trim(),data.scheduled_for,id).run();
+            await logActivity(env,"Social promotion draft updated","Post #"+id);
+            return json({ok:true});
+          }
+          if(data?.action==="approve"){
+            if(post.status!=="draft")return json({error:"Only an unapproved draft can be approved."},409);
+            const comp=await env.DB.prepare("SELECT status FROM competitions WHERE id=?").bind(post.competition_id).first();
+            const siteMode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            if(comp?.status!=="live"||siteMode?.setting_value!=="live")return json({error:"This post cannot be approved until its competition and public website are genuinely live."},409);
+            await env.DB.prepare("UPDATE social_post_queue SET status='approved_waiting_connection',owner_approved_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();
+            await logActivity(env,"Social promotion draft approved","Post #"+id+" · waiting for secure Meta connection and publishing service");
+            return json({ok:true,status:"approved_waiting_connection"});
+          }
+          if(data?.action==="cancel"){
+            if(["published","cancelled"].includes(post.status))return json({error:"This post can no longer be cancelled."},409);
+            await env.DB.prepare("UPDATE social_post_queue SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();
+            await logActivity(env,"Social promotion draft cancelled","Post #"+id);
+            return json({ok:true});
+          }
+          return json({error:"Unsupported promotion queue action."},400);
+        }
+
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","paw_fund_open","paw_fund_eligibility","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate","default_comp_order_fee","default_comp_average_order","default_comp_paw_rate","default_comp_target_sales","default_comp_target_margin","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed","winner_terms","refund_policy","cancellation_policy","complaints_process","privacy_policy_url"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
@@ -3304,8 +4539,10 @@ export default {
             if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Invalid owner settings."},400);
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
-            const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
-            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity), calcKeys=["default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate","default_comp_order_fee","default_comp_average_order","default_comp_paw_rate","default_comp_target_sales","default_comp_target_margin"], calcValues=calcKeys.map(k=>Number(data[k]??({default_comp_fee_rate:1.5,default_comp_order_fee:.2,default_comp_average_order:2,default_comp_paw_rate:5,default_comp_target_sales:50,default_comp_target_margin:0}[k]??0)));
+            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||calcValues.some((n,i)=>!Number.isFinite(n)||n<0||(calcKeys[i]==="default_comp_fee_rate"&&n>=100)||(calcKeys[i]==="default_comp_paw_rate"&&n>100)||(calcKeys[i]==="default_comp_average_order"&&n<1)||(calcKeys[i]==="default_comp_target_sales"&&(n<1||n>100))||(calcKeys[i]==="default_comp_target_margin"&&n>90))||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            if (data.paw_fund_open!=null&&!["true","false"].includes(data.paw_fund_open)) return json({error:"Choose whether Paw Fund applications are open or closed."},400);
+            if (data.paw_fund_open==="true"&&(!data.paw_fund_eligibility?.trim()||data.privacy_notice_ready!=="true"||data.complaints_process_ready!=="true")) return json({error:"Before opening Paw Fund applications, add the eligibility rules and confirm the privacy notice and complaints process are ready."},409);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
             await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
             return json({ok:true,updated:entries.length});
@@ -3364,6 +4601,13 @@ export default {
           if (method === "POST") {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
+            let publicationReport = null;
+            if (data.status === "live") {
+              const financeBlock=competitionFinancialPublicationBlock(data);
+              if(financeBlock)return json({error:financeBlock},409);
+              publicationReport = await publicCompetitionComplianceReport(env,data);
+              if (publicationReport?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:publicationReport.blockers},409);
+            }
 
             const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
             const result = await env.DB.prepare(
@@ -3371,8 +4615,21 @@ export default {
               fields.map(() => "?").join(",") + ")"
             ).bind(...fields.map(f => data[f])).run();
 
+            if (publicationReport) {
+              await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
+                .bind(JSON.stringify({sections:publicationReport.sections,public_disclaimer:publicationReport.public_disclaimer}),publicationReport.template_version,new Date().toISOString(),Number(result.meta?.last_row_id)).run();
+            }
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
-            return json({ ok: true, id: result.meta?.last_row_id }, 201);
+            let followOnDraftId = null;
+            if (data.status === "live") {
+              try {
+                const published = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(Number(result.meta?.last_row_id)).first();
+                followOnDraftId = await createFollowOnCompetitionDraft(env, published);
+              } catch (error) {
+                await logActivity(env,"Competition generator needs attention","Could not prepare the next draft after competition #" + result.meta?.last_row_id + ": " + String(error?.message || error).slice(0,250));
+              }
+            }
+            return json({ ok: true, id: result.meta?.last_row_id, follow_on_draft_id: followOnDraftId }, 201);
           }
 
           return json({ error: "Method not allowed." }, 405, { Allow: "GET, POST" });
@@ -3389,17 +4646,49 @@ export default {
             const fields = FIELDS.filter(f => f in data);
             if (!fields.length) return json({ error: "No changes to save." }, 400);
 
+            const previous = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
+            if (!previous) return json({ error: "Competition not found." }, 404);
+            const currentMode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            if (currentMode?.setting_value === "live" && previous.status === "live") {
+              const materialChanged = FIELDS.some(field => field !== "status" && field !== "tickets_sold" && field in data && String(data[field] ?? "") !== String(previous[field] ?? ""));
+              if (data.status !== "closed" || materialChanged) return json({error:"Published competition terms are locked. You may close the competition without changing its terms, or duplicate it to prepare a new draft."},409);
+            }
+            let publicationReport = null;
+            if (data.status === "live") {
+              const candidate = {...previous,...data};
+              const financeBlock=competitionFinancialPublicationBlock(candidate);
+              if(financeBlock)return json({error:financeBlock},409);
+              publicationReport = await publicCompetitionComplianceReport(env,candidate);
+              if (publicationReport?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:publicationReport.blockers},409);
+            }
             const result = await env.DB.prepare(
               "UPDATE competitions SET " + fields.map(f => f + " = ?").join(", ") +
               " WHERE id = ?"
             ).bind(...fields.map(f => data[f]), id).run();
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            if (publicationReport) {
+              await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
+                .bind(JSON.stringify({sections:publicationReport.sections,public_disclaimer:publicationReport.public_disclaimer}),publicationReport.template_version,new Date().toISOString(),id).run();
+            }
             await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
-            return json({ ok: true, id });
+            let followOnDraftId = null;
+            if (data.status === "live" && previous.status !== "live") {
+              try {
+                const published = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
+                followOnDraftId = await createFollowOnCompetitionDraft(env, published);
+              } catch (error) {
+                await logActivity(env,"Competition generator needs attention","Could not prepare the next draft after competition #" + id + ": " + String(error?.message || error).slice(0,250));
+              }
+            }
+            return json({ ok: true, id, follow_on_draft_id: followOnDraftId });
           }
 
           if (method === "DELETE") {
+            const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            const existing = await env.DB.prepare("SELECT status,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=competitions.id) AS draw_complete,EXISTS(SELECT 1 FROM competition_draw_locks l WHERE l.competition_id=competitions.id) AS draw_locked FROM competitions WHERE id=?").bind(id).first();
+            if (existing?.draw_complete || existing?.draw_locked) return json({error:"A competition with a recorded or locked draw cannot be deleted."},409);
+            if (mode?.setting_value === "live" && existing?.status === "live") return json({error:"A published competition cannot be deleted while the public site is live. Place the site in maintenance mode and follow the approved incident process."},409);
             const result = await env.DB.prepare(
               "DELETE FROM competitions WHERE id = ?"
             ).bind(id).run();
@@ -3518,5 +4807,7 @@ export default {
       return;
     }
     await demoScheduledTick(env.DB);
+    // Keep short-lived hashed customer-auth throttle buckets from accumulating indefinitely.
+    try { await env.DB.prepare("DELETE FROM customer_auth_rate_limits WHERE window_start < ?").bind(Math.floor(Date.now()/1000)-86400).run(); } catch {}
   }
 };

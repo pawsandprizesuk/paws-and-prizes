@@ -10,6 +10,7 @@ on:
       - feature/ai-workforce-foundation
       - feature/iphone-hq-creative-studio
       - feature/robot-controls-winner-withdrawals
+      - build/owner-operating-system
 
 permissions:
   contents: read
@@ -30,13 +31,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs; do
+          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js src/competition-compliance.js src/entry-operations.js src/payment-core.js scripts/validate-workforce.mjs scripts/validate-private-practice.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
 
       - name: Validate all robot role contracts
         run: node scripts/validate-workforce.mjs
+
+      - name: Validate private practice readiness and safety
+        run: node scripts/validate-private-practice.mjs
 
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run

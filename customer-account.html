@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta name="theme-color" content="#f4c542">
+<title>Your customer account | Paws &amp; Prizes</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fffaf0;color:#242424;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:680px;margin:6vh auto;padding:18px}
+.card{background:#fff;border:1px solid #eee2c5;border-radius:18px;padding:26px;box-shadow:0 8px 28px #0000000a}
+h1{margin:0 0 8px;font-size:27px}
+h2{margin:0 0 8px;font-size:21px}
+h3{margin:18px 0 8px;font-size:17px}
+.muted{color:#626262}
+.brand{font-weight:800;margin-bottom:18px}
+.row{padding:14px 0;border-bottom:1px solid #eee}
+.value{font-weight:650}
+button{padding:12px 18px;margin-top:18px;border:0;border-radius:10px;background:#f4c542;color:#222;font-weight:700;font-size:15px}
+a{color:#705500}
+.msg{min-height:24px}
+.order{padding:14px;margin:12px 0;border:1px solid #eee2c5;border-radius:12px;background:#fffdf8}
+.order strong{display:block;margin-bottom:5px}
+label{display:block}
+input,select,textarea{font:inherit}
+</style>
+</head>
+<body>
+<main class="wrap">
+<section class="card">
+<div class="brand">🐾 PAWS &amp; PRIZES</div>
+<h1>Your account</h1>
+<p id="msg" class="msg muted">Loading your account…</p>
+<div id="profile" hidden>
+<div class="row"><div class="muted">Name</div><div class="value" id="name"></div></div>
+<div class="row"><div class="muted">Email address</div><div class="value" id="email"></div></div>
+
+<section class="row" aria-labelledby="ordersHeading">
+<h2 id="ordersHeading">Your orders</h2>
+<p class="muted">Only orders securely linked to your signed-in account appear here. Practice purchases never appear in this section. Ticket numbers are not shown yet; secure checkout and ticket allocation still need to be connected.</p>
+<div id="orderHistory" class="muted" role="status" aria-live="polite">Loading your orders…</div>
+</section>
+
+<section class="row" aria-labelledby="privacyHeading">
+<h2 id="privacyHeading">Your privacy rights</h2>
+<p class="muted">You can ask us about your personal information or request access, correction, deletion, restriction, portability or object to certain processing. We will review each request and explain if we need to retain information for legal or business records.</p>
+<form id="privacyForm">
+<label for="privacyType">What would you like to request?</label>
+<select id="privacyType" required style="display:block;width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;margin:6px 0 12px">
+<option value="access">Access my personal information</option>
+<option value="rectification">Correct my personal information</option>
+<option value="erasure">Request deletion of my personal information</option>
+<option value="restriction">Restrict how my information is used</option>
+<option value="portability">Receive a copy in a portable format</option>
+<option value="objection">Object to certain processing</option>
+</select>
+<label for="privacyMessage">Extra details (optional)</label>
+<textarea id="privacyMessage" maxlength="2000" rows="3" style="display:block;width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;margin:6px 0"></textarea>
+<button id="privacySubmit" type="submit">Send privacy request</button>
+<p id="privacyStatus" class="msg muted" role="status" aria-live="polite"></p>
+</form>
+<h3>Your previous requests</h3>
+<div id="privacyHistory" class="muted">Loading…</div>
+</section>
+<button id="logout">Sign out</button>
+</div>
+<p><a href="/">Back to the website</a></p>
+</section>
+</main>
+<script>
+function addText(parent,tag,value,className){
+  const node=document.createElement(tag);
+  if(className)node.className=className;
+  node.textContent=String(value??"");
+  parent.appendChild(node);
+  return node;
+}
+async function loadCustomerOrders(){
+  const host=document.getElementById("orderHistory");
+  host.replaceChildren();
+  try{
+    const r=await fetch("/api/customer/orders",{cache:"no-store"});
+    if(!r.ok)throw new Error("Your order history is not available right now.");
+    const d=await r.json();
+    const orders=Array.isArray(d.orders)?d.orders:[];
+    if(!orders.length){
+      host.textContent="No purchases are linked to this account yet. Your orders will appear here when secure customer checkout is available.";
+      return;
+    }
+    for(const order of orders){
+      const card=addText(host,"div","","order");
+      addText(card,"strong",order.order_reference||("Order #"+Number(order.id)));
+      if(order.competition_id)addText(card,"div","Competition #"+Number(order.competition_id));
+      const amount=Number(order.amount_pence);
+      addText(card,"div",Number.isFinite(amount)?"Total: "+new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(amount/100):"Total: unavailable");
+      addText(card,"div","Ticket quantity: "+Math.max(0,Number(order.ticket_quantity)||0));
+      addText(card,"div","Order status: "+String(order.status||"unknown").replaceAll("_"," "));
+      addText(card,"div","Payment status: "+String(order.payment_status||"unknown").replaceAll("_"," "));
+      if(order.created_at)addText(card,"div","Placed: "+String(order.created_at),"muted");
+      if(order.paid_at)addText(card,"div","Paid: "+String(order.paid_at),"muted");
+    }
+  }catch(e){host.textContent=e.message||"Your order history could not be loaded.";}
+}
+async function loadPrivacyRequests(){
+  const host=document.getElementById("privacyHistory");
+  host.replaceChildren();
+  try{
+    const r=await fetch("/api/customer/privacy-requests",{cache:"no-store"});
+    if(!r.ok)throw new Error("Could not load privacy requests.");
+    const d=await r.json();
+    const requests=Array.isArray(d.requests)?d.requests:[];
+    if(!requests.length){host.textContent="No privacy requests yet.";return;}
+    const labels={access:"Access",rectification:"Correction",erasure:"Deletion",restriction:"Restriction",portability:"Portability",objection:"Objection"};
+    for(const request of requests){
+      const item=addText(host,"div","","row");
+      addText(item,"strong","Request #"+Number(request.id)+" · "+(labels[request.request_type]||"Privacy request"));
+      addText(item,"div","Status: "+String(request.status||"received").replaceAll("_"," "));
+      if(request.received_at)addText(item,"div","Received: "+request.received_at,"muted");
+      if(request.admin_response)addText(item,"p",request.admin_response);
+    }
+  }catch(e){host.textContent=e.message||"Could not load privacy requests.";}
+}
+(async function(){
+  const msg=document.getElementById("msg");
+  try{
+    const r=await fetch("/api/customer/me",{cache:"no-store"});
+    if(!r.ok){location.replace("/customer-login.html");return;}
+    const d=await r.json();
+    if(!d.authenticated){location.replace("/customer-login.html");return;}
+    document.getElementById("name").textContent=d.customer.name;
+    document.getElementById("email").textContent=d.customer.email;
+    document.getElementById("profile").hidden=false;
+    msg.textContent="You are signed in.";
+    await Promise.all([loadCustomerOrders(),loadPrivacyRequests()]);
+  }catch(e){msg.textContent="Your account could not be loaded. Please try again.";}
+})();
+document.getElementById("privacyForm").addEventListener("submit",async function(e){
+  e.preventDefault();
+  const button=document.getElementById("privacySubmit"),out=document.getElementById("privacyStatus");
+  button.disabled=true;out.textContent="Sending…";
+  try{
+    const r=await fetch("/api/customer/privacy-requests",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request_type:document.getElementById("privacyType").value,customer_message:document.getElementById("privacyMessage").value})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error||"Could not send your request.");
+    out.textContent=d.message;
+    document.getElementById("privacyMessage").value="";
+    await loadPrivacyRequests();
+  }catch(e){out.textContent=e.message||"Could not send your request.";}
+  finally{button.disabled=false;}
+});
+document.getElementById("logout").addEventListener("click",async function(){
+  this.disabled=true;
+  try{await fetch("/api/customer/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}
+  finally{location.replace("/customer-login.html");}
+});
+</script>
+</body>
+</html>
