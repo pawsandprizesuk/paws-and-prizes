@@ -2593,8 +2593,26 @@ function openComp(c,duplicate=false){
 window.openCompetitionForm = function(){ openComp(null); };
 function toDateInput(value){
  if(!value)return "";
- const s=String(value);
- return s.length>=16?s.slice(0,16):s;
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return String(value).slice(0,16);
+ return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+function toLondonIso(value){
+ if(!value)return "";
+ const match=String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+ if(!match)return "";
+ const parts=match.slice(1).map(Number),[year,month,day,hour,minute]=parts;
+ const target=Date.UTC(year,month-1,day,hour,minute);
+ const formatter=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+ let instant=target;
+ for(let i=0;i<3;i++){
+  const values=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(part=>[part.type,part.value]));
+  const displayed=Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day),Number(values.hour),Number(values.minute));
+  instant=target-(displayed-instant);
+ }
+ const check=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(part=>[part.type,part.value]));
+ if(Number(check.year)!==year||Number(check.month)!==month||Number(check.day)!==day||Number(check.hour)!==hour||Number(check.minute)!==minute)return "";
+ return new Date(instant).toISOString();
 }
 /* New competition button is handled by the independent delegated handler below. */
 $("cancelComp").addEventListener("click",()=>$("compFormPanel").classList.add("hidden"));
@@ -2614,7 +2632,7 @@ function competitionDraftFromForm(){
  const markers=readPrizeIcons(),cashTierCheck=readCashPrizeTiers();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,
- ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),draw_date:value("cDrawDate"),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),draw_method:value("cDrawMethod").trim(),entry_limit_per_person:Number(value("cEntryLimit")||0),status:value("cStatus"),
+ ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:toLondonIso(value("cStart")),closing_date:toLondonIso(value("cClosing")),draw_date:toLondonIso(value("cDrawDate")),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),draw_method:value("cDrawMethod").trim(),entry_limit_per_person:Number(value("cEntryLimit")||0),status:value("cStatus"),
  image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
  extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
  payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
