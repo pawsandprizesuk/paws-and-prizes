@@ -773,7 +773,9 @@ async function publicCompetitionComplianceReport(env, competition) {
   const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
   if (mode?.setting_value !== "live") return null;
   const context = await loadCompetitionComplianceContext(env.DB);
-  return buildCompetitionCompliancePack(competition,context.operator,context.approvals);
+  const report = buildCompetitionCompliancePack(competition,context.operator,context.approvals);
+  report.template_version = context.approvals.legal_template_version || "unversioned";
+  return report;
 }
 
 function testerRegisterPage() {
@@ -4025,7 +4027,7 @@ export default {
 
             if (publicationReport) {
               await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
-                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),"owner-approved-template",new Date().toISOString(),Number(result.meta?.last_row_id)).run();
+                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),publicationReport.template_version,new Date().toISOString(),Number(result.meta?.last_row_id)).run();
             }
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
             let followOnDraftId = null;
@@ -4072,7 +4074,7 @@ export default {
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
             if (publicationReport) {
               await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
-                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),"owner-approved-template",new Date().toISOString(),id).run();
+                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),publicationReport.template_version,new Date().toISOString(),id).run();
             }
             await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
             let followOnDraftId = null;
