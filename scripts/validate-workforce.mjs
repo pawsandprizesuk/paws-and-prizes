@@ -42,7 +42,7 @@ assert.ok(demoSource.includes('const conversionRate=scenario==="quiet"?.01:scena
 assert.ok(demoSource.includes("quantities=[1,2,3,5,10,20,50,100]") && demoSource.includes("const requestedQuantity=pickBasketQuantity(comp.ticket_price,basket.quantityRoll)"), "Demo orders must use price-sensitive weighted baskets from one ticket to rare 100-ticket purchases.");
 assert.ok(demoSource.includes("const isReturning=roll(key+\":returning:\"+v)<.20") && demoSource.includes("demo-returning-customer-"), "Demo purchases must include a stable returning-customer segment.");
 assert.ok(demoSource.includes("newCustomerKeys.size") && demoSource.includes("returningCustomerKeys.size"), "Demo reporting must distinguish new and returning customers.");
-assert.ok(demoSource.includes("Math.min(basket.quantity,available.length-cursor)"), "Competition inventory must cap each simulated basket at the remaining available tickets.");
+assert.ok(demoSource.includes("const quantity=Math.min(requestedQuantity,available.length-cursor)"), "Competition inventory must cap each simulated basket at the remaining available tickets.");
 assert.ok(demoSource.includes("const competitionBaskets=buyerBaskets.filter((_,index)=>index%activeCompetitions.length===compIndex)"), "Simulated orders must be distributed across all open demo competitions.");
 
 const firstCatchup = scheduledTickPlan("2026-12-18T10:00:00.000Z", 0, Date.parse("2026-12-18T20:00:00.000Z"));
