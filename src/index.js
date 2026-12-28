@@ -1892,7 +1892,7 @@ th{background:#10243d;color:#91a9c3}
  <h1>Connections &amp; automation</h1>
  <p class="sub">This is where you will connect the services Paws &amp; Prizes needs. A status is only marked connected after a real authorised connection has been tested.</p>
  <div class="grid">
-  <div class="card"><div class="metric-label">Facebook &amp; Instagram</div><div class="metric">Not connected</div><p class="small">Robots can prepare captions and campaign drafts. Automatic publishing needs a Meta business connection and owner-approved permissions.</p><a class="btn" href="#view-social-growth" data-goto="social-growth">Open social media tools →</a></div>
+  <div class="card"><div class="metric-label">Facebook &amp; Instagram</div><div class="metric">Not connected</div><p class="small">Admin can prepare caption drafts from competition details. Robot-led publishing is not connected yet and will need a secure Meta business connection plus your approval.</p><a class="btn" href="#view-social-growth" data-goto="social-growth">Open social media tools →</a></div>
   <div class="card"><div class="metric-label">Payments &amp; checkout</div><div class="metric">Not connected</div><p class="small">No live card payments, verified payment webhooks, refunds or real wallet movements are enabled. Keep public checkout locked until a provider approves the exact competition model.</p><a class="btn" href="#view-business-plan" data-goto="business-plan">View launch requirements →</a></div>
   <div class="card"><div class="metric-label">Customer emails</div><div class="metric">Not configured</div><p class="small">Invitation, verification, order, winner and support emails need a verified sending domain and an approved email-service connection.</p><a class="btn" href="#view-settings" data-goto="settings">Open owner settings →</a></div>
   <div class="card"><div class="metric-label">Accounting &amp; bank records</div><div class="metric">Manual records</div><p class="small">Admin currently records transactions and money-pot movements. Reconciliation and accountant-ready exports must be tested before relying on the figures for filing.</p><a class="btn" href="#view-finances" data-goto="finances">Open finance →</a></div>
@@ -4465,8 +4465,8 @@ export default {
             if(!comp)return json({error:"Competition not found."},404);
             if(!["draft","scheduled","live"].includes(comp.status))return json({error:"Only a draft, scheduled or live competition can have a promotion draft."},409);
             const url=new URL("/competition.html?id="+competitionId,request.url).toString();
-            const prize=String(comp.prize||"Cash prizes").replace(/\\nCash prizes:/i," · Cash prizes: ").slice(0,900);
-            const caption="🐾 "+comp.title+"\n"+prize+"\nTickets: £"+Number(comp.ticket_price||0).toFixed(2)+" each.\nSee the competition details and full rules: "+url+"\n18+ only. Please read the full rules and free-entry information before entering.";
+            const prize=String(comp.prize||"Cash prizes").replace(/\nCash prizes:/i," · Cash prizes: ").slice(0,900);
+            const caption="🐾 "+comp.title+"\n"+prize+"\nTickets: £"+Number(comp.ticket_price||0).toFixed(2)+" each.\nSee the competition details and full rules: "+url+"\n18+ only. Please read the full rules and any free-entry information before entering.";
             const statements=[];
             for(const platform of ["facebook","instagram"]){
               const exists=await env.DB.prepare("SELECT id FROM social_post_queue WHERE competition_id=? AND platform=? AND status!='cancelled' LIMIT 1").bind(competitionId,platform).first();
