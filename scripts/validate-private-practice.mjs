@@ -45,6 +45,18 @@ assert.ok(worker.includes("A personal invitation from the Paws & Prizes owner is
 assert.ok(worker.includes("UPDATE test_invites SET used_at=CURRENT_TIMESTAMP"),
   "Practice invitations must be consumed once during registration.");
 
+const publicShop = worker.slice(worker.indexOf('if (path === "/api/competitions" && method === "GET")'), worker.indexOf("// Everything below this point is private admin API."));
+const practiceShop = worker.slice(worker.indexOf('if(path==="/api/test/competitions"&&method==="GET")'), worker.indexOf('if(path==="/api/test/orders"'));
+assert.ok(publicShop.includes("mode.setting_value='live'") && publicShop.includes("c.status='live'"),
+  "The public competition feed must remain unavailable until the owner explicitly switches the site to live.");
+assert.ok(practiceShop.includes('mode?.setting_value==="live"') &&
+  practiceShop.includes("Private practice checkout is disabled while the public site is live.") &&
+  practiceShop.includes("test_order_tickets"),
+  "The private practice shop must be blocked in live mode and count only private practice tickets.");
+assert.ok(!checkout.includes("INSERT INTO competition_entries") && !checkout.includes("INSERT INTO orders") &&
+  !checkout.includes("finance_transactions"),
+  "Private practice checkout must never write into live customer orders, entries or business finance.");
+
 const checkout = worker.slice(worker.indexOf('if(path==="/api/test/orders"'), worker.indexOf('if(path==="/api/test/pets"'));
 assert.ok(checkout.includes('mode?.setting_value==="live"') &&
   checkout.includes("Private practice checkout is disabled while the public site is live."),
