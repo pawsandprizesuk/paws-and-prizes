@@ -41,5 +41,8 @@ jobs:
       - name: Test editable cash prize mix
         run: node scripts/validate-prize-mix.mjs
 
+      - name: Test competition pricing forecasts
+        run: node scripts/validate-pricing-forecasts.mjs
+
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
