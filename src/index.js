@@ -2339,7 +2339,7 @@ function generateSuggestedCashPrizes(){
  const sold=Math.floor(quantity*.5),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
  const available=Math.floor(Math.max(0,(revenue-fees-operating)*(1-pawRate)-revenue*.15));
  const budget=Math.floor(available/10)*10;
- if(quantity<10||price<=0||budget<20){$("competitionPricingAdvice").insertAdjacentHTML("afterbegin","<p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase the ticket price, quantity or review costs.</p>");return;}
+ if(quantity<10||price<=0||budget<100){$("competitionPricingAdvice").insertAdjacentHTML("afterbegin","<p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase the ticket price, quantity or review costs.</p>");return;}
  const top=Math.floor((budget*.5)/50)*50,second=Math.floor((budget*.2/2)/10)*10,third=Math.floor((budget*.15/3)/5)*5;
  let tiers=[];
  if(top>=10)tiers.push("1 x £"+top);
@@ -2351,7 +2351,7 @@ function generateSuggestedCashPrizes(){
  $("cCashTiers").value=tiers.join("\n");
  cashPrizeManualOverride=false;
  updateCashPrizeTierTotal();
- $("cPrize").value="Cash prizes: "+tiers[0].replace(/^1 x /,"")+" headline prize";
+ $("cPrize").value="£"+top.toLocaleString("en-GB")+" cash headline prize";
 }
 $("generateCashPrizes").addEventListener("click",generateSuggestedCashPrizes);
 $("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
