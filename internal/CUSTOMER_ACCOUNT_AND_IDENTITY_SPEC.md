@@ -176,3 +176,21 @@ Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER
 - Variable: `CUSTOMER_POLICIES_APPROVED` — owner-controlled approval switch; leave false until legal/privacy review is complete.
 
 Separate customer-facing registration, sign-in, email verification, password-reset and profile pages have now been added. They are not linked into the public navigation and registration remains disabled by default. Emails currently use a direct Resend API call; a durable outbox with automatic retry/backoff is still outstanding, and no real delivery has been tested. **Still not implemented:** customer order history, customer privacy-request UI/workflow, and complete browser/D1/provider end-to-end tests. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
+
+
+## 12. Customer privacy request workflow — 28 December 2026
+
+The first privacy-request workflow is now implemented on the development branch:
+
+- Signed-in customers can submit an access, rectification, erasure, restriction, portability or objection request from `customer-account.html`.
+- Optional customer details are length-limited. Requests are stored against the authenticated customer ID; customers can only view their own latest 25 requests.
+- The customer account shows request status and any customer-visible response. It does not expose internal staff notes.
+- Manual Admin has a dedicated **Customer privacy requests** panel. It displays the customer identity, request type, customer-supplied details, status, customer-visible response and private staff notes.
+- An admin can move a request through received, in review, awaiting customer, completed or declined. Completing a request records a completion timestamp.
+- Admin updates are written to the existing activity log. The admin endpoint uses the existing admin session protection.
+- Private staff notes and customer-visible responses are stored separately. Customer responses appear in the account when the customer signs in again; this milestone does not send a separate notification email.
+- Request history is bounded (25 per customer and 100 in the admin queue).
+
+**Important handling rule:** an erasure request is not an automatic delete button. The business must check legal, tax, payment, fraud-prevention and dispute-retention requirements, record the decision, and erase or anonymise only what it is lawful and appropriate to remove. This workflow records and tracks requests; it does not yet perform data exports, corrections, erasure, restriction or portability automatically. A documented identity-check and response-time procedure, full DSAR export, verified erasure process and privacy review remain launch requirements.
+
+The new request fields are added through a guarded schema migration so an existing D1 table can be upgraded without creating another database. The workflow remains behind the existing live customer sign-in; customer registration and public launch remain disabled.
