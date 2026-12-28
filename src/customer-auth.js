@@ -111,6 +111,8 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     "/api/customer/password/forgot", "/api/customer/password/reset"
   ]);
   if (!routes.has(path)) return null;
+  const allowedMethod = path === "/api/customer/config" || path === "/api/customer/me" ? "GET" : "POST";
+  if (method !== allowedMethod) return response({ error: "Method not allowed." }, 405, { Allow: allowedMethod });
   if (method === "GET" && path === "/api/customer/config") {
     const enabled = env.CUSTOMER_REGISTRATION_ENABLED === "true" && env.CUSTOMER_POLICIES_APPROVED === "true" && Boolean(emailConfiguration(env)) && Boolean(env.CUSTOMER_TERMS_VERSION) && Boolean(env.CUSTOMER_PRIVACY_VERSION);
     return response({ registration_enabled: enabled, terms_version: String(env.CUSTOMER_TERMS_VERSION || ""), privacy_version: String(env.CUSTOMER_PRIVACY_VERSION || ""), terms_url: "/terms.html", privacy_url: "/privacy.html" });
