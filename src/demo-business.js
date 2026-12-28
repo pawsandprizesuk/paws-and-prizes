@@ -935,7 +935,8 @@ export async function demoControl(db,action,value,requestId) {
     const maximumGross=Number((ticketLimit*ticketPrice).toFixed(2));
     const viability=forecasts[1].profit<=0?"RED":forecasts[1].margin>=15?"GREEN":"AMBER";
     const breakEvenDenominator=ticketPrice*(1-assumptions.paymentFeePercent/100)-assumptions.perOrderFee/assumptions.averageTicketsPerOrder;
-     const breakEvenTickets=breakEvenDenominator>0?Math.min(ticketLimit,Math.ceil((totalPrizeCost+assumptions.operating)/breakEvenDenominator)):ticketLimit+1;
+     const calculatedBreakEven=breakEvenDenominator>0?Math.ceil((totalPrizeCost+assumptions.operating)/breakEvenDenominator):ticketLimit+1;
+    const breakEvenTickets=calculatedBreakEven>ticketLimit?ticketLimit+1:calculatedBreakEven;
     Object.assign(plan,{maximumGross,mainPrizeCost:prizeValue,instantPrizeCost,totalPrizeCost,assumptions,forecasts,breakEvenTickets,viability,checkedAt:nowIso()});
     const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
     for(let i=pool.length-1;i>0;i--){const bytes=crypto.getRandomValues(new Uint32Array(1));const j=bytes[0]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
