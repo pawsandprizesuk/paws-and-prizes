@@ -1562,7 +1562,8 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
-  <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
+  <div class="field"><label for="cMarketing">Optional paid advertising (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="0"><p class="small">Organic robot-led promotion is budgeted at £0. Only enter paid advertising if you choose it.</p></div>
+  <div class="field"><label for="cOperating">Other operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="0"><p class="small">Include real hosting, software, API and subscription costs.</p></div>
   <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
   <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="0.25" value="3.25"></div>
@@ -2002,6 +2003,15 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label for="sCorpTaxReserve">Corporation tax planning rate (%)</label><input id="sCorpTaxReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
    <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
+  <div class="field full"><h3>Competition calculator defaults</h3><p class="small">Saved assumptions prefill new competitions. Organic robot-led promotion is budgeted at £0; enter real software, hosting and API costs when known.</p></div>
+  <div class="field"><label for="sDefaultAds">Optional paid advertising (£)</label><input id="sDefaultAds" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="sDefaultOperating">Other operating costs (£)</label><input id="sDefaultOperating" type="number" min="0" step=".01" value="0"></div>
+  <div class="field"><label for="sDefaultFeeRate">Estimated payment fee (%)</label><input id="sDefaultFeeRate" type="number" min="0" max="99.99" step=".01" value="1.5"></div>
+  <div class="field"><label for="sDefaultOrderFee">Estimated fixed fee per order (£)</label><input id="sDefaultOrderFee" type="number" min="0" step=".01" value=".20"></div>
+  <div class="field"><label for="sDefaultAverageOrder">Average tickets per order</label><input id="sDefaultAverageOrder" type="number" min="1" step="1" value="2"></div>
+  <div class="field"><label for="sDefaultPawRate">Paw Fund contribution (%)</label><input id="sDefaultPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
+  <div class="field"><label for="sDefaultTargetSales">Planning sales target (%)</label><input id="sDefaultTargetSales" type="number" min="1" max="100" step="1" value="50"></div>
+  <div class="field"><label for="sDefaultTargetSurplus">Target surplus (%)</label><input id="sDefaultTargetSurplus" type="number" min="0" max="90" step=".5" value="0"></div>
    <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
    <div class="field full"><h3>Legal operator details</h3><p class="small">Enter the real registered operator details. Do not use a placeholder address or business identity.</p></div>
    <div class="field"><label for="sLegalName">Legal company / operator name</label><input id="sLegalName" maxlength="200"></div>
@@ -2462,6 +2472,10 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
+ $("sDefaultAds").value=ownerSettings.default_comp_marketing_cost??"0";$("sDefaultOperating").value=ownerSettings.default_comp_operating_cost??"0";
+ $("sDefaultFeeRate").value=ownerSettings.default_comp_fee_rate??"1.5";$("sDefaultOrderFee").value=ownerSettings.default_comp_order_fee??"0.20";
+ $("sDefaultAverageOrder").value=ownerSettings.default_comp_average_order??"2";$("sDefaultPawRate").value=ownerSettings.default_comp_paw_rate??"5";
+ $("sDefaultTargetSales").value=ownerSettings.default_comp_target_sales??"50";$("sDefaultTargetSurplus").value=ownerSettings.default_comp_target_margin??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
  $("sLegalName").value=ownerSettings.legal_operator_name||"";
  $("sLegalAddress").value=ownerSettings.legal_contact_address||"";
@@ -2779,10 +2793,10 @@ function openComp(c,duplicate=false){
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
- $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cOperating").value=c?.operating_cost??84;
- $("cFeeRate").value=c?.payment_fee_percent??1.5;$("cOrderFee").value=c?.order_fee??.20;
- $("cAverageOrder").value=c?.average_tickets_per_order??3.25;$("cPawRate").value=c?.paw_fund_percent??5;
- $("cTargetSales").value=c?.planning_sales_percent??50;$("cTargetSurplus").value=c?.target_surplus_percent??15;$("cPrizeBudget").value=c?.prize_budget_override??0;
+ $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cMarketing").value=ownerSettings.default_comp_marketing_cost??0;$("cOperating").value=c?.operating_cost??(ownerSettings.default_comp_operating_cost??0);
+ $("cFeeRate").value=c?.payment_fee_percent??(ownerSettings.default_comp_fee_rate??1.5);$("cOrderFee").value=c?.order_fee??(ownerSettings.default_comp_order_fee??.20);
+ $("cAverageOrder").value=c?.average_tickets_per_order??(ownerSettings.default_comp_average_order??2);$("cPawRate").value=c?.paw_fund_percent??(ownerSettings.default_comp_paw_rate??5);
+ $("cTargetSales").value=c?.planning_sales_percent??(ownerSettings.default_comp_target_sales??50);$("cTargetSurplus").value=c?.target_surplus_percent??(ownerSettings.default_comp_target_margin??0);$("cPrizeBudget").value=c?.prize_budget_override??0;
  cashPrizeManualOverride=c ? (c.prize_generation_mode!=="auto") : false;
  $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);
@@ -2926,19 +2940,19 @@ function updateCashPrizeTierTotal(){
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),prizeCost=mainPrize+extraPrize;
- const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100));
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>Enter ticket figures and cash prizes to calculate affordability.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
-  const beforePaw=Number((revenue-prizeCost-fees-operating).toFixed(2));
+  const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
  const soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
- const fixedCosts=prizeCost+operating+ordersForTarget*orderFee;
+ const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
  const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;
@@ -2948,15 +2962,15 @@ function updateCompetitionPricingAdvice(){
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
  const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to target "+(targetMargin*100).toFixed(1)+"% net surplus at "+Math.round(targetSales*100)+"% sales, using the costs entered.":"No suitable ticket price found under £1,000. Review the ticket quantity, prize budget or costs.";
  const risk=breakEven===null?"Even a sell-out does not cover the entered costs.":breakEven>Math.ceil(quantity*.7)?"Warning: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks and free-entry route costs still need separate accounting. Estimates are not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", paid advertising "+fmt(marketing)+", other operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks and free-entry route costs still need separate accounting. Estimates are not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);if(!cashPrizeManualOverride)generateSuggestedCashPrizes();updateCompetitionPricingAdvice();};
 }
 function generateSuggestedCashPrizes(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),price=Number(value("cPrice")||0);
- const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100));
  const sold=Math.floor(quantity*targetSales),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
- const extra=Math.max(0,Number(value("cExtraPrizeCost")||0)),affordable=Math.floor(Math.max(0,(revenue-fees-operating-extra)*(1-pawRate)-revenue*targetMargin));
+ const extra=Math.max(0,Number(value("cExtraPrizeCost")||0)),affordable=Math.floor(Math.max(0,(revenue-fees-marketing-operating-extra)*(1-pawRate)-revenue*targetMargin));
  const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor(requested>0?requested:affordable),panel=$("competitionPricingAdvice");
  if(quantity<10||price<=0||budget<50){if(panel)panel.innerHTML="<strong>Prize suggestion paused</strong><p>These figures do not yet support a useful cash-prize package. Increase expected ticket revenue, reduce costs or lower the requested surplus.</p>";return false;}
  if(requested>affordable){if(panel)panel.innerHTML="<strong>Prize budget is too high</strong><p>The requested £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+affordable.toLocaleString("en-GB")+". No prize tiers have been changed.</p>";return false;}
@@ -2970,7 +2984,7 @@ function generateSuggestedCashPrizes(){
 }
 $("generateCashPrizes").addEventListener("click",()=>{cashPrizeManualOverride=false;generateSuggestedCashPrizes();});
 $("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
-["cQuantity","cPrice","cExtraPrizeCost","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetSurplus","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
+["cQuantity","cPrice","cExtraPrizeCost","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetSurplus","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
 
 function previewCompetition(){
  const c=competitionDraftFromForm();
@@ -3200,7 +3214,7 @@ document.addEventListener("click",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),paw_fund_open:String($("sPawFundOpen").checked),paw_fund_eligibility:value("sPawFundEligibility").trim(),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),paw_fund_open:String($("sPawFundOpen").checked),paw_fund_eligibility:value("sPawFundEligibility").trim(),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sDefaultPawRate"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetSurplus"),internal_notes:value("sNotes"),
   legal_operator_name:value("sLegalName").trim(),legal_contact_address:value("sLegalAddress").trim(),legal_review_approved:String($("sLegalApproved").checked),legal_template_version:value("sLegalVersion").trim(),legal_review_reference:value("sLegalReference").trim(),payment_provider_approved:String($("sProviderApproved").checked),payment_provider_name:value("sProviderName").trim(),payment_provider_reference:value("sProviderReference").trim(),free_route_equal_chance:String($("sFreeParity").checked),privacy_notice_ready:String($("sPrivacyReady").checked),complaints_process_ready:String($("sComplaintsReady").checked),player_protection_ready:String($("sProtectionReady").checked),prize_funding_confirmed:String($("sPrizeFunding").checked),winner_terms:value("sWinnerTerms").trim(),refund_policy:value("sRefundPolicy").trim(),cancellation_policy:value("sCancellationPolicy").trim(),complaints_process:value("sComplaintsProcess").trim(),privacy_policy_url:value("sPrivacyUrl").trim()};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
@@ -3208,7 +3222,7 @@ $("settingsForm").addEventListener("submit",async e=>{
 });
 $("savePlanProgress").addEventListener("click",async()=>{
  const progress={};document.querySelectorAll("[data-plan-task]").forEach(box=>{progress[box.dataset.planTask]=box.checked});
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),plan_progress_v3:JSON.stringify(progress)};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sDefaultPawRate"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetSurplus"),internal_notes:value("sNotes"),plan_progress_v3:JSON.stringify(progress)};
  const button=$("savePlanProgress");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};renderPlanChecklist();setMessage("planMessage","Business plan progress saved.",true)}
  catch(err){setMessage("planMessage",err.message)}finally{button.disabled=false}
@@ -4515,7 +4529,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","paw_fund_open","paw_fund_eligibility","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed","winner_terms","refund_policy","cancellation_policy","complaints_process","privacy_policy_url"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","paw_fund_open","paw_fund_eligibility","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate","default_comp_order_fee","default_comp_average_order","default_comp_paw_rate","default_comp_target_sales","default_comp_target_margin","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed","winner_terms","refund_policy","cancellation_policy","complaints_process","privacy_policy_url"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
@@ -4525,8 +4539,8 @@ export default {
             if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Invalid owner settings."},400);
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
-            const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
-            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity), calcKeys=["default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate","default_comp_order_fee","default_comp_average_order","default_comp_paw_rate","default_comp_target_sales","default_comp_target_margin"], calcValues=calcKeys.map(k=>Number(data[k]??({default_comp_fee_rate:1.5,default_comp_order_fee:.2,default_comp_average_order:2,default_comp_paw_rate:5,default_comp_target_sales:50,default_comp_target_margin:0}[k]??0)));
+            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||calcValues.some((n,i)=>!Number.isFinite(n)||n<0||(calcKeys[i]==="default_comp_fee_rate"&&n>=100)||(calcKeys[i]==="default_comp_paw_rate"&&n>100)||(calcKeys[i]==="default_comp_average_order"&&n<1)||(calcKeys[i]==="default_comp_target_sales"&&(n<1||n>100))||(calcKeys[i]==="default_comp_target_margin"&&n>90))||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
             if (data.paw_fund_open!=null&&!["true","false"].includes(data.paw_fund_open)) return json({error:"Choose whether Paw Fund applications are open or closed."},400);
             if (data.paw_fund_open==="true"&&(!data.paw_fund_eligibility?.trim()||data.privacy_notice_ready!=="true"||data.complaints_process_ready!=="true")) return json({error:"Before opening Paw Fund applications, add the eligibility rules and confirm the privacy notice and complaints process are ready."},409);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
