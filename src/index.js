@@ -3113,8 +3113,8 @@ export default {
         const data=await body(request),label=String(data?.label||"Family tester").trim().slice(0,80)||"Family tester",days=Number(data?.valid_days||7);
         if(!Number.isInteger(days)||days<1||days>30)return json({error:"Choose an expiry between 1 and 30 days."},400);
         const code=b64(crypto.getRandomValues(new Uint8Array(24))),expiresAt=Math.floor(Date.now()/1000)+days*86400;
-        await env.DB.prepare("INSERT INTO test_invites(code_hash,label,expires_at,max_uses) VALUES(?,?,?,1)").bind(await testTokenHash(code),label,expiresAt).run();
-        return json({ok:true,invite:{label,expires_at:expiresAt,uses:0,max_uses:1,registration_url:"/test/register?invite="+encodeURIComponent(code)}},201);
+        const created=await env.DB.prepare("INSERT INTO test_invites(code_hash,label,expires_at,max_uses) VALUES(?,?,?,1)").bind(await testTokenHash(code),label,expiresAt).run();
+        return json({ok:true,invite:{id:Number(created.meta?.last_row_id||0),label,expires_at:expiresAt,uses:0,max_uses:1,registration_url:"/test/register?invite="+encodeURIComponent(code)}},201);
       }
       const revokeInviteMatch=path.match(/^\/api\/admin\/private-test\/invites\/(\d+)\/revoke$/);
       if(revokeInviteMatch&&method==="POST"){
