@@ -111,13 +111,12 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     "/api/customer/password/forgot", "/api/customer/password/reset"
   ]);
   if (!routes.has(path)) return null;
-  if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
-  await ensureTables(env);
-
   if (method === "GET" && path === "/api/customer/config") {
     const enabled = env.CUSTOMER_REGISTRATION_ENABLED === "true" && env.CUSTOMER_POLICIES_APPROVED === "true" && Boolean(emailConfiguration(env)) && Boolean(env.CUSTOMER_TERMS_VERSION) && Boolean(env.CUSTOMER_PRIVACY_VERSION);
     return response({ registration_enabled: enabled, terms_version: String(env.CUSTOMER_TERMS_VERSION || ""), privacy_version: String(env.CUSTOMER_PRIVACY_VERSION || ""), terms_url: "/terms.html", privacy_url: "/privacy.html" });
   }
+  if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
+  await ensureTables(env);
 
   if (method === "GET" && path === "/api/customer/me") {
     const customer = await customerFromSession(request, env);
