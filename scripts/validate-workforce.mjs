@@ -32,6 +32,12 @@ assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)),
 assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
+assert.ok(demoSource.includes('const ads=0; // Organic robot promotion has no advertising spend.'), "Organic robot promotion must not create paid advertising spend by default.");
+assert.ok(!demoSource.includes("proposalMarketing"), "The competition forecast must not show a separate marketing or advertising cost line.");
+assert.ok(!demoSource.includes("targetProfitMarginPercent=80"), "Competition viability must not depend on an arbitrary 80% profit-margin target.");
+assert.ok(demoSource.includes('operating:Number(value?.operating_cost??0)'), "Unverified operating costs must default to zero until the owner enters real costs.");
+assert.ok(demoSource.includes('const viability=forecasts[1].profit<=0?"RED":forecasts[0].profit<=0?"AMBER":"GREEN";'), "Competition viability must use break-even at 70% and downside at 50%, not an arbitrary margin target.");
+assert.ok(demoSource.includes("breakEvenTickets=(ticketPrice*(1-assumptions.paymentFeePercent/100)-assumptions.perOrderFee/assumptions.averageTicketsPerOrder)>0?Math.ceil((totalPrizeCost+assumptions.marketing+assumptions.operating)"), "Break-even must use actual editable costs and net ticket contribution.");
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
