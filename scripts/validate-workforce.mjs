@@ -32,6 +32,9 @@ assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)),
 assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
+assert.ok(demoSource.includes("targetProfitMarginPercent=15") && demoSource.includes("forecasts[1].margin>=15"), "Generated and edited demo competitions must use the same realistic 15% planning margin as the main creator.");
+assert.ok(demoSource.includes("operating:Number(value?.operating_cost??84)") && !demoSource.includes("marketing:Number(value?.marketing_cost??0)"), "Free organic/bot marketing must not be inserted as a forecast cost; actual optional paid spend remains separately tracked.");
+assert.ok(demoSource.includes("revenue-totalPrizeCost-fees-assumptions.operating") && !demoSource.includes("assumptions.marketing"), "Demo competition profit and break-even must exclude a fictional marketing-cost line.");
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
