@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#f4c542">
+<title>Customer account | Paws &amp; Prizes</title>
+<style>
+:root{color-scheme:light;--ink:#252820;--muted:#687064;--yellow:#f4c542;--cream:#fffaf0;--line:#e9dfc8}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:540px;margin:36px auto;padding:18px}.panel{background:white;border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 10px 32px #392c100d}
+.brand{font-weight:900;color:var(--ink);text-decoration:none}.paw{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--yellow);margin-right:8px}
+.kicker{margin:24px 0 4px;font-size:11px;letter-spacing:.12em;font-weight:850;color:#75632c}h1{font-size:28px;line-height:1.2;margin:5px 0 10px}p{color:var(--muted)}label{display:block;font-weight:700;font-size:14px;margin:15px 0 6px}
+input{width:100%;padding:13px;border:1px solid #d9d3c5;border-radius:11px;font:inherit;font-size:16px}input[type=checkbox]{width:auto;min-width:18px;min-height:18px;accent-color:#b68b12}
+.check{display:flex;align-items:flex-start;gap:10px;font-weight:500;line-height:1.4}.check input{margin-top:3px}
+button{width:100%;border:0;border-radius:12px;background:var(--yellow);color:#24251f;font:800 16px system-ui;padding:14px;margin-top:20px;cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}
+.note{background:#fff7df;border:1px solid #f0dfa9;border-radius:12px;padding:13px;color:#65572c;font-size:13px}.status{padding:12px;border-radius:11px;background:#f4f4f0;color:#45483f;margin-top:16px;white-space:pre-wrap}.status.error{background:#fff0ed;color:#8a3024}.links{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px;font-size:14px}.links a{color:#675016;font-weight:650}.hidden{display:none!important}
+</style>
+</head>
+<body><main><section class="panel">
+<a class="brand" href="/"><span class="paw">🐾</span>PAWS &amp; PRIZES</a>
+<div class="kicker">CUSTOMER ACCOUNT</div><h1 id="heading">Your account</h1><p id="intro">A secure place for your Paws &amp; Prizes account.</p>
+<div id="policyNotice" class="note hidden"></div>
+<form id="customerForm" novalidate>
+<div id="fields"></div><button id="submit" type="submit">Continue</button>
+</form>
+<div id="status" class="status" role="status" aria-live="polite">Loading secure account options…</div>
+<div class="links" id="links"></div>
+</section></main>
+<script>
+(() => {
+ const params=new URLSearchParams(location.search);
+ const mode=params.get("mode")||"register";
+ const token=params.get("token")||"";
+ const $=id=>document.getElementById(id);
+ const status=(message,error=false)=>{$("status").textContent=message;$("status").classList.toggle("error",error)};
+ const link=(href,label)=>'<a href="'+href+'">'+label+'</a>';
+ const configs={
+  register:{heading:"Create your account",intro:"Set up your customer account. You must be 18 or over.",button:"Create account"},
+  login:{heading:"Welcome back",intro:"Sign in to your Paws & Prizes customer account.",button:"Sign in"},
+  verify:{heading:"Verify your email",intro:"Confirm your email address to activate your account.",button:"Verify email"},
+  forgot:{heading:"Reset your password",intro:"We’ll email a secure reset link if an active account matches.",button:"Send reset link"},
+  reset:{heading:"Choose a new password",intro:"Choose a new password for your account.",button:"Update password"},
+  account:{heading:"Your customer account",intro:"Your secure Paws & Prizes account.",button:"Sign out"}
+ };
+ const cfg=configs[mode]||configs.register;
+ $("heading").textContent=cfg.heading;$("intro").textContent=cfg.intro;$("submit").textContent=cfg.button;
+ const input=(name,label,type,attrs="")=>'<label for="'+name+'">'+label+'</label><input id="'+name+'" name="'+name+'" type="'+type+'" '+attrs+' required>';
+ const check=(name,text)=>'<label class="check"><input id="'+name+'" type="checkbox" required><span>'+text+'</span></label>';
+ if(mode==="register") $("fields").innerHTML=input("name","Your name","text",'autocomplete="name" maxlength="100"')+input("email","Email address","email",'autocomplete="email" maxlength="200"')+input("password","Password (at least 12 characters)","password",'autocomplete="new-password" minlength="12" maxlength="128"')+check("age","I confirm that I am 18 or over.")+check("terms",'I have read and agree to the <a href="/terms.html" target="_blank" rel="noopener">customer terms</a>.')+check("privacy",'I have read the <a href="/privacy.html" target="_blank" rel="noopener">privacy notice</a>.');
+ if(mode==="login") $("fields").innerHTML=input("email","Email address","email",'autocomplete="email"')+input("password","Password","password",'autocomplete="current-password"');
+ if(mode==="forgot") $("fields").innerHTML=input("email","Email address","email",'autocomplete="email"');
+ if(mode==="reset") $("fields").innerHTML=input("password","New password (at least 12 characters)","password",'autocomplete="new-password" minlength="12" maxlength="128"');
+ if(mode==="verify") $("fields").innerHTML='<p>We’ll check the secure link in this email.</p>';
+ if(mode==="account") $("fields").innerHTML='<p id="accountDetails">Checking your sign-in…</p>';
+ $("links").innerHTML=mode==="register"?link("/customer-portal.html?mode=login","Already registered? Sign in"):mode==="login"?link("/customer-portal.html?mode=register","Create an account")+link("/customer-portal.html?mode=forgot","Forgot password?"):mode==="forgot"?link("/customer-portal.html?mode=login","Back to sign in"):mode==="reset"?link("/customer-portal.html?mode=login","Sign in"):mode==="verify"?link("/customer-portal.html?mode=login","Go to sign in"):link("/","Back to website");
+ let config=null;
+ const call=async(path,data,method="POST")=>{
+  const res=await fetch(path,{method,credentials:"same-origin",headers:method==="POST"?{"Content-Type":"application/json"}:{},body:method==="POST"?JSON.stringify(data||{}):undefined});
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(body.error||"We couldn’t complete that request. Please try again.");
+  return body;
+ };
+ const disable=message=>{$("submit").disabled=true;$("fields").querySelectorAll("input").forEach(el=>el.disabled=true);status(message,true)};
+ const refresh=async()=>{
+  if(mode==="register"){
+   if(!config.registration_enabled){
+    $("policyNotice").textContent="Customer registration is not open yet. We’re completing the final setup and policy checks. No account or payment can be created here.";
+    $("policyNotice").classList.remove("hidden");disable("Registration is currently closed. Please check back later.");return;
+   }
+   $("policyNotice").textContent="Terms version "+config.terms_version+" · Privacy notice version "+config.privacy_version;
+   $("policyNotice").classList.remove("hidden");status("Registration is ready. Your account will stay pending until you verify your email.");
+  } else if(mode==="verify"){
+   if(!token){disable("This verification link is incomplete. Open the full link from your email.");return;}
+   const result=await call("/api/customer/verify-email",{token});status(result.message);
+  } else if(mode==="account"){
+   try{const result=await call("/api/customer/me",null,"GET");$("accountDetails").textContent=result.customer.name+" · "+result.customer.email;status("You are signed in.");$("submit").textContent="Sign out";}
+   catch{disable("You are not signed in. Please sign in to continue.");$("links").innerHTML=link("/customer-portal.html?mode=login","Sign in");}
+  } else status("Your details are protected. We never ask you to share your password by email.");
+ };
+ $("customerForm").addEventListener("submit",async event=>{
+  event.preventDefault();if($("submit").disabled)return;$("submit").disabled=true;status("Please wait…");
+  const value=id=>$(id)?.value||"";
+  try{
+   let result;
+   if(mode==="register"){
+    result=await call("/api/customer/register",{name:value("name"),email:value("email"),password:value("password"),age_confirmed:$("age").checked,terms_accepted:$("terms").checked,privacy_acknowledged:$("privacy").checked,terms_version:config.terms_version,privacy_version:config.privacy_version});
+   }else if(mode==="login"){
+    result=await call("/api/customer/login",{email:value("email"),password:value("password")});
+    location.href="/customer-portal.html?mode=account";return;
+   }else if(mode==="forgot"){
+    result=await call("/api/customer/password/forgot",{email:value("email")});
+   }else if(mode==="reset"){
+    result=await call("/api/customer/password/reset",{token,password:value("password")});
+   }else if(mode==="account"){
+    result=await call("/api/customer/logout",{});location.href="/customer-portal.html?mode=login";return;
+   }else return;
+   status(result.message||"Your request has been received.");
+   if(mode==="register"||mode==="forgot")$("customerForm").reset();
+   if(mode==="reset")$("links").innerHTML=link("/customer-portal.html?mode=login","Sign in now");
+  }catch(error){status(error.message,true);}
+  finally{$("submit").disabled=false;}
+ });
+ if(mode==="verify")$("customerForm").addEventListener("submit",e=>e.preventDefault());
+ (async()=>{try{if(mode==="register"){config=await call("/api/customer/config",null,"GET");}await refresh();}catch(error){disable(error.message);}})();
+})();
+</script></body></html>
