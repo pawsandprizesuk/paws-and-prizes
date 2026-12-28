@@ -101,7 +101,7 @@ async function sendAction(env, { customer, token, kind, origin }) {
   return sendCustomerEmail(env, {
     to: customer.email_normalized,
     ...message,
-    idempotencyKey: "customer-" + kind + "-" + customer.id + "-" + (await digest(token)).replace(/[-_]/g, "")
+    idempotencyKey: "customer-" + kind.replace(/_/g, "-") + "-" + customer.id + "-" + (await digest(token)).replace(/[-_]/g, "")
   });
 }
 
