@@ -3939,9 +3939,9 @@ export default {
         if(ticketMatch&&method==="PATCH"){
           const data=await body(request);
           if(!data||!["eligible","void","refunded"].includes(data.entry_status))return json({error:"Choose eligible, void or refunded."},400);
-          const entry=await env.DB.prepare("SELECT e.id,e.competition_id,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=e.competition_id) AS draw_complete FROM competition_entries e WHERE e.id=?").bind(Number(ticketMatch[1])).first();
+          const entry=await env.DB.prepare("SELECT e.id,e.competition_id,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=e.competition_id) AS draw_complete,EXISTS(SELECT 1 FROM competition_draw_locks l WHERE l.competition_id=e.competition_id) AS draw_locked FROM competition_entries e WHERE e.id=?").bind(Number(ticketMatch[1])).first();
           if(!entry)return json({error:"Ticket entry not found."},404);
-          if(entry.draw_complete)return json({error:"The draw is complete. Ticket entries are locked."},409);
+          if(entry.draw_complete||entry.draw_locked)return json({error:"The draw has been locked. Ticket entries cannot be changed."},409);
           await env.DB.prepare("UPDATE competition_entries SET entry_status=? WHERE id=?").bind(data.entry_status,entry.id).run();
           await env.DB.prepare("UPDATE competitions SET tickets_sold=(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible') WHERE id=?").bind(entry.competition_id,entry.competition_id).run();
           await logActivity(env,"Ticket entry status updated","Entry #"+entry.id+" · "+data.entry_status);
@@ -4247,7 +4247,8 @@ export default {
 
           if (method === "DELETE") {
             const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
-            const existing = await env.DB.prepare("SELECT status FROM competitions WHERE id=?").bind(id).first();
+            const existing = await env.DB.prepare("SELECT status,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=competitions.id) AS draw_complete,EXISTS(SELECT 1 FROM competition_draw_locks l WHERE l.competition_id=competitions.id) AS draw_locked FROM competitions WHERE id=?").bind(id).first();
+            if (existing?.draw_complete || existing?.draw_locked) return json({error:"A competition with a recorded or locked draw cannot be deleted."},409);
             if (mode?.setting_value === "live" && existing?.status === "live") return json({error:"A published competition cannot be deleted while the public site is live. Place the site in maintenance mode and follow the approved incident process."},409);
             const result = await env.DB.prepare(
               "DELETE FROM competitions WHERE id = ?"
