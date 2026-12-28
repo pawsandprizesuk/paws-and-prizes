@@ -176,7 +176,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     if (!allowedTypes.has(requestType)) return response({ error: "Choose a valid privacy request type." }, 400);
     if (message.length > 2000) return response({ error: "Please keep your message under 2,000 characters." }, 400);
     const result = await env.DB.prepare("INSERT INTO customer_privacy_requests(customer_id,request_type,customer_message) VALUES(?,?,?)").bind(customer.id, requestType, message).run();
-    return response({ ok: true, request_id: Number(result?.meta?.last_row_id || 0), message: "Your privacy request has been recorded. We will review it and respond using your account email." }, 201);
+    return response({ ok: true, request_id: Number(result?.meta?.last_row_id || 0), message: "Your privacy request has been recorded. We will review it and post our response in your customer account." }, 201);
   }
 
   if (path === "/api/customer/register") {
