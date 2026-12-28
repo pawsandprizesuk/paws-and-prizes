@@ -2845,8 +2845,7 @@ export default {
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128)return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
         if(await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first())return json({error:"An account already exists for that email. Please sign in."},409);
         const codeHash=await testTokenHash(inviteCode),invite=await env.DB.prepare("SELECT id FROM test_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(codeHash,Math.floor(Date.now()/1000)).first();
-        const legacyAllowed=!!env.PP_TEST_INVITE_CODE&&inviteCode===env.PP_TEST_INVITE_CODE;
-        if(!invite&&!legacyAllowed)return json({error:"That invitation link is not valid or has expired."},403);
+        if(!invite)return json({error:"That invitation link is not valid or has expired."},403);
         if(invite){const used=await env.DB.prepare("UPDATE test_invites SET uses=uses+1 WHERE id=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(invite.id,Math.floor(Date.now()/1000)).run();if(Number(used.meta?.changes||0)!==1)return json({error:"That invitation has already been used or has expired."},409);}
         let memberId;
         try{
