@@ -39,13 +39,26 @@ const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.u
 const registerSource = readFileSync(new URL("../register.html", import.meta.url), "utf8");
 const loginSource = readFileSync(new URL("../login.html", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+const customerAuthSource = readFileSync(new URL("../src/customer-auth.js", import.meta.url), "utf8");
+const customerEmailSource = readFileSync(new URL("../src/customer-email.js", import.meta.url), "utf8");
 const competitionsPageSource = readFileSync(new URL("../competitions.html", import.meta.url), "utf8");
 const accountSource = readFileSync(new URL("../account.html", import.meta.url), "utf8");
 const liveIdentityTables = ["customers","customer_sessions","customer_email_tokens","customer_password_reset_tokens","customer_privacy_requests"];
 for (const table of liveIdentityTables) assert.ok(indexSource.includes("CREATE TABLE IF NOT EXISTS " + table), "Live customer identity storage is missing " + table + ".");
 assert.ok(indexSource.includes("email_normalized TEXT NOT NULL UNIQUE") && indexSource.includes("DEFAULT 'pending_email' CHECK(status IN ('pending_email','active','suspended','closed'))"), "Live customers must have unique normalised emails and an explicit verified-account lifecycle.");
 assert.ok(indexSource.includes("token_hash TEXT PRIMARY KEY") && indexSource.includes("REFERENCES customers(id) ON DELETE CASCADE") && indexSource.includes("customer_privacy_requests"), "Live customer sessions and single-use token storage must be hash-only and customer-scoped.");
-assert.ok(!indexSource.includes('path === "/api/customer/register"') && !indexSource.includes('path === "/api/customer/login"'), "Live customer identity must not be presented as operational until the verification and session journey is implemented.");
+assert.ok(indexSource.includes("handleCustomerAuth(request, env, path, method, ensureTables)") && indexSource.includes("CREATE TABLE IF NOT EXISTS customer_auth_rate_limits"), "Live customer routes must be wired through their own handler and have a dedicated rate-limit table.");
+for (const route of ["/api/customer/register","/api/customer/verify-email","/api/customer/verification/resend","/api/customer/login","/api/customer/logout","/api/customer/me"]) {
+  assert.ok(customerAuthSource.includes(route), "The live customer authentication journey is missing " + route + ".");
+}
+assert.ok(customerAuthSource.includes("PASSWORD_ITERATIONS = 310000") && customerAuthSource.includes("PBKDF2") && customerAuthSource.includes("token_hash") && customerAuthSource.includes("customer_sessions"), "Live customer passwords must use the stronger dedicated PBKDF2 policy and sessions must store token hashes.");
+assert.ok(customerAuthSource.includes("sameOrigin(request)") && customerAuthSource.includes("CF-Connecting-IP") && customerAuthSource.includes("customer_auth_rate_limits") && customerAuthSource.includes("Retry-After"), "Customer authentication writes must enforce same-origin requests and endpoint-specific rate limits.");
+assert.ok(customerAuthSource.includes("CUSTOMER_TERMS_VERSION") && customerAuthSource.includes("CUSTOMER_PRIVACY_VERSION") && customerAuthSource.includes("age_confirmed") && customerAuthSource.includes("status='pending_email'"), "Customer registration must capture approved policy versions and age confirmation without activating an unverified account.");
+assert.ok(customerAuthSource.includes("emailConfiguration(env)") && customerAuthSource.includes("RESEND_API_KEY") && customerAuthSource.includes("CUSTOMER_EMAIL_FROM") && customerAuthSource.includes("PUBLIC_SITE_URL"), "Live registration must fail closed until the transactional email sender and canonical HTTPS site URL are configured.");
+assert.ok(customerAuthSource.includes("status='active'") && customerAuthSource.includes("email_verified_at=CURRENT_TIMESTAMP") && customerAuthSource.includes("used_at IS NULL") && customerAuthSource.includes("revoked_at IS NULL"), "Only a valid, unexpired, single-use verification token may activate a customer account.");
+assert.ok(!/test_members|test_sessions|test_wallet|test_orders|competition_entries|customer_orders|payment_attempts/.test(customerAuthSource), "Live customer authentication must not touch practice accounts, wallets, orders, ticket pools or payment records.");
+assert.ok(customerEmailSource.includes("RESEND_ENDPOINT") && customerEmailSource.includes("Idempotency-Key"), "Transactional customer emails must use the Resend REST adapter with idempotency.");
+assert.ok(!indexSource.includes('path === "/api/customer/register"') && !indexSource.includes('path === "/api/customer/login"'), "Customer API routes must remain isolated in their dedicated authentication module.");
 const privateCheckoutStart = indexSource.indexOf('if(path==="/api/test/competitions"');
 const privateCheckoutEnd = indexSource.indexOf('if(path==="/api/test/pets"', privateCheckoutStart);
 const privateCheckoutBlock = indexSource.slice(privateCheckoutStart, privateCheckoutEnd);
