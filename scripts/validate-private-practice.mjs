@@ -39,7 +39,7 @@ assert.ok(checkout.includes("test_wallet_accounts") && checkout.includes("test_w
   "Practice checkout must debit fictional funds and record practice orders, items and tickets.");
 assert.ok(checkout.includes("env.DB.batch(statements)") && checkout.includes("idempotencyKey"),
   "Practice checkout must commit as a batch and protect retries with an idempotency key.");
-assert.ok(checkout.includes("balance_pence>=?") && checkout.includes("tickets_remaining") &&
+assert.ok(checkout.includes("balance_pence>=?") && checkout.includes("occupied.size+item.quantity>limit") &&
   checkout.includes("Ticket allocation is busy"),
   "Practice checkout must check funds and available ticket stock before completing an order.");
 assert.ok(checkout.includes("Private practice purchase — fictional funds only"),
