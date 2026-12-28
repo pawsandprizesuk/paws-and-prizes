@@ -2966,6 +2966,31 @@ $("ticketEntryForm").addEventListener("submit",async e=>{
  const data={competition_id:Number(value("teCompetition")),order_reference:value("teOrder").trim(),customer_name:value("teName").trim(),customer_email:value("teEmail").trim(),payment_reference:value("tePayment").trim(),ticket_numbers:numbers};
  try{const r=await api("/api/admin/tickets",{method:"POST",body:JSON.stringify(data)});$("ticketEntryForm").reset();setMessage("ticketEntryMessage",r.added+" ticket entries recorded.",true);await refreshTicketViews()}catch(err){setMessage("ticketEntryMessage",err.message)}
 });
+$("postalEntryForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const data={competition_id:Number(value("peCompetition")),full_name:value("peName").trim(),date_of_birth:value("peDob"),postal_address:value("peAddress").trim(),email:value("peEmail").trim(),phone:value("pePhone").trim()};
+ const button=e.submitter;if(button)button.disabled=true;
+ try{const result=await api("/api/admin/postal-entries",{method:"POST",body:JSON.stringify(data)});$("postalEntryForm").reset();setMessage("postalEntryMessage","Postal submission #"+result.id+" recorded and awaiting review. No ticket has been allocated.",true);await refreshTicketViews()}
+ catch(error){setMessage("postalEntryMessage",error.message)}
+ finally{if(button)button.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const approve=e.target.closest("[data-postal-approve]");
+ const reject=e.target.closest("[data-postal-reject]");
+ if(approve){
+  const id=Number(approve.dataset.postalApprove);approve.disabled=true;
+  try{const result=await api("/api/admin/postal-entries/"+id,{method:"PATCH",body:JSON.stringify({action:"approve"})});setMessage("postalEntryMessage","Postal entry approved. Random ticket #"+result.ticket_number+" allocated.",true);await refreshTicketViews()}
+  catch(error){setMessage("postalEntryMessage",error.message);approve.disabled=false}
+  return;
+ }
+ if(reject){
+  const id=Number(reject.dataset.postalReject),reason=prompt("Why is this postal entry invalid? This reason will be recorded.");
+  if(!reason||!reason.trim())return;
+  reject.disabled=true;
+  try{await api("/api/admin/postal-entries/"+id,{method:"PATCH",body:JSON.stringify({action:"reject",reason:reason.trim()})});setMessage("postalEntryMessage","Postal submission rejected with a recorded reason.",true);await refreshTicketViews()}
+  catch(error){setMessage("postalEntryMessage",error.message);reject.disabled=false}
+ }
+});
 $("drawForm").addEventListener("submit",async e=>{
  e.preventDefault();const c=competitions.find(x=>Number(x.id)===Number(value("dCompetition")));if(!c)return;
  if(!confirm("Run the final draw for "+c.title+"? This permanently records the result and blocks another draw."))return;
