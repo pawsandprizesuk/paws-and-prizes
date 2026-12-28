@@ -32,9 +32,9 @@ function calculate(overrides = {}) {
 
 const base = calculate();
 assert.match(base.html, /Suggested ticket price: £2\.14/, "Suggested price must cover costs at the selected 50% sales target.");
-assert.match(base.html, /500<\/td><td>£1,000\.00<\/td><td>£25\.00<\/td><td>£0\.00<\/td><td[^>]*>£-25\.00/, "50% forecast must include payment and fixed order fees.");
-assert.match(base.html, /700<\/td><td>£1,400\.00<\/td><td>£91\.00<\/td><td>£15\.45<\/td><td[^>]*>£293\.55/, "70% forecast must calculate positive surplus and Paw Fund.");
-assert.match(base.html, /1,000<\/td><td>£2,000\.00<\/td><td>£130\.00<\/td><td>£43\.50<\/td><td[^>]*>£826\.50/, "Sell-out forecast must reconcile revenue, fees, Paw Fund and surplus.");
+assert.match(base.html, /50% \\(500\\)<\\/td><td>£1,000\\.00<\\/td><td>£25\\.00<\\/td><td>£0\\.00<\\/td><td[^>]*>£-25\\.00/, "50% forecast must include payment and fixed order fees.");
+assert.match(base.html, /70% \\(700\\)<\\/td><td>£1,400\\.00<\\/td><td>£91\\.00<\\/td><td>£15\\.45<\\/td><td[^>]*>£293\\.55/, "70% forecast must calculate positive surplus and Paw Fund.");
+assert.match(base.html, /100% \\(1,000\\)<\\/td><td>£2,000\\.00<\\/td><td>£130\\.00<\\/td><td>£43\\.50<\\/td><td[^>]*>£826\\.50/, "Sell-out forecast must reconcile revenue, fees, Paw Fund and surplus.");
 assert.match(base.html, /535 tickets \(53\.5% sold\)/, "Break-even ticket count must use the same fee and prize assumptions.");
 
 const invalid = calculate({ cFeeRate: "100" });
