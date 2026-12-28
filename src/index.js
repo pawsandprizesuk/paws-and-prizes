@@ -1870,14 +1870,18 @@ function renderDailyProfit(){
  const expenses=todays.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
  const net=income-expenses;
  $("dailyIncome").textContent=money(income);$("dailyExpenses").textContent=money(expenses);$("dailyNet").textContent=money(net);
- $("dailyNetLabel").textContent=net>0?"Profit recorded today":net<0?"Loss recorded today":"Currently breaking even";
+ $("dailyNetLabel").textContent=net>0?"Positive recorded movement today":net<0?"Negative recorded movement today":"No net movement recorded today";
  $("dailyNet").style.color=net>0?"#237a45":net<0?"#b42318":"";
+ const commitments=prizeCommitmentData();
  const rows=competitions.map(c=>{
-  const sold=num(c.tickets_sold),gross=sold*num(c.ticket_price),prize=num(c.prize_value);
+  const sold=num(c.tickets_sold),gross=sold*num(c.ticket_price);
+  const commitment=commitments.find(r=>String(r.competition.id)===String(c.id));
+  const prizeOutstanding=commitment?.outstanding||0;
+  const prizeLabel=commitment?.isDraft?"Draft · "+money(commitment.planned):money(prizeOutstanding);
   const costs=transactions.filter(t=>t.type==="expense"&&String(t.competition_id)===String(c.id)).reduce((n,t)=>n+num(t.amount),0);
-  return {c,sold,gross,prize,costs,net:gross-prize-costs};
+  return {c,sold,gross,prizeLabel,costs,net:gross-costs-prizeOutstanding};
  });
- $("competitionProfitTable").innerHTML='<h3>Competition-by-competition estimate</h3><table><thead><tr><th>Competition</th><th>Sold</th><th>Ticket turnover*</th><th>Prize</th><th>Recorded costs</th><th>Estimated balance</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.c.title)+'</td><td>'+r.sold.toLocaleString("en-GB")+'</td><td>'+money(r.gross)+'</td><td>'+money(r.prize)+'</td><td>'+money(r.costs)+'</td><td><strong>'+money(r.net)+'</strong></td></tr>').join("")+'</tbody></table><p class="small">*Turnover is ticket price × tickets marked sold, not verified receipts. Estimate subtracts the full prize value and recorded competition expenses, but excludes payment fees, tax/VAT and unentered overheads. Treat drafts as planning only.</p>';
+ $("competitionProfitTable").innerHTML='<h3>Competition-by-competition estimate</h3><table><thead><tr><th>Competition</th><th>Sold</th><th>Ticket turnover*</th><th>Prize still owed</th><th>Recorded costs</th><th>Estimated balance</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.c.title)+'</td><td>'+r.sold.toLocaleString("en-GB")+'</td><td>'+money(r.gross)+'</td><td>'+r.prizeLabel+'</td><td>'+money(r.costs)+'</td><td><strong>'+money(r.net)+'</strong></td></tr>').join("")+'</tbody></table><p class="small">*Turnover is ticket price × tickets marked sold, not verified receipts. The estimate subtracts recorded expenses (including prize payments already made) and only the remaining unpaid prize commitment, so the same prize is not counted twice. Payment fees and unentered overheads are excluded unless recorded. Treat drafts as planning only.</p>';
 }
 function renderMoneyPots(){
  renderDailyProfit();
