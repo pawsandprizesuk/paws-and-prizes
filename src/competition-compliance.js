@@ -21,6 +21,7 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
   if (!text(c.prize) || Number(c.prize_value) <= 0) add("prize", "Cash prize details", "Add the full cash prize breakdown and total committed value.");
   if (!Number.isSafeInteger(Number(c.ticket_quantity)) || Number(c.ticket_quantity) < 1) add("ticket_quantity", "Entry capacity", "Set a positive whole-number entry capacity.");
   if (!Number.isFinite(Number(c.ticket_price)) || Number(c.ticket_price) < 0) add("ticket_price", "Entry price", "Set a valid entry price.");
+  if (!Number.isSafeInteger(Number(c.entry_limit_per_person)) || Number(c.entry_limit_per_person) < 1) add("entry_limit", "Per-person entry limit", "Set a clear positive whole-number limit per person.");
   if (!validDate(c.start_date)) add("start_date", "Opening date and time", "Set the date and time entries open.");
   if (!validDate(c.closing_date)) add("closing_date", "Closing date and time", "Set the date and time entries close.");
   if (validDate(c.start_date) && validDate(c.closing_date) && new Date(c.closing_date) <= new Date(c.start_date)) {
