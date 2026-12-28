@@ -43,6 +43,12 @@ const customerAuthSource = readFileSync(new URL("../src/customer-auth.js", impor
 const customerEmailSource = readFileSync(new URL("../src/customer-email.js", import.meta.url), "utf8");
 const competitionsPageSource = readFileSync(new URL("../competitions.html", import.meta.url), "utf8");
 const accountSource = readFileSync(new URL("../account.html", import.meta.url), "utf8");
+const customerRegisterPage = readFileSync(new URL("../customer-register.html", import.meta.url), "utf8");
+const customerLoginPage = readFileSync(new URL("../customer-login.html", import.meta.url), "utf8");
+const customerForgotPage = readFileSync(new URL("../customer-forgot-password.html", import.meta.url), "utf8");
+const customerVerifyPage = readFileSync(new URL("../verify-email.html", import.meta.url), "utf8");
+const customerResetPage = readFileSync(new URL("../reset-password.html", import.meta.url), "utf8");
+const customerAccountPage = readFileSync(new URL("../customer-account.html", import.meta.url), "utf8");
 const liveIdentityTables = ["customers","customer_sessions","customer_email_tokens","customer_password_reset_tokens","customer_privacy_requests"];
 for (const table of liveIdentityTables) assert.ok(indexSource.includes("CREATE TABLE IF NOT EXISTS " + table), "Live customer identity storage is missing " + table + ".");
 assert.ok(indexSource.includes("email_normalized TEXT NOT NULL UNIQUE") && indexSource.includes("DEFAULT 'pending_email' CHECK(status IN ('pending_email','active','suspended','closed'))"), "Live customers must have unique normalised emails and an explicit verified-account lifecycle.");
@@ -61,6 +67,13 @@ assert.ok(customerAuthSource.includes("status='active'") && customerAuthSource.i
 assert.ok(customerAuthSource.includes("customer_password_reset_tokens") && customerAuthSource.includes("revoke_reason") && customerAuthSource.includes("password_reset") && customerAuthSource.includes("passwordHash(password, salt)"), "Password recovery must use a single-use reset token, update the password hash and revoke all existing customer sessions.");
 assert.ok(!/test_members|test_sessions|test_wallet|test_orders|competition_entries|customer_orders|payment_attempts/.test(customerAuthSource), "Live customer authentication must not touch practice accounts, wallets, orders, ticket pools or payment records.");
 assert.ok(customerEmailSource.includes("RESEND_ENDPOINT") && customerEmailSource.includes("Idempotency-Key"), "Transactional customer emails must use the Resend REST adapter with idempotency.");
+assert.ok(customerRegisterPage.includes("/api/customer/config") && customerRegisterPage.includes("/api/customer/register") && customerRegisterPage.includes("/terms.html") && customerRegisterPage.includes("/privacy.html") && customerRegisterPage.includes("registration_enabled"), "Customer registration UI must load the server-controlled policy versions and stay hidden while registration is disabled.");
+assert.ok(customerLoginPage.includes("/api/customer/login") && customerLoginPage.includes("/customer-account.html"), "Live customer sign-in must use only the live customer API and account page.");
+assert.ok(customerForgotPage.includes("/api/customer/password/forgot") && customerVerifyPage.includes("/api/customer/verify-email") && customerResetPage.includes("/api/customer/password/reset"), "Customer email verification and password recovery pages must call the matching live endpoints.");
+assert.ok(customerAccountPage.includes("/api/customer/me") && customerAccountPage.includes("/api/customer/logout") && customerAccountPage.includes("will appear here when customer checkout is ready"), "The live customer account page must show only the signed-in profile and clearly state that order history is not ready.");
+for (const source of [customerRegisterPage,customerLoginPage,customerForgotPage,customerVerifyPage,customerResetPage,customerAccountPage]) {
+  for (const inlineScript of source.split("<script>").slice(1).map(part=>part.split("</script>")[0]).filter(Boolean)) new Function(inlineScript);
+}
 assert.ok(!indexSource.includes('path === "/api/customer/register"') && !indexSource.includes('path === "/api/customer/login"'), "Customer API routes must remain isolated in their dedicated authentication module.");
 const privateCheckoutStart = indexSource.indexOf('if(path==="/api/test/competitions"');
 const privateCheckoutEnd = indexSource.indexOf('if(path==="/api/test/pets"', privateCheckoutStart);
