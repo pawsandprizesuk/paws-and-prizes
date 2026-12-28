@@ -220,6 +220,7 @@ assert.equal(canTransitionPayment("pending","succeeded"),true,"Pending payments 
 assert.equal(canTransitionPayment("succeeded","failed"),false,"A succeeded payment must not transition back to failed.");
 assert.equal(canTransitionPayment("succeeded","refunded"),true,"A succeeded payment may transition to refunded.");
 assert.ok(indexSource.includes("payment_attempts") && indexSource.includes("payment_webhook_events"),"Payment attempts and idempotent webhook events must have dedicated ledgers.");
+assert.ok(indexSource.includes("const PLATFORM_LAUNCH_READY = false") && indexSource.includes("customer account, payment, email and automated protection systems are not yet complete and tested"),"Public launch must remain hard-locked until the live customer, payment, email and protection systems have been completed and tested.");
 
 assert.ok(indexSource.includes("postalEntryForm") && indexSource.includes("postalEntryTable") && indexSource.includes("data-postal-approve"),"Admin must provide a postal entry intake and approval queue.");
 assert.ok(competitionsPageSource.includes("freeEntryInfo") && competitionsPageSource.includes("Free entry route") && competitionsPageSource.includes("legal_pack"),"The public competition page must display the free-entry route prominently and show the frozen terms.");
