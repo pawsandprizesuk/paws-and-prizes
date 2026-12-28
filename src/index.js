@@ -711,7 +711,7 @@ function cleanCompetition(input) {
 
   if (("payment_fee_percent" in out && out.payment_fee_percent > 100) ||
       ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
-      ("average_tickets_per_order" in out && out.average_tickets_per_order <= 0)) return null;
+      ("average_tickets_per_order" in out && out.average_tickets_per_order < 1)) return null;
 
   for (const field of ["start_date", "closing_date"]) {
     if (field in out && out[field] != null &&
