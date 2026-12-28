@@ -440,6 +440,19 @@ async function initializeTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code_hash TEXT NOT NULL UNIQUE,
+      label TEXT NOT NULL DEFAULT 'Family tester',
+      expires_at INTEGER NOT NULL,
+      max_uses INTEGER NOT NULL DEFAULT 1 CHECK(max_uses > 0),
+      uses INTEGER NOT NULL DEFAULT 0 CHECK(uses >= 0),
+      revoked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_invites_active ON test_invites(expires_at,revoked_at)").run();
 
   // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
   // Keep them after table creation so a fresh database can initialise safely.
@@ -650,12 +663,24 @@ function maintenancePage() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw" aria-hidden="true"><svg viewBox="0 0 64 64" width="32" height="32"><path d="M32 34c-9 0-19 8-19 16 0 5 4 7 9 6 4-1 7-2 10-2s6 1 10 2c5 1 9-1 9-6 0-8-10-16-19-16Z" fill="currentColor"/><ellipse cx="13" cy="24" rx="6" ry="9" fill="currentColor"/><ellipse cx="27" cy="14" rx="6" ry="9" fill="currentColor"/><ellipse cx="42" cy="15" rx="6" ry="9" fill="currentColor"/><ellipse cx="54" cy="25" rx="6" ry="9" fill="currentColor"/></svg></div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
 }
 
+function testerRegisterPage(inviteCode) {
+ const safeCode=String(inviteCode||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,80);
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join Paws &amp; Prizes private test</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:20px;background:#f8f1e2;color:#173f38;font:15px/1.5 Arial;display:grid;place-items:center}.panel{width:min(100%,480px);padding:26px;background:#fffdf7;border:2px solid #d6b15c;border-radius:20px}h1{margin:0 0 8px}.muted{color:#586b61}.notice{padding:12px;border-radius:10px;background:#f5edda;font-size:13px}label{display:block;margin:13px 0 5px;font-weight:700}input:not([type=checkbox]){width:100%;padding:12px;border:1px solid #b9b5a7;border-radius:9px;font:inherit}button{width:100%;padding:13px;margin-top:18px;border:0;border-radius:10px;background:#205249;color:white;font-weight:800;font:inherit}.status{min-height:24px;color:#9b3c2e}</style></head><body><main class="panel"><p class="muted">PAWS &amp; PRIZES · PRIVATE FAMILY TEST</p><h1>Create your tester account</h1><p class="notice">Fictional credits only. They have no cash value and cannot be withdrawn. You must be 18 or over to join.</p><form id="register"><label>Your name</label><input id="name" maxlength="100" required autocomplete="name"><label>Email address</label><input id="email" type="email" maxlength="200" required autocomplete="email"><label>Create a password</label><input id="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"><label><input id="age" type="checkbox" style="width:auto" required> I confirm I am 18 or over.</label><input id="invite" type="hidden" value="${safeCode}"><button type="submit">Create private test account</button><p id="status" class="status" role="status"></p></form></main><script>document.getElementById('register').addEventListener('submit',async e=>{e.preventDefault();const status=document.getElementById('status'),button=e.currentTarget.querySelector('button');button.disabled=true;status.textContent='Creating account…';try{const r=await fetch('/api/test/register',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({name:document.getElementById('name').value,email:document.getElementById('email').value,password:document.getElementById('password').value,age_confirmed:document.getElementById('age').checked,invite_code:document.getElementById('invite').value})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Registration failed');location.href='/test/shop'}catch(err){status.textContent=err.message;button.disabled=false}});</script></body></html>`;
+}
+
 function privateTesterAdminPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Activity</title>
 <style>*{box-sizing:border-box}body{margin:0;padding:20px;background:#07182d;color:#eef8ff;font:15px/1.5 Arial,sans-serif}main{max-width:1100px;margin:20px auto}.panel{background:#102e4d;border:1px solid #285f86;border-radius:16px;padding:20px;margin:14px 0}h1{margin:4px 0 12px}.muted{color:#a9c2da}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.stat{background:#081b31;border:1px solid #285f86;border-radius:12px;padding:14px}.stat b{display:block;font-size:25px;color:#72d8ff}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #285f86;vertical-align:top}th{color:#72d8ff}button,a{display:inline-block;padding:10px 14px;border:0;border-radius:9px;background:#247eaa;color:white;text-decoration:none;font-weight:700;cursor:pointer}.scroll{overflow:auto}small{color:#a9c2da}@media(max-width:650px){body{padding:12px}td,th{font-size:13px;padding:8px 6px}}</style></head><body><main>
 <a href="/admin">← Admin HQ</a><section class="panel"><p class="muted">PRIVATE FAMILY TESTING · OWNER VIEW</p><h1>Tester activity</h1><p class="muted">This page shows fictional-money test activity only. It does not show or change live customer orders, payments or business finances.</p><div class="stats"><div class="stat"><span class="muted">Tester accounts</span><b id="members">—</b></div><div class="stat"><span class="muted">Demo orders</span><b id="orders">—</b></div><div class="stat"><span class="muted">Demo tickets</span><b id="tickets">—</b></div><div class="stat"><span class="muted">Fictional credits spent</span><b id="spent">—</b></div></div></section>
+<section class="panel"><h2>Invite a family tester</h2><p class="muted">Each link works once and expires after your chosen number of days. Copy it when created and send it privately.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px">Name / note<input id="inviteLabel" maxlength="80" value="Family tester" style="display:block;width:100%;padding:10px;margin-top:5px"></label><label>Expires after<select id="inviteDays" style="display:block;padding:11px;margin-top:5px"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><button id="createInvite" type="button">Create invite link</button></div><p id="inviteStatus" class="muted" aria-live="polite"></p><div id="newInvite" hidden><input id="inviteUrl" readonly style="width:100%;padding:11px;background:#081b31;color:#fff;border:1px solid #285f86;border-radius:8px"><button id="copyInvite" type="button">Copy invite link</button></div><h3>Existing invitations</h3><div id="inviteList" class="muted">Loading invitations…</div></section>
 <section class="panel"><h2>Latest tester purchases</h2><p id="status" class="muted">Loading private test activity…</p><div class="scroll"><table><thead><tr><th>Tester</th><th>Competition</th><th>Order / tickets</th><th>Spent</th><th>Date</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<script>const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cash=p=>'£'+(Number(p||0)/100).toFixed(2);(async()=>{try{const r=await fetch('/api/admin/private-test/activity',{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load tester activity');document.getElementById('members').textContent=d.summary.members;document.getElementById('orders').textContent=d.summary.orders;document.getElementById('tickets').textContent=d.summary.tickets;document.getElementById('spent').textContent=cash(d.summary.spent_pence);const rows=d.orders||[];document.getElementById('rows').innerHTML=rows.length?rows.map(o=>'<tr><td><strong>'+esc(o.display_name)+'</strong><br><small>'+esc(o.email)+'</small></td><td>'+esc(o.competition_title)+'</td><td><strong>'+esc(o.order_reference)+'</strong><br><small>Tickets: '+esc(o.ticket_numbers.join(', '))+'</small></td><td>'+cash(o.amount_pence)+'</td><td>'+esc(o.created_at)+'</td></tr>').join(''):'<tr><td colspan="5">No private tester purchases yet.</td></tr>';document.getElementById('status').textContent='Showing the latest '+rows.length+' private demo order(s).'}catch(e){document.getElementById('status').textContent=e.message}})();</script></main></body></html>`;
+<script>const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cash=p=>'£'+(Number(p||0)/100).toFixed(2);
+async function loadInvites(){const box=document.getElementById('inviteList');try{const r=await fetch('/api/admin/private-test/invites',{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load invitations');box.innerHTML=d.invites.length?d.invites.map(i=>'<div style="padding:10px 0;border-bottom:1px solid #285f86"><strong>'+esc(i.label)+'</strong> · '+(i.revoked_at?'Revoked':Number(i.expires_at)*1000<Date.now()?'Expired':Number(i.uses)>=Number(i.max_uses)?'Used':'Ready')+' · '+esc(i.uses)+'/'+esc(i.max_uses)+' used <small>· Expires '+new Date(i.expires_at*1000).toLocaleString()+'</small>'+(i.revoked_at||Number(i.uses)>=Number(i.max_uses)||Number(i.expires_at)*1000<Date.now()?'':' <button type="button" onclick="revokeInvite('+Number(i.id)+')">Revoke</button>')+'</div>').join(''):'No invitations created yet.'}catch(e){box.textContent=e.message}}
+async function revokeInvite(id){if(!confirm('Revoke this invitation?'))return;const r=await fetch('/api/admin/private-test/invites/'+id+'/revoke',{method:'POST',credentials:'same-origin'}),d=await r.json();if(!r.ok){alert(d.error||'Could not revoke');return}loadInvites()}
+document.getElementById('createInvite').addEventListener('click',async()=>{const status=document.getElementById('inviteStatus'),btn=document.getElementById('createInvite');btn.disabled=true;try{const r=await fetch('/api/admin/private-test/invites',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:document.getElementById('inviteLabel').value,valid_days:Number(document.getElementById('inviteDays').value)})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not create invitation');document.getElementById('inviteUrl').value=location.origin+d.invite.registration_url;document.getElementById('newInvite').hidden=false;status.textContent='One-use invitation created. Copy and send it privately.';loadInvites()}catch(e){status.textContent=e.message}finally{btn.disabled=false}});
+document.getElementById('copyInvite').addEventListener('click',async()=>{const field=document.getElementById('inviteUrl');try{await navigator.clipboard.writeText(field.value);document.getElementById('inviteStatus').textContent='Invitation link copied.'}catch(e){field.select();document.getElementById('inviteStatus').textContent='Select and copy the link above.'}});
+loadInvites();
+(async()=>{try{const r=await fetch('/api/admin/private-test/activity',{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load tester activity');document.getElementById('members').textContent=d.summary.members;document.getElementById('orders').textContent=d.summary.orders;document.getElementById('tickets').textContent=d.summary.tickets;document.getElementById('spent').textContent=cash(d.summary.spent_pence);const rows=d.orders||[];document.getElementById('rows').innerHTML=rows.length?rows.map(o=>'<tr><td><strong>'+esc(o.display_name)+'</strong><br><small>'+esc(o.email)+'</small></td><td>'+esc(o.competition_title)+'</td><td><strong>'+esc(o.order_reference)+'</strong><br><small>Tickets: '+esc(o.ticket_numbers.join(', '))+'</small></td><td>'+cash(o.amount_pence)+'</td><td>'+esc(o.created_at)+'</td></tr>').join(''):'<tr><td colspan="5">No private tester purchases yet.</td></tr>';document.getElementById('status').textContent='Showing the latest '+rows.length+' private demo order(s).'}catch(e){document.getElementById('status').textContent=e.message}})();</script></main></body></html>`;
 }
 
 function adminHubPage() { return `<!doctype html>
@@ -2812,23 +2837,25 @@ export default {
     try {
 
       if (path === "/api/test/register" && method === "POST") {
-        if (!env.DB || !env.PP_TEST_INVITE_CODE) return json({error:"Private testing registration is not configured yet."},503);
+        if (!env.DB) return json({error:"Private testing registration is not configured yet."},503);
         await ensureTables(env);
-        const data=await body(request);
-        const email=String(data?.email||"").trim().toLowerCase();
-        const name=String(data?.name||"").trim();
-        const password=String(data?.password||"");
-        if(data?.age_confirmed!==true) return json({error:"You must confirm that you are 18 or over to register."},403);
-        if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
-        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
-        const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
-        if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
-        const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
-        const hash=await passwordDigest(password,salt);
-        const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
-        const memberId=Number(result.meta.last_row_id);
-        await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(memberId).run();
-        await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_credit',10000,10000,'Welcome test credits — fictional value only','welcome-test-credit-'||?)").bind(memberId,memberId).run();
+        const data=await body(request),email=String(data?.email||"").trim().toLowerCase(),name=String(data?.name||"").trim(),password=String(data?.password||""),inviteCode=String(data?.invite_code||"").trim();
+        if(data?.age_confirmed!==true)return json({error:"You must confirm that you are 18 or over to register."},403);
+        if(!/^[A-Za-z0-9_-]{24,80}$/.test(inviteCode))return json({error:"That invitation link is not valid or has expired."},403);
+        if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128)return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
+        if(await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first())return json({error:"An account already exists for that email. Please sign in."},409);
+        const codeHash=await testTokenHash(inviteCode),invite=await env.DB.prepare("SELECT id FROM test_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(codeHash,Math.floor(Date.now()/1000)).first();
+        const legacyAllowed=!!env.PP_TEST_INVITE_CODE&&inviteCode===env.PP_TEST_INVITE_CODE;
+        if(!invite&&!legacyAllowed)return json({error:"That invitation link is not valid or has expired."},403);
+        if(invite){const used=await env.DB.prepare("UPDATE test_invites SET uses=uses+1 WHERE id=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(invite.id,Math.floor(Date.now()/1000)).run();if(Number(used.meta?.changes||0)!==1)return json({error:"That invitation has already been used or has expired."},409);}
+        let memberId;
+        try{
+          const salt=b64(crypto.getRandomValues(new Uint8Array(16))),hash=await passwordDigest(password,salt);
+          const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
+          memberId=Number(result.meta.last_row_id);
+          await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(memberId).run();
+          await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_credit',10000,10000,'Welcome test credits — fictional value only','welcome-test-credit-'||?)").bind(memberId,memberId).run();
+        }catch(error){if(invite)await env.DB.prepare("UPDATE test_invites SET uses=MAX(0,uses-1) WHERE id=?").bind(invite.id).run();throw error;}
         const token=await newTestSession(env,memberId);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
@@ -3074,6 +3101,32 @@ export default {
         return json({ authenticated: ok }, ok ? 200 : 401);
       }
 
+      if (path === "/api/admin/private-test/invites" && (method === "GET" || method === "POST")) {
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        if(method==="GET"){
+          const rows=await env.DB.prepare("SELECT id,label,expires_at,max_uses,uses,revoked_at,created_at FROM test_invites ORDER BY id DESC LIMIT 100").all();
+          return json({invites:rows.results||[]});
+        }
+        const data=await body(request),label=String(data?.label||"Family tester").trim().slice(0,80)||"Family tester",days=Number(data?.valid_days||7);
+        if(!Number.isInteger(days)||days<1||days>30)return json({error:"Choose an expiry between 1 and 30 days."},400);
+        const code=b64(crypto.getRandomValues(new Uint8Array(24))),expiresAt=Math.floor(Date.now()/1000)+days*86400;
+        await env.DB.prepare("INSERT INTO test_invites(code_hash,label,expires_at,max_uses) VALUES(?,?,?,1)").bind(await testTokenHash(code),label,expiresAt).run();
+        return json({ok:true,invite:{label,expires_at:expiresAt,uses:0,max_uses:1,registration_url:"/test/register?invite="+encodeURIComponent(code)}},201);
+      }
+      const revokeInviteMatch=path.match(/^\\/api\\/admin\\/private-test\\/invites\\/(\\d+)\\/revoke$/);
+      if(revokeInviteMatch&&method==="POST"){
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        const result=await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND revoked_at IS NULL").bind(Number(revokeInviteMatch[1])).run();
+        if(Number(result.meta?.changes||0)!==1)return json({error:"Invitation not found or already revoked."},404);
+        return json({ok:true});
+      }
+
       if (path === "/api/admin/private-test/activity" && method === "GET") {
         const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
         if(!ok)return json({error:"Admin sign-in required."},401);
@@ -3096,6 +3149,8 @@ export default {
         const titles=new Map(competitions.map(c=>[c.competition_key,c.title]));
         return json({mode:"private_test",is_real_money:false,summary:{members:Number(summary?.members||0),orders:Number(summary?.orders||0),tickets:Number(summary?.tickets||0),spent_pence:Number(summary?.spent_pence||0)},orders:(results.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
       }
+
+      if (path === "/test/register" && method === "GET") return page(testerRegisterPage(url.searchParams.get("invite")||""));
 
       if (path === "/admin/private-testers" || path === "/admin/private-testers/") {
         const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
