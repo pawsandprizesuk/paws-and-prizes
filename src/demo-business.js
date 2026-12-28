@@ -790,10 +790,15 @@ export async function demoSnapshot(db, stateOverride=null) {
   const instantWinsByCompetition=new Map();
   for(const row of instantWins.results){if(!instantWinsByCompetition.has(row.competition_key))instantWinsByCompetition.set(row.competition_key,[]);instantWinsByCompetition.get(row.competition_key).push(row);}
   const competitionFinance=(financeRows.results||[]).map(row=>{
-    const sold=Number(row.tickets_sold||0),revenue=Number(row.revenue||0),ordersCount=Number(row.order_count||0),fees=Number((revenue*.015+ordersCount*.20).toFixed(2));
+    const sold=Number(row.tickets_sold||0),revenue=Number(row.revenue||0),ordersCount=Number(row.order_count||0);
+    let savedPlan={};try{savedPlan=JSON.parse(row.financial_json||"{}")}catch{}
+    const savedAssumptions=savedPlan.assumptions||{};
+    const paymentFeePercent=Number(savedAssumptions.paymentFeePercent??1.5),perOrderFee=Number(savedAssumptions.perOrderFee??.20);
+    const pawFundPercent=Number(savedAssumptions.pawFundPercent??5),operatingBudget=Number(savedAssumptions.operating??84);
+    const fees=Number((revenue*paymentFeePercent/100+ordersCount*perOrderFee).toFixed(2));
     const totalPrize=Number(row.prize_value||0)+Number(row.instant_prize_cost||0),prizeCostRecognized=Number((Math.max(0,sold)/Math.max(1,Number(row.ticket_limit||1))*totalPrize).toFixed(2)),prizePaid=Number(row.instant_prizes_paid||0)+Number(row.main_prize_paid||0),reserve=Math.max(0,Number((prizeCostRecognized-prizePaid).toFixed(2)));
-    const marketing=Number(row.marketing_spend||0),operating=Number((sold?84*Math.min(1,sold/Math.max(1,Number(row.ticket_limit||1))):0).toFixed(2));
-    const beforePaw=Number((revenue-fees-marketing-operating-prizeCostRecognized).toFixed(2)),pawFund=Number((Math.max(0,beforePaw)*.05).toFixed(2));
+    const marketing=Number(row.marketing_spend||0),operating=Number((operatingBudget*Math.min(1,sold/Math.max(1,Number(row.ticket_limit||1)))).toFixed(2));
+    const beforePaw=Number((revenue-fees-marketing-operating-prizeCostRecognized).toFixed(2)),pawFund=Number((Math.max(0,beforePaw)*pawFundPercent/100).toFixed(2));
     return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_cost_recognized:prizeCostRecognized,prize_paid:prizePaid,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
   });
   const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
