@@ -1099,7 +1099,8 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cTheme">Theme</label><input id="cTheme" placeholder="Pets, cars, tech…"></div>
   <div class="field full"><label for="cDescription">Description</label><textarea id="cDescription"></textarea></div>
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
-  <div class="field"><label for="cPrizeValue">Total cash prize budget (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0" readonly><p class="small">Calculated automatically from the cash prize tiers below.</p></div>
+  <div class="field"><label for="cPrizeBudget">Prize budget to split (£)</label><input id="cPrizeBudget" type="number" min="0" step="1" value="0"><p class="small">Set the total pot. The generator rounds down to whole pounds and creates a cash-prize mix.</p><button class="btn" type="button" id="generatePrizeMix">Generate prize mix</button></div>
+  <div class="field"><label for="cPrizeValue">Total cash prize commitment (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0" readonly><p class="small">Calculated from the prize tiers below.</p></div>
   <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="3 x £750&#10;3 x £500&#10;5 x £250&#10;25 x £100"></textarea><p class="small">One tier per line: number of winners x cash amount. Cash prizes only. Change any line and the total updates automatically.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p></div>
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
@@ -2293,6 +2294,22 @@ async function buildGrowthCompetitionDraft(){
 }
 $("buildGrowthDraft").addEventListener("click",buildGrowthCompetitionDraft);
 $("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$("gpBuildMessage").textContent="Growth calculations refreshed from the records currently saved in Admin.";});
+let autoPrizeMixEnabled=false;
+function generateCashPrizeMix(){
+ const budget=Math.floor(Math.max(0,Number(value("cPrizeBudget")||0)));
+ const quantity=Math.floor(Math.max(0,Number(value("cQuantity")||0)));
+ if(!budget||!quantity){$("cashTierSummary").textContent="Enter a prize budget and ticket quantity first.";return false;}
+ const count=Math.min(7,quantity,budget),weights=count===1?[1]:[.5,...Array(count-1).fill(.5/(count-1))];
+ const amounts=weights.map(weight=>Math.floor(budget*weight));
+ amounts[0]+=budget-amounts.reduce((sum,amount)=>sum+amount,0);
+ const grouped=new Map();
+ amounts.forEach(amount=>{if(amount>0)grouped.set(amount,(grouped.get(amount)||0)+1);});
+ $("cCashTiers").value=[...grouped.entries()].sort((a,b)=>b[0]-a[0]).map(([amount,winners])=>winners+" x £"+amount).join("\\n");
+ autoPrizeMixEnabled=true;
+ updateCashPrizeTierTotal();
+ $("cashTierSummary").textContent=$("cashTierSummary").textContent+" · Automatically updates when budget or ticket quantity changes; edit a tier to take manual control.";
+ return true;
+}
 function readCashPrizeTiers(){
  const lines=value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),tiers=[];let total=0,winners=0;
  for(const line of lines){const m=line.match(/^(\d+)\s*[x×]\s*£?\s*(\d+(?:\.\d{1,2})?)$/i);if(!m)return {error:"Use one cash tier per line, for example 3 x £750."};const count=Number(m[1]),amount=Number(m[2]);if(!Number.isSafeInteger(count)||count<1||count>100000||!Number.isFinite(amount)||amount<=0||amount>10000000)return {error:"Check each cash prize amount and number of winners."};winners+=count;total+=count*amount;if(winners>100000)return {error:"There are too many prize positions. Please review the tiers."};}
@@ -2331,7 +2348,10 @@ function updateCompetitionPricingAdvice(){
  panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
-$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
+$("cCashTiers").addEventListener("input",()=>{autoPrizeMixEnabled=false;updateCashPrizeTierTotal();});
+ $("generatePrizeMix").addEventListener("click",generateCashPrizeMix);
+ $("cPrizeBudget").addEventListener("input",()=>{if(autoPrizeMixEnabled)generateCashPrizeMix();});
+ $("cQuantity").addEventListener("input",()=>{if(autoPrizeMixEnabled)generateCashPrizeMix();});
 ["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
