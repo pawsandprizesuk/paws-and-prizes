@@ -3021,7 +3021,7 @@ export default {
         const mode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
         if(mode?.setting_value==="live")return json({error:"Private practice checkout is disabled while the public site is live."},403);
         if(method==="GET"){
-          const rows=await env.DB.prepare("SELECT o.id,o.order_key,o.subtotal_pence,o.status,o.created_at,o.completed_at,i.id AS item_id,i.competition_key,i.competition_title,i.ticket_price_pence,i.quantity,i.line_total_pence,t.ticket_number FROM test_orders o LEFT JOIN test_order_items i ON i.order_id=o.id LEFT JOIN test_order_tickets t ON t.order_id=o.id AND t.item_id=i.id WHERE o.member_id=? ORDER BY o.id DESC,i.id,t.ticket_number").bind(member.id).all();
+          const rows=await env.DB.prepare("WITH recent_orders AS (SELECT * FROM test_orders WHERE member_id=? ORDER BY id DESC LIMIT 50) SELECT o.id,o.order_key,o.subtotal_pence,o.status,o.created_at,o.completed_at,i.id AS item_id,i.competition_key,i.competition_title,i.ticket_price_pence,i.quantity,i.line_total_pence,t.ticket_number FROM recent_orders o LEFT JOIN test_order_items i ON i.order_id=o.id LEFT JOIN test_order_tickets t ON t.order_id=o.id AND t.item_id=i.id ORDER BY o.id DESC,i.id,t.ticket_number").bind(member.id).all();
           const grouped=new Map();
           for(const row of rows.results||[]){
             if(!grouped.has(row.id))grouped.set(row.id,{id:row.id,order_key:row.order_key,total:Number(row.subtotal_pence||0)/100,status:row.status,created_at:row.created_at,items:[]});
