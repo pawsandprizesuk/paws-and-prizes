@@ -3428,8 +3428,9 @@ export default {
       const adminTestMembers = path === "/api/admin/test-members";
       const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
+      const adminCompliancePreview = path === "/api/admin/competitions/compliance-preview";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -3444,6 +3445,17 @@ export default {
 
         if (!env.DB) return json({ error: "Database binding DB is missing." }, 500);
         await ensureTables(env);
+
+        if (adminCompliancePreview) {
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"POST"});
+          const data = await body(request);
+          if (!data || !data.competition || typeof data.competition !== "object" || Array.isArray(data.competition)) return json({error:"Competition details are required."},400);
+          const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
+          const settings = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
+          const operator = {legal_name:settings.legal_operator_name||"",contact_email:settings.support_email||"",contact_address:settings.legal_contact_address||""};
+          const approvals = {legal_review_approved:settings.legal_review_approved==="true",legal_template_version:settings.legal_template_version||"",legal_review_reference:settings.legal_review_reference||"",payment_provider_approved:settings.payment_provider_approved==="true",payment_provider_name:settings.payment_provider_name||"",payment_provider_reference:settings.payment_provider_reference||"",free_route_equal_chance:settings.free_route_equal_chance==="true",privacy_notice_ready:settings.privacy_notice_ready==="true",complaints_process_ready:settings.complaints_process_ready==="true",player_protection_ready:settings.player_protection_ready==="true",prize_funding_confirmed:settings.prize_funding_confirmed==="true"};
+          return json(buildCompetitionCompliancePack(data.competition,operator,approvals));
+        }
 
         if (adminMetrics) {
           if(method!=="GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
@@ -3802,7 +3814,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
