@@ -2,6 +2,7 @@ import { workforceDemoPage } from "./workforce-demo.js";
 import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 import { buildCompetitionCompliancePack } from "./competition-compliance.js";
+import { allocateRandomTicketNumber, isOldEnough } from "./entry-operations.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -3572,12 +3573,14 @@ export default {
       const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
       const adminCompliancePreview = path === "/api/admin/competitions/compliance-preview";
+      const adminPostalEntries = path === "/api/admin/postal-entries";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview || adminPostalEntries ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
+        /^\/api\/admin\/postal-entries\/\d+$/.test(path) ||
         path.startsWith("/api/admin/payouts/") ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
