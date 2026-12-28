@@ -152,3 +152,25 @@ Resend is the first provider adapter for customer verification and password-rese
 - Verification and password-reset emails use distinct templates and idempotency keys. The API adapter fails closed if its key or sender is missing and never exposes provider error bodies to customers.
 - Do not enable live registration until the Worker secrets, verified domain, actual delivery, expiry, replay, bounce and provider-outage behaviour have been tested.
 - Resend is an email delivery provider only. It does not replace the Paws & Prizes customer database, consent records, privacy processes or security controls.
+
+
+## 11. Live customer authentication implementation status — 28 December 2026
+
+The first isolated live-authentication API milestone is now implemented on the development branch:
+
+- `POST /api/customer/register` creates a live customer in `pending_email` status only, captures the approved terms/privacy version identifiers and 18+ confirmation, and sends an email-verification link through the Resend adapter.
+- `POST /api/customer/verify-email` consumes a hashed, single-use, 24-hour token and activates the account only once.
+- `POST /api/customer/verification/resend` safely replaces outstanding verification tokens and uses generic responses to reduce account enumeration.
+- `POST /api/customer/login`, `POST /api/customer/logout` and `GET /api/customer/me` use a separate customer cookie and hashed server-side session tokens.
+- Live passwords use a dedicated PBKDF2-HMAC-SHA-256 policy with 310,000 iterations. Authentication writes require a same-origin request and use endpoint-specific hashed-IP rate-limit buckets.
+- Live customer routes are isolated from all `test_*` tables and do not create a wallet, order, payment, ticket or prize record.
+
+Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER_REGISTRATION_ENABLED=true`. It also fails closed unless these Cloudflare Worker settings are present and valid:
+
+- Secret: `RESEND_API_KEY` — a restricted Resend sending key.
+- Variable: `CUSTOMER_EMAIL_FROM` — a sender on the verified Paws & Prizes domain.
+- Variable: `PUBLIC_SITE_URL` — the canonical HTTPS website origin.
+- Variable: `CUSTOMER_TERMS_VERSION` — the exact published terms version displayed at registration.
+- Variable: `CUSTOMER_PRIVACY_VERSION` — the exact published privacy notice version displayed at registration.
+
+**Still not implemented:** customer-facing registration/login/verification pages, password reset, customer order history, customer privacy-request UI/workflow, and complete browser/D1/provider end-to-end tests. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
