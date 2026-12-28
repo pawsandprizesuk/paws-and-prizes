@@ -5,6 +5,7 @@ import { scheduledTickPlan } from "../src/demo-business.js";
 import { buildCompetitionCompliancePack } from "../src/competition-compliance.js";
 import { isOldEnough, randomIndex, allocateRandomTicketNumber } from "../src/entry-operations.js";
 import { normalizeVerifiedPaymentEvent, canTransitionPayment, paymentAmountMatches } from "../src/payment-core.js";
+import { buildCustomerActionEmail, sendCustomerEmail } from "../src/customer-email.js";
 
 const expected = [
   "director", "competition", "finance", "marketing", "social", "support",
@@ -249,5 +250,13 @@ assert.ok(indexSource.includes("/api/admin/competitions/compliance-preview") && 
 assert.ok(indexSource.includes("free_entry_instructions") && indexSource.includes("cFreeInstructions") && indexSource.includes("sLegalApproved") && indexSource.includes("sProviderApproved"),"Admin must collect competition free-entry details and owner approval evidence.");
 assert.ok(indexSource.includes("blocked_competitions") && indexSource.includes("Public launch blocked"),"Public launch must be blocked when a live competition's compliance record is incomplete.");
 assert.ok(indexSource.includes("publicCompetitionComplianceReport") && indexSource.includes("Published competition terms are locked") && indexSource.includes("legal_pack_published_at"),"Public competition publication must be checked, frozen and protected from silent term edits.");
+
+const verificationEmail = buildCustomerActionEmail({kind:"verify_email",displayName:"<script>alert(1)</script>",actionUrl:"https://example.test/verify?token=abc123"});
+assert.ok(verificationEmail.subject.includes("Verify") && verificationEmail.html.includes("&lt;script&gt;") && !verificationEmail.html.includes("<script>alert"),"Customer verification email must escape customer-controlled content.");
+const resetEmail = buildCustomerActionEmail({kind:"password_reset",displayName:"Tester",actionUrl:"https://example.test/reset?token=xyz123"});
+assert.ok(resetEmail.subject.includes("password") && resetEmail.text.includes("expires in 1 hour"),"Password reset email must use its own clear template and expiry.");
+const unavailableEmail = await sendCustomerEmail({}, {to:"person@example.test",subject:"Test",html:"<p>Test</p>",text:"Test",idempotencyKey:"customer-test-123"});
+assert.equal(unavailableEmail.ok,false,"Transactional email must fail closed when the provider is not configured.");
+assert.equal(unavailableEmail.configured,false,"Missing email configuration must be reported without attempting a network request.");
 
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
