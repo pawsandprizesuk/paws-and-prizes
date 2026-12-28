@@ -176,9 +176,9 @@ const complianceSample = {
   prize:"1 x £100",prize_value:100,ticket_quantity:200,ticket_price:0.99,
   start_date:"2027-01-01T10:00",closing_date:"2027-01-10T20:00",draw_date:"2027-01-10T20:30",
   minimum_age:18,eligible_territories:"Great Britain",free_entry_method:"Postal entry",
-  free_entry_instructions:"Use the approved postal instructions and address.",rules:"Competition-specific terms and conditions."
+  free_entry_instructions:"Use the approved postal instructions and address.",draw_method:"Auditable random draw using the approved process.",rules:"Competition-specific terms and conditions."
 };
-const complianceOperator = {legal_name:"Example Competitions Ltd",contact_email:"support@example.test",contact_address:"Example business address"};
+const complianceOperator = {legal_name:"Example Competitions Ltd",contact_email:"support@example.test",contact_address:"Example business address",winner_terms:"Winners are contacted and paid under the approved timetable.",refund_policy:"Reviewed refund policy.",cancellation_policy:"Reviewed cancellation policy.",complaints_process:"Contact support@example.test to complain.",privacy_policy_url:"https://example.test/privacy"};
 const complianceApprovals = {
   legal_review_approved:true,legal_template_version:"1.0",legal_review_reference:"LEGAL-REVIEW-001",
   payment_provider_approved:true,payment_provider_name:"Approved provider",payment_provider_reference:"PROVIDER-001",
