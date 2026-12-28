@@ -1562,7 +1562,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
-  <div class="field"><label for="cMarketing">Optional paid advertising (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="0"><p class="small">Organic robot-led promotion is budgeted at £0. Only enter paid advertising if you choose it.</p></div>
+  <input id="cMarketing" type="hidden" value="0"><div class="field full"><p class="small">Paid advertising is included from your saved business defaults. Change it in Owner Settings only if you choose to pay for adverts; organic robot-led promotion remains £0.</p></div>
   <div class="field"><label for="cOperating">Other operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="0"><p class="small">Include real hosting, software, API and subscription costs.</p></div>
   <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
