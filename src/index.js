@@ -823,7 +823,11 @@ async function createFollowOnCompetitionDraft(env, source) {
     payment_fee_percent: Number(source.payment_fee_percent ?? 1.5),
     order_fee: Number(source.order_fee ?? 0.20),
     average_tickets_per_order: Number(source.average_tickets_per_order || 3.25),
-    paw_fund_percent: Number(source.paw_fund_percent ?? 5)
+    paw_fund_percent: Number(source.paw_fund_percent ?? 5),
+    planning_sales_percent: Number(source.planning_sales_percent ?? 50),
+    target_surplus_percent: Number(source.target_surplus_percent ?? 15),
+    prize_budget_override: Number(source.prize_budget_override ?? 0),
+    prize_generation_mode: source.prize_generation_mode === "auto" ? "auto" : "manual"
   };
   const fields = FIELDS.filter(field => field in draft);
   const saved = await env.DB.prepare(
@@ -838,6 +842,21 @@ async function createFollowOnCompetitionDraft(env, source) {
   return draftId;
 }
 
+function competitionFinancialPublicationBlock(competition){
+ const quantity=Math.floor(Number(competition.ticket_quantity||0)),price=Number(competition.ticket_price||0);
+ const sales=Math.min(1,Math.max(.01,Number(competition.planning_sales_percent??50)/100));
+ const target=Math.min(.90,Math.max(0,Number(competition.target_surplus_percent??15)/100));
+ const sold=Math.floor(quantity*sales),revenue=sold*price;
+ const average=Math.max(1,Number(competition.average_tickets_per_order??3.25));
+ const fees=revenue*Math.max(0,Number(competition.payment_fee_percent??1.5))/100+Math.ceil(sold/average)*Math.max(0,Number(competition.order_fee??.2));
+ const prizeCost=Math.max(0,Number(competition.prize_value||0))+Math.max(0,Number(competition.extra_prize_cost||0));
+ const beforePaw=revenue-fees-prizeCost-Math.max(0,Number(competition.operating_cost??84));
+ const paw=Math.max(0,beforePaw)*Math.max(0,Number(competition.paw_fund_percent??5))/100;
+ const surplus=beforePaw-paw,required=revenue*target;
+ if(quantity<1||price<=0)return "A live competition needs a valid ticket quantity and ticket price.";
+ if(surplus<required)return "The prize package is not affordable at the chosen "+Math.round(sales*100)+"% planning sales level. Estimated surplus is £"+surplus.toFixed(2)+"; your target is £"+required.toFixed(2)+". Reduce the prize budget, change the ticket figures or adjust your planning assumptions before publishing.";
+ return "";
+}
 function cleanCompetition(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return null;
@@ -4463,6 +4482,8 @@ export default {
             if (!data) return json({ error: "Please check the competition details." }, 400);
             let publicationReport = null;
             if (data.status === "live") {
+              const financeBlock=competitionFinancialPublicationBlock(data);
+              if(financeBlock)return json({error:financeBlock},409);
               publicationReport = await publicCompetitionComplianceReport(env,data);
               if (publicationReport?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:publicationReport.blockers},409);
             }
@@ -4514,6 +4535,8 @@ export default {
             let publicationReport = null;
             if (data.status === "live") {
               const candidate = {...previous,...data};
+              const financeBlock=competitionFinancialPublicationBlock(candidate);
+              if(financeBlock)return json({error:financeBlock},409);
               publicationReport = await publicCompetitionComplianceReport(env,candidate);
               if (publicationReport?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:publicationReport.blockers},409);
             }
