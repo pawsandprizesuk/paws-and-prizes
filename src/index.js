@@ -2342,7 +2342,7 @@ function generateSuggestedCashPrizes(){
  const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetMargin")||0)/100));
  const sold=Math.floor(quantity*targetSales),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
- const available=Math.floor(Math.max(0,(revenue-fees-operating)*(1-pawRate)-revenue*targetMargin));
+ const extraPrizeCost=Math.max(0,Number(value("cExtraPrizeCost")||0)),available=Math.floor(Math.max(0,(revenue-fees-operating-extraPrizeCost)*(1-pawRate)-revenue*targetMargin));
  const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor((requested>0?requested:available)/10)*10,panel=$("competitionPricingAdvice");
  if(quantity<10||price<=0||budget<100){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase ticket revenue, reduce costs or lower the requested prize budget.</p>";return;}
  if(requested>available){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>The requested prize budget of £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+Math.floor(available/10)*10+". Reduce the override or change the competition figures. No prizes have been changed.</p>";return;}
@@ -2357,7 +2357,7 @@ function generateSuggestedCashPrizes(){
 }
 $("generateCashPrizes").addEventListener("click",generateSuggestedCashPrizes);
 $("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
-["cQuantity","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetMargin","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
+["cQuantity","cPrice","cExtraPrizeCost","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetMargin","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
 ["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetMargin"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
