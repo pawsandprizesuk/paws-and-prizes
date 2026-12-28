@@ -118,10 +118,9 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     const enabled = env.CUSTOMER_REGISTRATION_ENABLED === "true" && env.CUSTOMER_POLICIES_APPROVED === "true" && Boolean(emailConfiguration(env)) && Boolean(env.CUSTOMER_TERMS_VERSION) && Boolean(env.CUSTOMER_PRIVACY_VERSION);
     return response({ registration_enabled: enabled, terms_version: String(env.CUSTOMER_TERMS_VERSION || ""), privacy_version: String(env.CUSTOMER_PRIVACY_VERSION || ""), terms_url: "/terms.html", privacy_url: "/privacy.html" });
   }
-  if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
-  await ensureTables(env);
-
   if (method === "GET" && path === "/api/customer/me") {
+    if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
+    await ensureTables(env);
     const customer = await customerFromSession(request, env);
     if (!customer) return response({ authenticated: false }, 401);
     return response({
@@ -130,11 +129,21 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     });
   }
 
-  if (method !== "POST") return response({ error: "Method not allowed." }, 405, { Allow: "GET, POST" });
   if (!sameOrigin(request)) return response({ error: "This request could not be verified. Refresh the page and try again." }, 403);
   if (!(request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
     return response({ error: "A JSON request is required." }, 415);
   }
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > 20000) return response({ error: "The request is too large." }, 413);
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).length > 20000) return response({ error: "The request is too large." }, 413);
+  let data = null;
+  try { data = JSON.parse(rawBody); } catch {}
+  if (!data || typeof data !== "object" || Array.isArray(data)) return response({ error: "Check the details and try again." }, 400);
+
+  if (!env.SESSION_SECRET) return response({ error: "Customer account security is not configured yet." }, 503);
+  if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
+  await ensureTables(env);
   const limits = {
     "/api/customer/register": [5, 3600],
     "/api/customer/verification/resend": [3, 3600],
@@ -145,16 +154,9 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     "/api/customer/password/reset": [10, 3600]
   };
   const [limit, windowSeconds] = limits[path];
-  if (!env.SESSION_SECRET) return response({ error: "Customer account security is not configured yet." }, 503);
   if (!await rateLimit(env, request, path, limit, windowSeconds)) {
     return response({ error: "Too many attempts. Please wait and try again later." }, 429, { "Retry-After": String(windowSeconds) });
   }
-
-  const rawBody = await request.text();
-  if (new TextEncoder().encode(rawBody).length > 20000) return response({ error: "The request is too large." }, 413);
-  let data = null;
-  try { data = JSON.parse(rawBody); } catch {}
-  if (!data || typeof data !== "object" || Array.isArray(data)) return response({ error: "Check the details and try again." }, 400);
 
   if (path === "/api/customer/register") {
     if (env.CUSTOMER_REGISTRATION_ENABLED !== "true" || env.CUSTOMER_POLICIES_APPROVED !== "true") return response({ error: "Customer registration is not enabled yet." }, 503);
