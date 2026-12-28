@@ -2299,7 +2299,7 @@ function generateCashPrizeMix(){
  const budget=Math.floor(Math.max(0,Number(value("cPrizeBudget")||0)));
  const quantity=Math.floor(Math.max(0,Number(value("cQuantity")||0)));
  if(!budget||!quantity){$("cashTierSummary").textContent="Enter a prize budget and ticket quantity first.";return false;}
- const count=Math.min(7,quantity,budget),weights=count===1?[1]:[.5,...Array(count-1).fill(.5/(count-1))];
+ const count=Math.min(7,quantity,budget),baseWeights=[.30,.15,.15,.10,.10,.10,.10],selected=baseWeights.slice(0,count),weightTotal=selected.reduce((sum,weight)=>sum+weight,0),weights=selected.map(weight=>weight/weightTotal);
  const amounts=weights.map(weight=>Math.floor(budget*weight));
  amounts[0]+=budget-amounts.reduce((sum,amount)=>sum+amount,0);
  const grouped=new Map();
