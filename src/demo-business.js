@@ -816,16 +816,16 @@ export async function demoControl(db,action,value,requestId) {
     if(wins.some(w=>!w.prize_label||w.prize_label.length>120||!Number.isFinite(Number(w.prize_value))||Number(w.prize_value)<=0||Number(w.prize_value)>1000000))throw new Error("Every instant-win prize needs a description and a value greater than £0.");
     const instantPrizeCost=wins.reduce((sum,w)=>sum+roundPrizeDown(w.prize_value||0),0);
     const totalPrizeCost=Number((prizeValue+instantPrizeCost).toFixed(2));
-    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??2),marketing:Number(value?.marketing_cost??84),operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
+    const assumptions={paymentFeePercent:Number(value?.payment_fee_percent??1.5),perOrderFee:Number(value?.per_order_fee??0.20),averageTicketsPerOrder:Number(value?.average_tickets_per_order??2),marketing:0,operating:Number(value?.operating_cost??84),pawFundPercent:Number(value?.paw_fund_percent??5)};
     if(Object.values(assumptions).some(n=>!Number.isFinite(n)||n<0)||assumptions.averageTicketsPerOrder<1||assumptions.pawFundPercent>100||assumptions.paymentFeePercent>100)throw new Error("Check the editable fee, cost and Paw Fund assumptions.");
     const forecasts=[0.5,0.7,1].map(sellThrough=>{
       const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
       const orders=Math.max(1,Math.ceil(tickets/assumptions.averageTicketsPerOrder));
       const fees=Number((revenue*assumptions.paymentFeePercent/100+orders*assumptions.perOrderFee).toFixed(2));
-      const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
+      const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.operating).toFixed(2));
       const pawFund=Number((Math.max(0,beforePaw)*assumptions.pawFundPercent/100).toFixed(2));
       const profit=Number((beforePaw-pawFund).toFixed(2));
-      return {sellThrough,tickets,revenue,fees,marketing:assumptions.marketing,operating:assumptions.operating,totalPrizeCost,pawFund,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0};
+      return {sellThrough,tickets,revenue,fees,operating:assumptions.operating,totalPrizeCost,pawFund,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0};
     });
     const maximumGross=Number((ticketLimit*ticketPrice).toFixed(2));
     const viability=forecasts[1].profit<=0?"RED":forecasts[1].margin>=80?"GREEN":"AMBER";
