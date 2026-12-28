@@ -85,8 +85,8 @@ assert.ok(demo.includes('INSERT OR IGNORE INTO pp_demo_tasks') && demo.includes(
   "Robot work must be written to the demo task register in bounded batches.");
 assert.ok(demo.includes("finance-loss-recovery") && demo.includes("Negative simulated operating result detected"),
   "Finance robot must open a recovery task and alert when simulated trading falls below break-even.");
-assert.ok(demo.includes("pp_demo_campaign_posts") && demo.includes("Four platform-specific social drafts are ready for your approval"),
-  "Marketing/social work must produce actual mock-post records and an owner approval hand-off.");
+assert.ok(demo.includes("INSERT OR IGNORE INTO pp_demo_posts") && demo.includes("INSERT OR IGNORE INTO pp_demo_approvals") && demo.includes("Four platform-specific social drafts are ready for your approval") && demo.includes("awaiting_owner_approval"),
+  "Marketing/social work must create four platform-specific mock-post records and a pending owner approval hand-off.");
 
 assert.ok(worker.includes('path === "/api/demo-competitions" && method === "GET"') &&
   worker.includes("Read-only demo storefront feed"),
