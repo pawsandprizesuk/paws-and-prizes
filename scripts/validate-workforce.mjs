@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { ROBOT_ROLES } from "../src/robot-registry.js";
 import { scheduledTickPlan } from "../src/demo-business.js";
 import { buildCompetitionCompliancePack } from "../src/competition-compliance.js";
+import { isOldEnough, randomIndex, allocateRandomTicketNumber } from "../src/entry-operations.js";
 
 const expected = [
   "director", "competition", "finance", "marketing", "social", "support",
@@ -194,6 +195,15 @@ assert.ok(indexSource.includes("loadCompetitionComplianceContext") && indexSourc
 const incompleteCompliance = buildCompetitionCompliancePack({...complianceSample,free_entry_instructions:""},complianceOperator,{...complianceApprovals,legal_review_approved:false});
 assert.ok(incompleteCompliance.blockers.some(item=>item.code==="free_entry"),"Missing free-entry instructions must block readiness.");
 assert.ok(incompleteCompliance.blockers.some(item=>item.code==="legal_review"),"Missing external legal review evidence must block readiness.");
+assert.ok(incompleteCompliance.blockers.some(item=>item.code==="free_entry"),"Missing free-entry details must block readiness.");
+assert.equal(isOldEnough("2008-12-28",18,new Date("2026-12-28T12:00:00Z")),true,"Age checks must use the UK local calendar date.");
+assert.equal(isOldEnough("2008-12-29",18,new Date("2026-12-28T12:00:00Z")),false,"Entrants must not pass the age check before their birthday.");
+assert.equal(randomIndex(1),0,"Random ticket selection must handle a single remaining ticket.");
+assert.ok(Number.isInteger(randomIndex(200)) && randomIndex(200)>=0 && randomIndex(200)<200,"Random index must stay within the requested range.");
+assert.ok(indexSource.includes("postal_entry_submissions") && indexSource.includes("entry_source") && indexSource.includes("postal_free"),"Postal entries must be stored separately and enter the shared competition ticket register.");
+assert.ok(indexSource.includes("trg_competition_entry_person_limit") && indexSource.includes("ENTRY_LIMIT_REACHED"),"The database must enforce a shared per-person entry limit across paid and free entries.");
+assert.ok(indexSource.includes("competition_draw_locks") && indexSource.includes("trg_competition_entries_draw_lock_v2"),"The database must lock entry allocation before a final draw begins.");
+assert.ok(indexSource.includes("env.DB.batch(drawStatements)") && indexSource.includes("Free postal entry approved"),"Draw records and winners must be committed atomically, and postal approvals must be auditable.");
 assert.ok(indexSource.includes("/api/admin/competitions/compliance-preview") && indexSource.includes("buildCompetitionCompliancePack"),"Admin must use the server-side compliance preflight.");
 assert.ok(indexSource.includes("free_entry_instructions") && indexSource.includes("cFreeInstructions") && indexSource.includes("sLegalApproved") && indexSource.includes("sProviderApproved"),"Admin must collect competition free-entry details and owner approval evidence.");
 assert.ok(indexSource.includes("blocked_competitions") && indexSource.includes("Public launch blocked"),"Public launch must be blocked when a live competition's compliance record is incomplete.");
