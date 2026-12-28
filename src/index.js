@@ -2675,6 +2675,41 @@ $("exportFinance").addEventListener("click",()=>{
 </script></body></html>`;
 }
 
+
+function testWalletPage() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paws &amp; Prizes | Test Wallet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#fffdf6;color:#242424;font:16px Arial,sans-serif}
+main{max-width:620px;margin:30px auto;background:#fff;border:1px solid #eadcae;border-radius:18px;padding:24px}
+h1{margin-top:0}.notice{padding:12px;border-radius:10px;background:#fff4c9;color:#624b08;line-height:1.45}
+.balance{font-size:38px;font-weight:800;margin:18px 0}.muted{color:#666;font-size:14px}
+ul{padding:0;list-style:none}li{padding:13px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:16px}
+.amount{font-weight:700;white-space:nowrap}button{padding:11px 15px;border:0;border-radius:9px;background:#f2cf58;font-weight:700}
+</style></head><body><main>
+<p>🐾 PAWS &amp; PRIZES · PRIVATE TEST</p><h1>Your pretend wallet</h1>
+<div class="notice"><strong>Demo credits only.</strong> This balance has no cash value. It cannot be withdrawn, transferred or used for real purchases.</div>
+<p class="muted">Available fictional credit</p><div class="balance" id="balance">Loading…</div>
+<h2>Recent activity</h2><ul id="history"><li>Loading transactions…</li></ul>
+<p class="muted">This private testing wallet is completely separate from real customer payments and business finances.</p>
+<button onclick="location.href='/account'">Back to account</button>
+</main><script>
+const money=p=>'£'+(Number(p||0)/100).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+(async()=>{
+ try{
+  const r=await fetch('/api/test/wallet',{credentials:'same-origin',cache:'no-store'});
+  if(r.status===401){location.replace('/');return}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Wallet unavailable');
+  document.getElementById('balance').textContent=money(d.balance_pence);
+  const rows=d.transactions||[];
+  document.getElementById('history').innerHTML=rows.length?rows.map(t=>'<li><span><strong>'+esc(t.description)+'</strong><br><small>'+esc(t.created_at)+'</small></span><span class="amount">'+money(t.amount_pence)+'</span></li>').join(''):'<li>No activity yet.</li>';
+ }catch(e){document.getElementById('balance').textContent='Unavailable';document.getElementById('history').textContent=e.message}
+})();
+</script></body></html>`;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -2729,6 +2764,13 @@ export default {
         if(!member)return json({authenticated:false},401);
         const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
         return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/test/wallet"&&method==="GET"){
+        if(!env.DB)return page("Private testing is unavailable.",503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/",url.origin),302);
+        return page(testWalletPage());
       }
 
       if(path==="/api/test/wallet"&&method==="GET"){
