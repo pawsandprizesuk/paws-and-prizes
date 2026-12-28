@@ -2842,7 +2842,7 @@ export default {
         const data=await body(request),email=String(data?.email||"").trim().toLowerCase(),name=String(data?.name||"").trim(),password=String(data?.password||""),inviteCode=String(data?.invite_code||"").trim();
         if(data?.age_confirmed!==true)return json({error:"You must confirm that you are 18 or over to register."},403);
         if(!/^[A-Za-z0-9_-]{24,80}$/.test(inviteCode))return json({error:"That invitation link is not valid or has expired."},403);
-        if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128)return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128)return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
         if(await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first())return json({error:"An account already exists for that email. Please sign in."},409);
         const codeHash=await testTokenHash(inviteCode),invite=await env.DB.prepare("SELECT id FROM test_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(codeHash,Math.floor(Date.now()/1000)).first();
         const legacyAllowed=!!env.PP_TEST_INVITE_CODE&&inviteCode===env.PP_TEST_INVITE_CODE;
