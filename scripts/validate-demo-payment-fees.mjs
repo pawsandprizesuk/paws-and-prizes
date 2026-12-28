@@ -14,7 +14,7 @@ const calculateDemoPawFund=loadFunction("calculateDemoPawFund");
 const calculateDemoTaxAndPawFund=loadFunction("calculateDemoTaxAndPawFund",{calculateDemoPawFund});
 assert.ok(source.includes("financeSettingsRows"),"Competition reports must load the saved finance assumptions.");
 assert.ok(source.includes("fees=calculateDemoPaymentFees(revenue,ordersCount,financeFeePercent,financeOrderFee)"),"Competition reports must use the same configurable payment-fee helper.");
-assert.ok(source.includes("pawFund=calculateDemoTaxAndPawFund(beforeTax,financeTaxRate,financePawRate)"),"Competition reports must apply tax before the Paw Fund.");
+assert.ok(source.includes("allocation=calculateDemoTaxAndPawFund(beforeTax,financeTaxRate,financePawRate)"),"Competition reports must apply tax before the Paw Fund.");
 assert.ok(source.includes("taxReservePercent:Number.isFinite(configured.corporation_tax_reserve_percent)"),"New competition drafts must use the saved tax reserve setting.");
 assert.ok(source.includes("taxReservePercent:Number(value?.tax_reserve_percent??saved.corporation_tax_reserve_percent??0)"),"Edited competition drafts must use the saved tax reserve setting.");
 
