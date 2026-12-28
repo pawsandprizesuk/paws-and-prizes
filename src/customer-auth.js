@@ -196,8 +196,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
         env.DB.prepare("UPDATE customer_email_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE customer_id=? AND used_at IS NULL AND revoked_at IS NULL").bind(customer.id),
         env.DB.prepare("INSERT INTO customer_email_tokens(token_hash,customer_id,expires_at) VALUES(?,?,?)").bind(await digest(token), customer.id, expiry)
       ]);
-      const sent = await sendAction(env, { customer, token, kind: "verify_email", origin });
-      if (!sent.ok) return response({ error: "Your account is safely waiting for email verification, but we could not send the message yet. Please try again later or contact support." }, 503);
+      await sendAction(env, { customer, token, kind: "verify_email", origin });
     }
     return response({ ok: true, message: "If registration can proceed, a verification email has been sent. Check your inbox and spam folder." }, 202);
   }
@@ -215,8 +214,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
         env.DB.prepare("UPDATE customer_email_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE customer_id=? AND used_at IS NULL AND revoked_at IS NULL").bind(customer.id),
         env.DB.prepare("INSERT INTO customer_email_tokens(token_hash,customer_id,expires_at) VALUES(?,?,?)").bind(await digest(token), customer.id, expiry)
       ]);
-      const sent = await sendAction(env, { customer, token, kind: "verify_email", origin });
-      if (!sent.ok) return response({ error: "We could not send the verification message. Please try again later." }, 503);
+      await sendAction(env, { customer, token, kind: "verify_email", origin });
     }
     return response({ ok: true, message: "If an account is waiting for verification, a new email has been sent." }, 202);
   }
@@ -251,15 +249,12 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
         env.DB.prepare("UPDATE customer_password_reset_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE customer_id=? AND used_at IS NULL AND revoked_at IS NULL").bind(customer.id),
         env.DB.prepare("INSERT INTO customer_password_reset_tokens(token_hash,customer_id,expires_at) VALUES(?,?,?)").bind(await digest(token), customer.id, expiry)
       ]);
-      const sent = await sendAction(env, { customer, token, kind: "password_reset", origin });
-      if (!sent.ok) return response({ error: "We could not send the reset message. Please try again later." }, 503);
+      await sendAction(env, { customer, token, kind: "password_reset", origin });
     }
     return response({ ok: true, message: "If an active account matches those details, a password reset email will be sent." }, 202);
   }
 
   if (path === "/api/customer/password/reset") {
-    const origin = emailConfiguration(env);
-    if (!origin) return response({ error: "Customer email is not configured yet." }, 503);
     const token = String(data.token || "").trim();
     const password = String(data.password || "");
     if (!/^[A-Za-z0-9_-]{40,100}$/.test(token) || password.length < 12 || password.length > 128) {
