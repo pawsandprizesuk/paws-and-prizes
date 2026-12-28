@@ -126,7 +126,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   }
   const target=expected[1],targetProfitMarginPercent=15;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:basketProfileForPrice(ticketPrice).average,marketing:0,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84)/(ticketPrice*(1-.015)-.20/basketProfileForPrice(ticketPrice).average))),viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:basketProfileForPrice(ticketPrice).average,marketing:0,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:(ticketPrice*(1-.015)-.20/basketProfileForPrice(ticketPrice).average)>0?Math.ceil((totalPrizeCost+84)/(ticketPrice*(1-.015)-.20/basketProfileForPrice(ticketPrice).average)):ticketLimit+1,viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
@@ -199,7 +199,7 @@ async function ensureNextCompetitionDraft(db,state,manual=false){
         let financial={};
         try { financial=JSON.parse(proposal.financial_json||"{}"); } catch {}
         const details="RECOVERED COMPETITION PROPOSAL · "+String(financial.viability||"Not checked")+
-          " at the 70% planning case against the 80% target profit margin. Main prize "+
+          " at the 70% planning case against the "+Number(financial.targetProfitMarginPercent||15)+"% planning margin. Main prize "+
           Number(financial.mainPrizeCost||0).toFixed(2)+"; instant-win prizes "+
           Number(financial.instantPrizeCost||0).toFixed(2)+"; total prize commitment "+
           Number(financial.totalPrizeCost||0).toFixed(2)+". Maximum gross turnover "+
