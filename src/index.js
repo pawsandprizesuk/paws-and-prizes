@@ -701,7 +701,7 @@ function cleanCompetition(input) {
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
                        "prize_value", "extra_prize_cost", "operating_cost",
                        "payment_fee_percent", "order_fee", "average_tickets_per_order",
-                       "paw_fund_percent"]) {
+                       "paw_fund_percent", "minimum_age"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -711,8 +711,9 @@ function cleanCompetition(input) {
     const n = Number(out[field]);
     if (!Number.isFinite(n) || n < 0) return null;
 
-    if ((field === "ticket_quantity" || field === "tickets_sold") &&
+    if ((field === "ticket_quantity" || field === "tickets_sold" || field === "minimum_age") &&
         !Number.isInteger(n)) return null;
+    if (field === "minimum_age" && n < 18) return null;
 
     out[field] = n;
   }
@@ -726,7 +727,7 @@ function cleanCompetition(input) {
       ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
       ("average_tickets_per_order" in out && out.average_tickets_per_order < 1)) return null;
 
-  for (const field of ["start_date", "closing_date"]) {
+  for (const field of ["start_date", "closing_date", "draw_date"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
