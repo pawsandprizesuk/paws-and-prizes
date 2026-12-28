@@ -510,7 +510,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
   // Rebuild cumulative sales and prize commitments from the persisted ledgers.
   // This also repairs the finance state if a prior invocation committed orders
   // but was interrupted before its state snapshot was saved.
-  const [cumulativeOrders,cumulativeEntries,prizeCommitmentRow,paidPrizeRow]=await Promise.all([
+  const [cumulativeOrders,cumulativeEntries,prizeCommitmentRow,paidPrizeRow,operatingRows]=await Promise.all([
     db.prepare("SELECT COUNT(*) AS order_count,COUNT(DISTINCT customer_key) AS customer_count,COALESCE(SUM(ticket_quantity),0) AS ordered_tickets,COALESCE(SUM(amount),0) AS revenue FROM pp_demo_orders WHERE status='paid_demo'").first(),
     db.prepare("SELECT COUNT(*) AS allocated_tickets FROM pp_demo_entries").first(),
     db.prepare("SELECT COALESCE(SUM(o.ticket_quantity*((c.prize_value+COALESCE(i.total_prize_value,0))/NULLIF(c.ticket_limit,0))),0) AS committed FROM pp_demo_orders o JOIN pp_demo_competitions c ON c.competition_key=o.competition_key LEFT JOIN (SELECT competition_key,SUM(prize_value) AS total_prize_value FROM pp_demo_instant_wins GROUP BY competition_key) i ON i.competition_key=c.competition_key WHERE o.status='paid_demo'").first(),
