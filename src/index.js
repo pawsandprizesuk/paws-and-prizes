@@ -2986,6 +2986,18 @@ document.addEventListener("click",async e=>{
   catch(err){alert(err.message)}finally{walletReset.disabled=false}
   return;
  }
+ const privacySave=e.target.closest("[data-privacy-save]");
+ if(privacySave){
+  const id=Number(privacySave.dataset.privacySave);
+  const status=document.querySelector('[data-privacy-status="'+id+'"]')?.value||"received";
+  const adminResponse=document.querySelector('[data-privacy-response="'+id+'"]')?.value||"";
+  const staffNotes=document.querySelector('[data-privacy-notes="'+id+'"]')?.value||"";
+  privacySave.disabled=true;privacySave.textContent="Saving…";
+  try{await api("/api/admin/privacy-requests",{method:"POST",body:JSON.stringify({action:"update",request_id:id,status,admin_response:adminResponse,staff_notes:staffNotes})});await loadAll();}
+  catch(err){alert(err.message||"Could not update privacy request.");}
+  finally{privacySave.disabled=false;privacySave.textContent="Save update";}
+  return;
+ }
  if(edit){const c=competitions.find(x=>String(x.id)===edit.dataset.edit);if(c)openComp(c)}
  if(duplicate){const c=competitions.find(x=>String(x.id)===duplicate.dataset.duplicate);if(c){openComp(c,true);$("compMessage").textContent="This is a new draft. Review the details and save it when ready; the original competition will not be changed."}}
  if(del){
