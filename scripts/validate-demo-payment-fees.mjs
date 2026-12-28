@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const source=readFileSync(new URL("../src/demo-business.js",import.meta.url),"utf8");
-function loadFunction(name){
+function loadFunction(name,context={}){
   const match=source.match(new RegExp("export function "+name+"\\([\\s\\S]*?\\n\\}"));
   assert.ok(match,"Expected finance helper "+name+" to exist.");
-  return vm.runInNewContext("("+match[0].replace(/^export /,"")+")",{});
+  return vm.runInNewContext("("+match[0].replace(/^export /,"")+")",context);
 }
 const calculateDemoPaymentFees=loadFunction("calculateDemoPaymentFees");
 const calculateDemoPawFund=loadFunction("calculateDemoPawFund");
-const calculateDemoTaxAndPawFund=loadFunction("calculateDemoTaxAndPawFund");
+const calculateDemoTaxAndPawFund=loadFunction("calculateDemoTaxAndPawFund",{calculateDemoPawFund});
 assert.ok(source.includes("financeSettingsRows"),"Competition reports must load the saved finance assumptions.");
 assert.ok(source.includes("fees=calculateDemoPaymentFees(revenue,ordersCount,financeFeePercent,financeOrderFee)"),"Competition reports must use the same configurable payment-fee helper.");
 assert.ok(source.includes("pawFund=calculateDemoPawFund(beforePaw,financePawRate)"),"Competition reports must use the shared Paw Fund percentage.");
