@@ -5,6 +5,8 @@ const worker = readFileSync(new URL("../src/index.js", import.meta.url), "utf8")
 const demo = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
 const registry = readFileSync(new URL("../src/robot-registry.js", import.meta.url), "utf8");
 const admin = worker.slice(worker.indexOf("function dashboardPage()"));
+const loginPage = readFileSync(new URL("../login.html", import.meta.url), "utf8");
+const accountPage = readFileSync(new URL("../account.html", import.meta.url), "utf8");
 
 const requiredTestRoutes = [
   'path === "/api/test/register"',
@@ -16,6 +18,20 @@ const requiredTestRoutes = [
   'path==="/api/test/orders"'
 ];
 for (const route of requiredTestRoutes) assert.ok(worker.includes(route), "Private practice route missing: " + route);
+
+assert.ok(worker.includes('path === "/api/test/register" && method === "POST"') &&
+  worker.includes('path === "/api/test/login" && method === "POST"') &&
+  worker.includes('path==="/api/test/logout"&&method==="POST"'),
+  "Private tester registration, sign-in and sign-out API routes must be present.");
+assert.ok(loginPage.includes('fetch("/api/test/login"') && loginPage.includes('location.href="/account.html"'),
+  "The customer sign-in screen must use the private tester login and open the account page.");
+assert.ok(accountPage.includes('fetch("/api/test/me")') && accountPage.includes('fetch("/api/test/wallet")') &&
+  accountPage.includes('fetch("/api/test/competitions")') && accountPage.includes('fetch("/api/test/orders")') &&
+  accountPage.includes('fetch("/api/test/logout"'),
+  "The account page must connect to private identity, wallet, practice shop, order history and sign-out.");
+assert.ok(accountPage.includes("Buy with practice credit") && accountPage.includes("Practice order #") &&
+  accountPage.includes("'Tickets: '") && accountPage.includes("fictional practice checkout"),
+  "The private account screen must let testers place fictional orders and view allocated ticket numbers.");
 
 assert.ok(worker.includes("test_members") && worker.includes("test_sessions") &&
   worker.includes("test_wallet_accounts") && worker.includes("test_wallet_ledger"),
