@@ -40,6 +40,11 @@ const loginSource = readFileSync(new URL("../login.html", import.meta.url), "utf
 const indexSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 const competitionsPageSource = readFileSync(new URL("../competitions.html", import.meta.url), "utf8");
 const accountSource = readFileSync(new URL("../account.html", import.meta.url), "utf8");
+const liveIdentityTables = ["customers","customer_sessions","customer_email_tokens","customer_password_reset_tokens","customer_privacy_requests"];
+for (const table of liveIdentityTables) assert.ok(indexSource.includes("CREATE TABLE IF NOT EXISTS " + table), "Live customer identity storage is missing " + table + ".");
+assert.ok(indexSource.includes("email_normalized TEXT NOT NULL UNIQUE") && indexSource.includes("DEFAULT 'pending_email' CHECK(status IN ('pending_email','active','suspended','closed'))"), "Live customers must have unique normalised emails and an explicit verified-account lifecycle.");
+assert.ok(indexSource.includes("token_hash TEXT PRIMARY KEY") && indexSource.includes("REFERENCES customers(id) ON DELETE CASCADE") && indexSource.includes("customer_privacy_requests"), "Live customer sessions and single-use token storage must be hash-only and customer-scoped.");
+assert.ok(!indexSource.includes('path === "/api/customer/register"') && !indexSource.includes('path === "/api/customer/login"'), "Live customer identity must not be presented as operational until the verification and session journey is implemented.");
 const privateCheckoutStart = indexSource.indexOf('if(path==="/api/test/competitions"');
 const privateCheckoutEnd = indexSource.indexOf('if(path==="/api/test/pets"', privateCheckoutStart);
 const privateCheckoutBlock = indexSource.slice(privateCheckoutStart, privateCheckoutEnd);
