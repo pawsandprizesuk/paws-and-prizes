@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs scripts/validate-demo-reconciliation.mjs scripts/test-demo-orders-runtime.mjs; do
+          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs scripts/validate-demo-reconciliation.mjs scripts/test-demo-orders-runtime.mjs scripts/test-private-tester-checkout.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
@@ -48,6 +48,9 @@ jobs:
 
       - name: Test demo order reconciliation against isolated SQLite
         run: node --disable-warning=ExperimentalWarning scripts/test-demo-orders-runtime.mjs
+
+      - name: Test private tester checkout against isolated SQLite
+        run: node --disable-warning=ExperimentalWarning scripts/test-private-tester-checkout.mjs
 
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run
