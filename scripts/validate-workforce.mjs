@@ -54,6 +54,7 @@ for (const table of liveIdentityTables) assert.ok(indexSource.includes("CREATE T
 assert.ok(indexSource.includes("email_normalized TEXT NOT NULL UNIQUE") && indexSource.includes("DEFAULT 'pending_email' CHECK(status IN ('pending_email','active','suspended','closed'))"), "Live customers must have unique normalised emails and an explicit verified-account lifecycle.");
 assert.ok(indexSource.includes("token_hash TEXT PRIMARY KEY") && indexSource.includes("REFERENCES customers(id) ON DELETE CASCADE") && indexSource.includes("customer_privacy_requests"), "Live customer sessions and single-use token storage must be hash-only and customer-scoped.");
 assert.ok(indexSource.includes("handleCustomerAuth(request, env, path, method, ensureTables)") && indexSource.includes("CREATE TABLE IF NOT EXISTS customer_auth_rate_limits"), "Live customer routes must be wired through their own handler and have a dedicated rate-limit table.");
+assert.ok(indexSource.includes("DELETE FROM customer_auth_rate_limits WHERE window_start < ?") && indexSource.includes("Date.now()/1000)-86400"), "Hashed customer authentication throttle records must be cleaned up after 24 hours.");
 for (const route of ["/api/customer/config","/api/customer/register","/api/customer/verify-email","/api/customer/verification/resend","/api/customer/login","/api/customer/logout","/api/customer/me","/api/customer/password/forgot","/api/customer/password/reset"]) {
   assert.ok(customerAuthSource.includes(route), "The live customer authentication journey is missing " + route + ".");
 }
