@@ -2917,7 +2917,8 @@ export default {
         if(chosen.size!==quantity)return json({error:"Could not safely allocate those demo tickets. Please try again."},409);
         const debit=await env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence-?,updated_at=CURRENT_TIMESTAMP WHERE member_id=? AND balance_pence>=?").bind(amountPence,member.id,amountPence).run();
         if(!debit.meta?.changes)return json({error:"Your fictional wallet balance has changed. Please refresh and try again."},409);
-        const balanceAfter=Number(account.balance_pence)-amountPence;
+        const debitedAccount=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const balanceAfter=Number(debitedAccount?.balance_pence||0);
         try{
           await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_debit',?,?,?,?)").bind(member.id,amountPence,balanceAfter,"Demo competition tickets · "+competition.title,"test-order-debit-"+orderReference).run();
           await env.DB.prepare("INSERT INTO test_demo_orders(order_reference,member_id,competition_key,ticket_quantity,amount_pence) VALUES(?,?,?,?,?)").bind(orderReference,member.id,competitionKey,quantity,amountPence).run();
