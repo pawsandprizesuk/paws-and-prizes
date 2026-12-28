@@ -199,6 +199,8 @@ assert.ok(incompleteCompliance.blockers.some(item=>item.code==="free_entry"),"Mi
 assert.equal(isOldEnough("2008-12-28",18,new Date("2026-12-28T12:00:00Z")),true,"Age checks must use the UK local calendar date.");
 assert.equal(isOldEnough("2008-12-29",18,new Date("2026-12-28T12:00:00Z")),false,"Entrants must not pass the age check before their birthday.");
 assert.equal(randomIndex(1),0,"Random ticket selection must handle a single remaining ticket.");
+const oneTicketDb = {prepare(sql){let args=[];return {bind(...values){args=values;return this;},async first(){return sql.includes("COUNT(*)")?{count:0}:null;},async all(){return {results:[]};}};}};
+assert.equal(await allocateRandomTicketNumber(oneTicketDb,1,1),1,"The allocator must return the only remaining ticket number.");
 assert.ok(Number.isInteger(randomIndex(200)) && randomIndex(200)>=0 && randomIndex(200)<200,"Random index must stay within the requested range.");
 assert.ok(indexSource.includes("postal_entry_submissions") && indexSource.includes("entry_source") && indexSource.includes("postal_free"),"Postal entries must be stored separately and enter the shared competition ticket register.");
 assert.ok(indexSource.includes("trg_competition_entry_person_limit") && indexSource.includes("ENTRY_LIMIT_REACHED"),"The database must enforce a shared per-person entry limit across paid and free entries.");
