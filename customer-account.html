@@ -40,8 +40,8 @@ input,select,textarea{font:inherit}
 <div class="row"><div class="muted">Email address</div><div class="value" id="email"></div></div>
 
 <section class="row" aria-labelledby="ordersHeading">
-<h2 id="ordersHeading">Your orders &amp; tickets</h2>
-<p class="muted">Only purchases securely linked to your signed-in account appear here. Practice purchases never appear in this section.</p>
+<h2 id="ordersHeading">Your orders</h2>
+<p class="muted">Only orders securely linked to your signed-in account appear here. Practice purchases never appear in this section. Ticket numbers are not shown yet; secure checkout and ticket allocation still need to be connected.</p>
 <div id="orderHistory" class="muted" role="status" aria-live="polite">Loading your orders…</div>
 </section>
 
@@ -97,7 +97,7 @@ async function loadCustomerOrders(){
       if(order.competition_id)addText(card,"div","Competition #"+Number(order.competition_id));
       const amount=Number(order.amount_pence);
       addText(card,"div",Number.isFinite(amount)?"Total: "+new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(amount/100):"Total: unavailable");
-      addText(card,"div","Tickets: "+Math.max(0,Number(order.ticket_quantity)||0));
+      addText(card,"div","Ticket quantity: "+Math.max(0,Number(order.ticket_quantity)||0));
       addText(card,"div","Order status: "+String(order.status||"unknown").replaceAll("_"," "));
       addText(card,"div","Payment status: "+String(order.payment_status||"unknown").replaceAll("_"," "));
       if(order.created_at)addText(card,"div","Placed: "+String(order.created_at),"muted");
