@@ -1813,7 +1813,7 @@ th{background:#10243d;color:#91a9c3}
  <div class="card"><div class="metric-label">Paid out</div><div class="metric" id="pPaid">£0.00</div><div class="small">Payments recorded in application statuses</div></div>
  </div>
  <div class="panel"><h2>Application management</h2><p class="small">When the public form is built and opened, submissions will appear here for review. Sensitive applicant information must remain private.</p><div id="applications" class="table-wrap"></div></div>
- <div class="panel"><h2>Public page plan</h2><p>The public Paw Fund page will explain the mission, eligibility, available support, and how to apply. It will clearly show that applications are closed until you open them.</p></div>
+ <div class="panel"><h2>Public application controls</h2><p>The public Paw Fund page now links to a private application form. It stays closed until you switch on <strong>Open Paw Fund applications</strong> in Owner settings. Submissions appear in Application management below for you to review manually.</p><button class="btn" type="button" data-goto="settings">Open / close applications in Owner settings →</button><p class="small">The form collects applicant contact details, pet information, the requested amount, veterinary practice contact details and permission for you to contact the vet. It does not promise an award or make a payment.</p></div>
 </section>
 
 <section id="view-pawsome-pal" class="hidden">
