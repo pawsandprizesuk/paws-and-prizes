@@ -1525,6 +1525,14 @@ th{background:#10243d;color:#91a9c3}
   <div class="card"><div class="metric-label">Prize value recorded</div><div class="metric" id="mPrize">£0.00</div><div class="small">Prize values entered</div></div>
   <div class="card"><div class="metric-label">Potential Paw Fund allocation</div><div class="metric" id="mFund">£0.00</div><div class="small">Estimate only; not a transfer</div></div>
  </div>
+ <div class="panel"><h2>Your simple daily owner check</h2><p class="small">Start here when you open Admin. You do not need to do every job yourself — check the robots' work and handle the decisions only you can make.</p><div class="grid">
+  <div class="card"><div class="metric-label">1 · Check what needs you</div><h3>Owner approvals &amp; tasks</h3><p class="small">Review competition drafts, Paw Fund requests, high-value payouts and customer privacy requests.</p><button class="btn" data-goto="approvals">Open approvals →</button></div>
+  <div class="card"><div class="metric-label">2 · Check the workforce</div><h3>Robot HQ</h3><p class="small">See which robots are working, what they completed and anything they have flagged.</p><a class="btn" href="/admin/workforce">Open Robot HQ →</a></div>
+  <div class="card"><div class="metric-label">3 · Check competitions</div><h3>Sales and prize status</h3><p class="small">Check live competition progress, closing dates, ticket records and draw readiness.</p><button class="btn" data-goto="competitions">Open competitions →</button></div>
+  <div class="card"><div class="metric-label">4 · Check the money</div><h3>Finance and Paw Fund</h3><p class="small">Compare recorded income and costs with provider and bank statements. Check the Paw Fund allocation before recording a transfer.</p><button class="btn" data-goto="finances">Open finances →</button></div>
+  <div class="card"><div class="metric-label">5 · Check the mission</div><h3>Mission Paw Fund</h3><p class="small">Read applications and decide manually whether support can be offered from available funds.</p><button class="btn" data-goto="pawfund">Open Paw Fund →</button></div>
+  <div class="card"><div class="metric-label">6 · Promote</div><h3>Social media</h3><p class="small">Review campaign drafts. Automatic publishing stays off until Facebook and Instagram are securely connected.</p><button class="btn" data-goto="social-growth">Open promotion →</button></div>
+ </div></div>
  <div class="panel"><div class="panel-head"><h2>Competition performance</h2><button class="btn" data-goto="competitions">Manage competitions</button></div>
  <div id="overviewComps" class="table-wrap"></div></div>
  <div class="panel"><h2>Important reminders</h2>
