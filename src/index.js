@@ -4090,6 +4090,9 @@ export default {
           }
 
           if (method === "DELETE") {
+            const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            const existing = await env.DB.prepare("SELECT status FROM competitions WHERE id=?").bind(id).first();
+            if (mode?.setting_value === "live" && existing?.status === "live") return json({error:"A published competition cannot be deleted while the public site is live. Place the site in maintenance mode and follow the approved incident process."},409);
             const result = await env.DB.prepare(
               "DELETE FROM competitions WHERE id = ?"
             ).bind(id).run();
