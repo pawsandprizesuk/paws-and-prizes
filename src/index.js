@@ -3116,7 +3116,7 @@ export default {
         await env.DB.prepare("INSERT INTO test_invites(code_hash,label,expires_at,max_uses) VALUES(?,?,?,1)").bind(await testTokenHash(code),label,expiresAt).run();
         return json({ok:true,invite:{label,expires_at:expiresAt,uses:0,max_uses:1,registration_url:"/test/register?invite="+encodeURIComponent(code)}},201);
       }
-      const revokeInviteMatch=path.match(/^\\/api\\/admin\\/private-test\\/invites\\/(\\d+)\\/revoke$/);
+      const revokeInviteMatch=path.match(/^\/api\/admin\/private-test\/invites\/(\d+)\/revoke$/);
       if(revokeInviteMatch&&method==="POST"){
         const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
         if(!ok)return json({error:"Admin sign-in required."},401);
