@@ -1101,6 +1101,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
   <div class="field"><label for="cPrizeValue">Total cash prize budget (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0" readonly><p class="small">Calculated automatically from the cash prize tiers below.</p></div>
   <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="3 x £750&#10;3 x £500&#10;5 x £250&#10;25 x £100"></textarea><p class="small">One tier per line: number of winners x cash amount. Cash prizes only. Change any line and the total updates automatically.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p></div>
+  <div class="field full"><button class="btn" type="button" id="generateCashPrizes">Suggest attractive cash prizes</button> <span class="small">Builds a headline prize and supporting cash prizes from your ticket figures. You can edit every suggested tier.</span></div>
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
@@ -2331,6 +2332,26 @@ function updateCompetitionPricingAdvice(){
  panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
+function generateSuggestedCashPrizes(){
+ const quantity=Math.floor(Number(value("cQuantity")||0)),price=Number(value("cPrice")||0);
+ const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const sold=Math.floor(quantity*.5),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
+ const available=Math.floor(Math.max(0,(revenue-fees-operating)*(1-pawRate)-revenue*.15));
+ const budget=Math.floor(available/10)*10;
+ if(quantity<10||price<=0||budget<20){$("competitionPricingAdvice").insertAdjacentHTML("afterbegin","<p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase the ticket price, quantity or review costs.</p>");return;}
+ const top=Math.floor((budget*.5)/50)*50,second=Math.floor((budget*.2/2)/10)*10,third=Math.floor((budget*.15/3)/5)*5;
+ let tiers=[];
+ if(top>=10)tiers.push("1 x £"+top);
+ if(second>=10)tiers.push("2 x £"+second);
+ if(third>=5)tiers.push("3 x £"+third);
+ const used=tiers.reduce((sum,line)=>{const m=line.match(/^(\d+) x £(\d+)$/);return sum+Number(m[1])*Number(m[2]);},0);
+ const remainder=Math.floor((budget-used)/10)*10;
+ if(remainder>=10)tiers.push(Math.max(1,Math.floor(remainder/10))+" x £10");
+ $("cCashTiers").value=tiers.join("\n");
+ updateCashPrizeTierTotal();
+ $("cPrize").value="Cash prizes: "+tiers[0].replace(/^1 x /,"")+" headline prize";
+}
+$("generateCashPrizes").addEventListener("click",generateSuggestedCashPrizes);
 $("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
 ["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
