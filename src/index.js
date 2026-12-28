@@ -400,6 +400,11 @@ async function initializeTables(env) {
       last_login_at TEXT
     )
   `).run();
+  // Existing manually recorded orders stay unlinked. Only trusted checkout finalisation may set customer_id.
+  try {
+    await env.DB.prepare("ALTER TABLE customer_orders ADD COLUMN customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT").run();
+  } catch {}
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_orders_customer_created ON customer_orders(customer_id,created_at DESC,id DESC)").run();
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_sessions (
       token_hash TEXT PRIMARY KEY,
