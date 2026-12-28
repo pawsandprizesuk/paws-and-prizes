@@ -2552,7 +2552,7 @@ $("buildGrowthDraft").addEventListener("click",buildGrowthCompetitionDraft);
 $("refreshGrowthPlanner").addEventListener("click",()=>{renderGrowthPlanner();$("gpBuildMessage").textContent="Growth calculations refreshed from the records currently saved in Admin.";});
 function readCashPrizeTiers(){
  const lines=value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),tiers=[];let total=0,winners=0;
- for(const line of lines){const m=line.match(/^(\d+)\s*[x×]\s*£?\s*(\d+(?:\.\d{1,2})?)$/i);if(!m)return {error:"Use one cash tier per line, for example 3 x £750."};const count=Number(m[1]),amount=Number(m[2]);if(!Number.isSafeInteger(count)||count<1||count>100000||!Number.isFinite(amount)||amount<=0||amount>10000000)return {error:"Check each cash prize amount and number of winners."};winners+=count;total+=count*amount;if(winners>100000)return {error:"There are too many prize positions. Please review the tiers."};}
+ for(const line of lines){const m=line.match(/^(\d+)\s*[x×]\s*£?\s*(\d+(?:\.\d{1,2})?)$/i);if(!m)return {error:"Use one cash tier per line, for example 3 x £750."};const count=Number(m[1]),enteredAmount=Number(m[2]),amount=Math.floor(enteredAmount);if(!Number.isSafeInteger(count)||count<1||count>100000||!Number.isFinite(enteredAmount)||enteredAmount<=0||amount<1||enteredAmount>10000000)return {error:"Each cash prize must be at least £1 after rounding down to a whole pound. Check the amount and number of winners."};winners+=count;total+=count*amount;tiers.push({count,amount});if(winners>100000)return {error:"There are too many prize positions. Please review the tiers."};}
  return {tiers,total,winners};
 }
 function updateCashPrizeTierTotal(){
