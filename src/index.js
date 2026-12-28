@@ -313,8 +313,7 @@ async function initializeTables(env) {
 
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draw_locks (competition_id INTEGER PRIMARY KEY, locked_at TEXT NOT NULL, lock_token TEXT NOT NULL)").run();
-  await env.DB.prepare("DROP TRIGGER IF EXISTS trg_competition_entries_draw_lock").run();
-  await env.DB.prepare("CREATE TRIGGER trg_competition_entries_draw_lock BEFORE INSERT ON competition_entries WHEN EXISTS(SELECT 1 FROM competition_draws WHERE competition_id=NEW.competition_id) OR EXISTS(SELECT 1 FROM competition_draw_locks WHERE competition_id=NEW.competition_id) BEGIN SELECT RAISE(ABORT,'DRAW_LOCKED'); END").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_competition_entries_draw_lock_v2 BEFORE INSERT ON competition_entries WHEN EXISTS(SELECT 1 FROM competition_draws WHERE competition_id=NEW.competition_id) OR EXISTS(SELECT 1 FROM competition_draw_locks WHERE competition_id=NEW.competition_id) BEGIN SELECT RAISE(ABORT,'DRAW_LOCKED'); END").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
