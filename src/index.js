@@ -202,6 +202,7 @@ async function initializeTables(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paw_fund_submission_limits (request_hash TEXT PRIMARY KEY,last_submitted_at INTEGER NOT NULL)").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS social_post_queue (id INTEGER PRIMARY KEY AUTOINCREMENT,competition_id INTEGER NOT NULL,platform TEXT NOT NULL CHECK(platform IN ('facebook','instagram')),caption TEXT NOT NULL,scheduled_for TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved_waiting_connection','published','failed','cancelled')),owner_approved_at TEXT,external_post_id TEXT NOT NULL DEFAULT '',last_error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_social_post_queue_status ON social_post_queue(status,scheduled_for)").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_social_post_active_comp_platform ON social_post_queue(competition_id,platform) WHERE status!='cancelled'").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS site_metrics (
@@ -4471,7 +4472,7 @@ export default {
             const statements=[];
             for(const platform of ["facebook","instagram"]){
               const exists=await env.DB.prepare("SELECT id FROM social_post_queue WHERE competition_id=? AND platform=? AND status!='cancelled' LIMIT 1").bind(competitionId,platform).first();
-              if(!exists)statements.push(env.DB.prepare("INSERT INTO social_post_queue(competition_id,platform,caption,status) VALUES(?,?,?,'draft')").bind(competitionId,platform,caption));
+              if(!exists)statements.push(env.DB.prepare("INSERT OR IGNORE INTO social_post_queue(competition_id,platform,caption,status) VALUES(?,?,?,'draft')").bind(competitionId,platform,caption));
             }
             if(statements.length)await env.DB.batch(statements);
             await logActivity(env,"Social promotion drafts prepared",comp.title+" · "+statements.length+" platform draft(s)");
