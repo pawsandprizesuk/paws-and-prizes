@@ -3778,6 +3778,7 @@ export default {
       const adminTestInvites = path === "/api/admin/test-invites";
       const adminTestMembers = path === "/api/admin/test-members";
       const adminPrivacyRequests = path === "/api/admin/privacy-requests";
+      const adminPrivacyExportMatch = path.match(/^\/api\/admin\/privacy-requests\/(\d+)\/export$/);
       const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
       const adminCompliancePreview = path === "/api/admin/competitions/compliance-preview";
@@ -3789,6 +3790,7 @@ export default {
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
         /^\/api\/admin\/orders\/\d+$/.test(path) ||
         /^\/api\/admin\/postal-entries\/\d+$/.test(path) ||
+        /^\/api\/admin\/privacy-requests\/\d+\/export$/.test(path) ||
         path.startsWith("/api/admin/payouts/") ||
         /^\/api\/admin\/(competitions|transactions|fund-applications)\/\d+$/.test(path);
 
@@ -3833,7 +3835,18 @@ export default {
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
         }
 
-        if (adminPrivacyRequests) {
+        if (adminPrivacyExportMatch) {
+          if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
+          const requestId = Number(adminPrivacyExportMatch[1]);
+          const customer = await env.DB.prepare("SELECT c.id,c.display_name,c.email_normalized,c.status,c.email_verified_at,c.age_confirmed_at,c.age_statement_version,c.terms_version,c.privacy_version,c.created_at,c.updated_at,c.last_login_at FROM customers c JOIN customer_privacy_requests r ON r.customer_id=c.id WHERE r.id=?").bind(requestId).first();
+          if (!customer) return json({error:"That privacy request could not be found."},404);
+          const requests = await env.DB.prepare("SELECT id,request_type,status,customer_message,admin_response,received_at,updated_at,completed_at FROM customer_privacy_requests WHERE customer_id=? ORDER BY id ASC LIMIT 100").bind(customer.id).all();
+          const exportData = {export_type:"Paws & Prizes customer identity data",generated_at:new Date().toISOString(),customer,privacy_requests:requests.results||[],excluded_security_data:["Password hashes and salts","Login session tokens","Email verification tokens","Password reset tokens"],scope_limitations:["This export covers the live customer identity and privacy-request records currently linked to the customer account.","Live purchases, tickets, payment records, support messages and marketing preferences are not yet linked to this customer identity system and are not included."]};
+          await logActivity(env,"Customer identity data export generated","Privacy request #"+requestId+" · Customer #"+customer.id);
+          return new Response(JSON.stringify(exportData,null,2),{status:200,headers:{"Content-Type":"application/json; charset=utf-8","Content-Disposition":"attachment; filename=paws-and-prizes-customer-data-"+customer.id+".json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+        }
+
+                if (adminPrivacyRequests) {
           if (method === "GET") {
             const rows = await env.DB.prepare("SELECT r.id,r.customer_id,c.display_name,c.email_normalized,r.request_type,r.status,r.customer_message,r.admin_response,r.restricted_staff_notes,r.received_at,r.updated_at,r.completed_at FROM customer_privacy_requests r JOIN customers c ON c.id=r.customer_id ORDER BY CASE WHEN r.status IN ('received','in_review','awaiting_customer') THEN 0 ELSE 1 END,r.received_at DESC,r.id DESC LIMIT 100").all();
             return json({ requests: rows.results || [], total: (rows.results || []).length });
