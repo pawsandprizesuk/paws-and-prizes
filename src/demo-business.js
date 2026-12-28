@@ -391,7 +391,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     }
   }
   const ads=Number((socialSpend+(scenario==="ad_spike"?hours*2:0)).toFixed(2));
-  const ops=Number((hours*(.45+Math.floor(r*6)/100)).toFixed(2));
+  let ops=0;
   s.simulatedHours=Number(s.simulatedHours||0)+hours;
   s.day=Math.max(1,Math.floor(s.simulatedHours/24)+1);
   s.lastTickAt=new Date(now).toISOString();
@@ -439,7 +439,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
     for(let i=available.length-1;i>0;i--){const j=Math.floor(roll(key+":"+comp.competition_key+":ticket-shuffle:"+i)*(i+1));[available[i],available[j]]=[available[j],available[i]];}
     let cursor=0;
     const compStartTickets=actualTickets,compStartOrders=actualOrders;
-    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);
+    const totalPrizeCommitment=Number(comp.prize_value||0)+Number(instantPrizeTotalsByCompetition.get(comp.competition_key)||0);\n    let compFinancial={};try{compFinancial=JSON.parse(comp.financial_json||"{}")}catch{}\n    const compOperatingBudget=Math.max(0,Number(compFinancial.assumptions?.operating??84));
     // Spread each cycle's fictional customer baskets across every approved
     // competition instead of exhausting the first competition before the next.
     // Queue writes and send them to D1 in bounded batches: one request per
@@ -486,7 +486,7 @@ export async function demoTick(db, source="scheduled", initialState=null) {
         instantWinsByTicket.delete(comp.competition_key+":"+ticket);
       }
       actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));\n      ops=Number((ops+quantity*(compOperatingBudget/Math.max(1,Number(comp.ticket_limit||1)))).toFixed(2));
     }
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
