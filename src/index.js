@@ -4248,7 +4248,7 @@ export default {
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
             if (publicationReport) {
               await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
-                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),publicationReport.template_version,new Date().toISOString(),id).run();
+                .bind(JSON.stringify({sections:publicationReport.sections,public_disclaimer:publicationReport.public_disclaimer}),publicationReport.template_version,new Date().toISOString(),id).run();
             }
             await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
             let followOnDraftId = null;
