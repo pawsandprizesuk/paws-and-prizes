@@ -12,7 +12,7 @@ const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
   "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
-  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method"
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method", "entry_limit_per_person"
 ];
 
 const HEADERS = {
@@ -237,6 +237,7 @@ async function initializeTables(env) {
     "free_entry_method TEXT NOT NULL DEFAULT ''",
     "free_entry_instructions TEXT NOT NULL DEFAULT ''",
     "draw_method TEXT NOT NULL DEFAULT ''",
+    "entry_limit_per_person INTEGER NOT NULL DEFAULT 10",
     "legal_pack_snapshot TEXT NOT NULL DEFAULT ''",
     "legal_pack_version TEXT NOT NULL DEFAULT ''",
     "legal_pack_published_at TEXT"
@@ -704,7 +705,7 @@ function cleanCompetition(input) {
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
                        "prize_value", "extra_prize_cost", "operating_cost",
                        "payment_fee_percent", "order_fee", "average_tickets_per_order",
-                       "paw_fund_percent", "minimum_age"]) {
+                       "paw_fund_percent", "minimum_age", "entry_limit_per_person"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -714,9 +715,10 @@ function cleanCompetition(input) {
     const n = Number(out[field]);
     if (!Number.isFinite(n) || n < 0) return null;
 
-    if ((field === "ticket_quantity" || field === "tickets_sold" || field === "minimum_age") &&
+    if ((field === "ticket_quantity" || field === "tickets_sold" || field === "minimum_age" || field === "entry_limit_per_person") &&
         !Number.isInteger(n)) return null;
     if (field === "minimum_age" && n < 18) return null;
+    if (field === "entry_limit_per_person" && n < 1) return null;
 
     out[field] = n;
   }
@@ -1401,6 +1403,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cTerritories">Eligible territories</label><input id="cTerritories" maxlength="300" placeholder="Specify eligible countries / regions"></div>
   <div class="field"><label for="cFreeMethod">Free-entry method</label><input id="cFreeMethod" maxlength="120" placeholder="Approved free-entry route"></div>
   <div class="field full"><label for="cFreeInstructions">Free-entry instructions</label><textarea id="cFreeInstructions" maxlength="2000" placeholder="Enter the actual approved steps, address and deadline. Do not use a placeholder."></textarea></div>
+  <div class="field"><label for="cEntryLimit">Maximum entries per person</label><input id="cEntryLimit" type="number" min="1" step="1" value="10"></div>
   <div class="field full"><label for="cDrawMethod">Draw method</label><textarea id="cDrawMethod" maxlength="1000" placeholder="Describe the actual approved, auditable draw process. Do not claim technical features that are not built and tested."></textarea></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
   <div class="field"><label>Tickets sold</label><input value="Calculated from the ticket register" disabled></div>
@@ -2542,6 +2545,7 @@ function openComp(c,duplicate=false){
  $("cMinimumAge").value=c?.minimum_age??18;$("cTerritories").value=c?.eligible_territories||"";
  $("cFreeMethod").value=c?.free_entry_method||"";$("cFreeInstructions").value=c?.free_entry_instructions||"";
  $("cDrawMethod").value=c?.draw_method||"";
+ $("cEntryLimit").value=c?.entry_limit_per_person??10;
  $("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
@@ -2573,7 +2577,7 @@ function competitionDraftFromForm(){
  const markers=readPrizeIcons(),cashTierCheck=readCashPrizeTiers();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,
- ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),draw_date:value("cDrawDate"),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),draw_method:value("cDrawMethod").trim(),status:value("cStatus"),
+ ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),draw_date:value("cDrawDate"),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),draw_method:value("cDrawMethod").trim(),entry_limit_per_person:Number(value("cEntryLimit")||0),status:value("cStatus"),
  image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
  extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
  payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
