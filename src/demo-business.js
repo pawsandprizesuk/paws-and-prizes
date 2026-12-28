@@ -111,7 +111,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
     expected.push({sellThrough,tickets,revenue,fees,marketing,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
   }
   const viability=expected[1].profit<=0?"RED":expected[0].profit<=0?"AMBER":"GREEN";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:0,operating:0,pawFundPercent:5},forecasts:expected,breakEvenTickets:(ticketPrice*(1-.015)-.10)>0?Math.ceil((totalPrizeCost+operating)/(ticketPrice*(1-.015)-.10)):null,viability,checkedAt:createdAt};
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:0,operating:0,pawFundPercent:5},forecasts:expected,breakEvenTickets:(ticketPrice*(1-.015)-.10)>0?Math.ceil(totalPrizeCost/(ticketPrice*(1-.015)-.10)):null,viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
