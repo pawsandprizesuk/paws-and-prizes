@@ -175,7 +175,7 @@ Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER
 - Variable: `CUSTOMER_PRIVACY_VERSION` — the exact published privacy notice version displayed at registration.
 - Variable: `CUSTOMER_POLICIES_APPROVED` — owner-controlled approval switch; leave false until legal/privacy review is complete.
 
-Separate customer-facing registration, sign-in, email verification, password-reset and profile pages have now been added. They are not linked into the public navigation and registration remains disabled by default. Emails currently use a direct Resend API call; a durable outbox with automatic retry/backoff is still outstanding, and no real delivery has been tested. **Still outstanding:** customer order history (until live checkout creates customer-linked orders), a durable email outbox with retry/backoff, and complete browser/D1/provider end-to-end tests. The privacy-request UI and admin workflow are implemented as a limited tracking process; the export is not a complete subject access response, and correction, erasure, restriction and portability still require manual handling as described in section 12. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
+Separate customer-facing registration, sign-in, email verification, password-reset and profile pages have now been added. They are not linked into the public navigation and registration remains disabled by default. Emails currently use a direct Resend API call; a durable outbox with automatic retry/backoff is still outstanding, and no real delivery has been tested. **Still outstanding:** live checkout that creates customer-linked orders, a durable email outbox with retry/backoff, and complete browser/D1/provider end-to-end tests. The customer account now has a read-only, owner-scoped order-history view, but it will remain empty until trusted checkout finalisation creates linked live orders. The privacy-request UI and admin workflow are implemented as a limited tracking process; the export is not a complete subject access response, and correction, erasure, restriction and portability still require manual handling as described in section 12. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
 
 
 ## 12. Customer privacy request workflow — 28 December 2026
@@ -195,3 +195,19 @@ The first privacy-request workflow is now implemented on the development branch:
 **Important handling rule:** an erasure request is not an automatic delete button. The business must check legal, tax, payment, fraud-prevention and dispute-retention requirements, record the decision, and erase or anonymise only what it is lawful and appropriate to remove. This workflow records and tracks requests and provides a limited identity-data export; it does not yet perform corrections, erasure, restriction or portability automatically. The export is not yet a complete subject access response because customer purchases, tickets, payment records, support messages and marketing preferences are not linked to the live customer identity system. A documented identity-check and response-time procedure, full DSAR export, verified erasure process and privacy review remain launch requirements.
 
 The new request fields are added through a guarded schema migration so an existing D1 table can be upgraded without creating another database. The workflow remains behind the existing live customer sign-in; customer registration and public launch remain disabled.
+
+
+## 13. Customer order-history foundation — 28 December 2026
+
+A read-only customer order-history foundation is now implemented on the development branch:
+
+- The existing `customer_orders` table has a nullable `customer_id` foreign key to the live `customers` table and a customer/date index. This is an in-place schema change; no new database is created.
+- Existing manually entered admin order records remain unlinked. The system does **not** attach an order to an account by matching email addresses.
+- `GET /api/customer/orders` requires a valid live customer session and returns at most 50 rows filtered by that authenticated customer's ID.
+- The response deliberately excludes payment references and private admin notes. It returns only the order reference, competition ID, amount in pence, currency, ticket quantity, safe order/payment statuses and timestamps.
+- `customer-account.html` displays those linked records and provides a clear empty state. Practice orders remain in the separate practice account and never appear in live customer order history.
+- The customer authentication module is read-only for orders. It cannot create, update, cancel, refund or mark an order as paid.
+
+**Critical next dependency:** no live checkout or signed payment-webhook finalisation currently creates customer-linked orders. The history will therefore remain empty. In a later checkout build, the customer ID must be taken from the authenticated server-side order creation/session and carried through trusted payment reconciliation. Never accept a customer ID from browser-supplied payment data, infer ownership from email, or link practice orders to live accounts. Order/payment status must continue to be changed only by trusted server-side reconciliation.
+
+This is not a completed checkout, payment, ticket allocation or customer purchase feature. Registration, real payments and public launch remain disabled.
