@@ -723,7 +723,7 @@ function cleanCompetition(input) {
 
 function testerLoginPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Tester Login</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:420px;background:#fff;border:1px solid #ead99f;border-radius:18px;padding:30px}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}label{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}#message{color:#a12727}.demo{padding:10px;background:#fff4c8;border-radius:8px;font-size:13px}</style></head><body><main><div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Private tester sign in</h1><div class="demo"><strong>DEMO ONLY</strong> · This account uses fictional practice credit.</div><form id="login"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Sign in</button><p id="message" role="alert"></p></form></main><script>
-  document.getElementById("login").addEventListener("submit",async function(e){e.preventDefault();const button=this.querySelector("button"),message=document.getElementById("message");button.disabled=true;message.textContent="Signing in…";try{const r=await fetch("/api/test/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("email").value,password:document.getElementById("password").value})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in failed.");location.replace("/test/account");}catch(err){message.textContent=err.message||"Unable to sign in."}finally{button.disabled=false}});
+  document.getElementById("login").addEventListener("submit",async function(e){e.preventDefault();const button=this.querySelector("button"),message=document.getElementById("message");button.disabled=true;message.textContent="Signing in…";try{const r=await fetch("/api/test/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("email").value,password:document.getElementById("password").value})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in failed.");location.replace("/account.html");}catch(err){message.textContent=err.message||"Unable to sign in."}finally{button.disabled=false}});
   </script></body></html>`;
 }
 
@@ -3184,12 +3184,11 @@ export default {
         if(!env.DB)return json({error:"Private tester accounts are unavailable."},503);
         await ensureTables(env);
         const member=await testMember(request,env);
-        if(!member)return Response.redirect(new URL("/test/login",url.origin),302);
-        return adminPage(testerAccountPage());
+        return Response.redirect(new URL(member?"/account.html":"/login.html",url.origin),302);
       }
 
       if ((path === "/test/login" || path === "/test/login/") && method === "GET") {
-        return adminPage(testerLoginPage());
+        return Response.redirect(new URL("/login.html",url.origin),302);
       }
 
       if ((path === "/test/register" || path === "/test/register/") && method === "GET") {
