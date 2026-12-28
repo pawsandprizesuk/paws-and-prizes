@@ -200,6 +200,8 @@ async function initializeTables(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
   await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}'),('paw_fund_open','false')").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paw_fund_submission_limits (request_hash TEXT PRIMARY KEY,last_submitted_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS social_post_queue (id INTEGER PRIMARY KEY AUTOINCREMENT,competition_id INTEGER NOT NULL,platform TEXT NOT NULL CHECK(platform IN ('facebook','instagram')),caption TEXT NOT NULL,scheduled_for TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved_waiting_connection','published','failed','cancelled')),owner_approved_at TEXT,external_post_id TEXT NOT NULL DEFAULT '',last_error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_social_post_queue_status ON social_post_queue(status,scheduled_for)").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS site_metrics (
@@ -1650,6 +1652,10 @@ th{background:#10243d;color:#91a9c3}
   </div>
   <button class="btn primary" id="saveSocialMetrics" type="submit">Save social figures</button><p id="socialMetricsMessage" role="status"></p>
  </form>
+ <div class="panel"><h2>Promotion post queue</h2><p class="small">Prepare Facebook and Instagram captions from a competition record. You can edit them, add a planned time and approve the wording. Approved posts stay on hold until a secure Meta connection and publishing service are configured.</p>
+  <form id="socialDraftForm" class="form-grid"><div class="field"><label for="spCompetition">Competition</label><select id="spCompetition" required></select></div><div class="field"><label>Platforms</label><p class="small">A Facebook and Instagram draft will be prepared.</p></div><div class="field full"><button class="btn primary" type="submit" id="generateSocialDrafts">Prepare promotion drafts</button><span id="socialDraftMessage" role="status"></span></div></form>
+  <div id="socialPostQueue" class="table-wrap"></div>
+ </div>
  <div class="panel"><h2>What we'll add next</h2><ul><li>Follower growth over time, with dated snapshots.</li><li>Reach, views, likes, comments and engagement per platform.</li><li>Which posts send visitors to Paws &amp; Prizes.</li><li>Website registrations and sales attributed to each channel.</li><li>Automatic refresh after each platform connection is approved.</li></ul><p class="small">The platforms have different permissions and reporting rules. We will use official integrations where available; no guessed or fabricated figures.</p></div>
 </section>
 <section id="view-business-intelligence" class="hidden">
@@ -2106,7 +2112,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(n)||0);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = value => Number(value)||0;
-let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],postalEntries=[],drawRecords=[],testMembers=[],testInvites=[],privacyRequests=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
+let competitions=[],transactions=[],applications=[],orders=[],payouts=[],activity=[],potMovements=[],staffMembers=[],payrollEntries=[],winnerRecords=[],fundPayments=[],ticketEntries=[],postalEntries=[],drawRecords=[],testMembers=[],testInvites=[],privacyRequests=[],socialPosts=[],siteContent={},ownerSettings={paw_fund_percent:"5",default_ticket_price:"1.99",default_ticket_quantity:"1000"};
 let currentView="overview";
 
 // Cache short-lived Admin HQ reads to avoid duplicate D1-backed requests on tab changes.
@@ -2696,13 +2702,22 @@ function renderOwnerApprovals(){
  const target=$("ownerApprovalsGrid");if(!target)return;
  target.innerHTML=rows.map(row=>'<div class="card"><div class="metric-label">'+esc(row.title)+'</div><div class="metric">'+row.count.toLocaleString("en-GB")+'</div><p class="small">'+esc(row.desc)+'</p><button type="button" class="btn" data-goto="'+row.view+'">'+esc(row.action)+' →</button></div>').join("");
 }
+function renderSocialPosts(){
+ const select=$("spCompetition"),host=$("socialPostQueue");if(!select||!host)return;
+ const prior=select.value;
+ select.innerHTML=competitions.filter(c=>["draft","scheduled","live"].includes(String(c.status||"").toLowerCase())).map(c=>'<option value="'+c.id+'">'+esc(c.title)+' · '+esc(c.status)+'</option>').join("");
+ if(prior&&competitions.some(c=>String(c.id)===prior))select.value=prior;
+ if(!select.options.length)select.innerHTML='<option value="">Create a competition draft first</option>';
+ if(!socialPosts.length){host.innerHTML='<div class="empty">No promotion drafts yet. Choose a competition above and prepare Facebook and Instagram captions.</div>';return;}
+ host.innerHTML='<table><thead><tr><th>Platform / competition</th><th>Caption</th><th>Planned time</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+socialPosts.map(p=>'<tr><td><strong>'+esc(p.platform)+'</strong><div class="small">'+esc(p.competition_title||("Competition #"+p.competition_id))+'</div></td><td><textarea data-social-caption="'+p.id+'" maxlength="5000">'+esc(p.caption)+'</textarea></td><td><input type="datetime-local" data-social-time="'+p.id+'" value="'+esc(p.scheduled_for||"")+'"></td><td>'+esc(String(p.status||"draft").replaceAll("_"," "))+'</td><td><button class="btn" data-social-save="'+p.id+'">Save</button> <button class="btn" data-social-approve="'+p.id+'" '+(p.status==="draft"?"":"disabled")+'>Approve draft</button> <button class="btn" data-social-cancel="'+p.id+'" '+(["cancelled","published"].includes(p.status)?"disabled":"")+'>Cancel</button></td></tr>').join("")+'</tbody></table><p class="small">Approval does not publish anything. Posts remain queued until the Meta connection and server-side publishing checks are live.</p>';
+}
 async function loadAll(){
  $("loadMessage").textContent="Loading your business records…";
  try{
   const results=await Promise.all([
-   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/test-invites"),api("/api/admin/privacy-requests"),api("/api/admin/demo/state").catch(()=>null),api("/api/admin/postal-entries").catch(()=>[])
+   api("/api/admin/competitions"),api("/api/admin/transactions"),api("/api/admin/fund-applications"),api("/api/admin/site-content"),api("/api/admin/settings"),api("/api/admin/orders"),api("/api/admin/activity"),api("/api/admin/pot-movements"),api("/api/admin/staff"),api("/api/admin/payroll"),api("/api/admin/winners"),api("/api/admin/fund-payments"),api("/api/admin/payouts"),api("/api/admin/tickets"),api("/api/admin/draws"),api("/api/admin/test-members"),api("/api/admin/test-invites"),api("/api/admin/privacy-requests"),api("/api/admin/demo/state").catch(()=>null),api("/api/admin/postal-entries").catch(()=>[]),api("/api/admin/social-posts").catch(()=>[])
   ]);
-  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];postalEntries=results[19]||[];testMembers=results[15].members||[];testInvites=results[16].invites||[];privacyRequests=results[17].requests||[];renderTestMembers();renderTestInvites();renderPrivacyRequests();renderDemoFinanceMirror(results[18]);renderDemoApprovalQueue(results[18]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();renderOwnerApprovals();
+  competitions=results[0];transactions=results[1];applications=results[2];siteContent=results[3];ownerSettings={...ownerSettings,...results[4]};orders=results[5];activity=results[6];potMovements=results[7];staffMembers=results[8];payrollEntries=results[9];winnerRecords=results[10];fundPayments=results[11];payouts=results[12];ticketEntries=results[13];drawRecords=results[14];postalEntries=results[19]||[];socialPosts=results[20]||[];testMembers=results[15].members||[];testInvites=results[16].invites||[];privacyRequests=results[17].requests||[];renderTestMembers();renderTestInvites();renderPrivacyRequests();renderDemoFinanceMirror(results[18]);renderDemoApprovalQueue(results[18]);render();renderMoneyPots();renderPotLedger();renderPeople();renderWebsiteForm();renderSettingsForm();renderSocialMetrics();renderPlanChecklist();renderOrders();renderPayouts();renderTicketOperations();renderActivity();renderHealth();renderOwnerApprovals();renderSocialPosts();
  }catch(e){$("loadMessage").textContent="Unable to load dashboard data: "+e.message;$("loadMessage").className="notice error"}
 }
 async function refreshPotMovementViews(){
@@ -3161,6 +3176,23 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
  const button=$("saveSocialMetrics");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};setMessage("socialMetricsMessage","Social channel figures saved. These are manual figures until official connections are set up.",true)}
  catch(err){setMessage("socialMetricsMessage",err.message)}finally{button.disabled=false}
+});
+$("socialDraftForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=$("generateSocialDrafts"),message=$("socialDraftMessage"),competitionId=Number(value("spCompetition"));
+ if(!competitionId){message.textContent="Create a competition draft first.";return;}
+ button.disabled=true;message.textContent="Preparing Facebook and Instagram drafts…";
+ try{const result=await api("/api/admin/social-posts",{method:"POST",body:JSON.stringify({action:"generate",competition_id:competitionId})});message.textContent=result.created+" promotion drafts prepared. Edit and review them below.";await loadAll();}
+ catch(err){message.textContent=err.message;}finally{button.disabled=false;}
+});
+document.addEventListener("click",async e=>{
+ const save=e.target.closest("[data-social-save]"),approve=e.target.closest("[data-social-approve]"),cancel=e.target.closest("[data-social-cancel]");
+ const target=save||approve||cancel;if(!target)return;
+ const id=Number(target.dataset.socialSave||target.dataset.socialApprove||target.dataset.socialCancel);
+ const action=save?"save":approve?"approve":"cancel";
+ const payload=action==="save"?{action,caption:document.querySelector('[data-social-caption="'+id+'"]').value,scheduled_for:document.querySelector('[data-social-time="'+id+'"]').value}:{action};
+ target.disabled=true;
+ try{await api("/api/admin/social-posts/"+id,{method:"PATCH",body:JSON.stringify(payload)});await loadAll();}
+ catch(err){alert(err.message);target.disabled=false;}
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -3897,8 +3929,10 @@ export default {
       const adminMetrics = path === "/api/admin/metrics";
       const adminCompliancePreview = path === "/api/admin/competitions/compliance-preview";
       const adminPostalEntries = path === "/api/admin/postal-entries";
+      const adminSocialPosts = path === "/api/admin/social-posts";
+      const socialPostMatch = path.match(/^\/api\/admin\/social-posts\/(\d+)$/);
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminPrivacyRequests || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview || adminPostalEntries ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminPrivacyRequests || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview || adminPostalEntries || adminSocialPosts || socialPostMatch ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -4415,6 +4449,58 @@ export default {
           if(!result.meta?.changes)return json({error:"Order record not found."},404);
           await logActivity(env,"Order status updated","Order #"+Number(orderMatch[1])+" · "+data.status);
           return json({ok:true});
+        }
+
+        if (adminSocialPosts) {
+          if(method==="GET"){
+            const rows=await env.DB.prepare("SELECT q.*,c.title AS competition_title FROM social_post_queue q LEFT JOIN competitions c ON c.id=q.competition_id ORDER BY q.id DESC LIMIT 100").all();
+            return json(rows.results||[]);
+          }
+          if(method==="POST"){
+            const data=await body(request);
+            if(data?.action!=="generate")return json({error:"Unsupported promotion queue action."},400);
+            const competitionId=Number(data.competition_id);
+            if(!Number.isInteger(competitionId)||competitionId<1)return json({error:"Choose a competition."},400);
+            const comp=await env.DB.prepare("SELECT id,title,prize,prize_value,ticket_price,ticket_quantity,status,closing_date FROM competitions WHERE id=?").bind(competitionId).first();
+            if(!comp)return json({error:"Competition not found."},404);
+            if(!["draft","scheduled","live"].includes(comp.status))return json({error:"Only a draft, scheduled or live competition can have a promotion draft."},409);
+            const url=new URL("/competition.html?id="+competitionId,request.url).toString();
+            const prize=String(comp.prize||"Cash prizes").replace(/\\nCash prizes:/i," · Cash prizes: ").slice(0,900);
+            const caption="🐾 "+comp.title+"\n"+prize+"\nTickets: £"+Number(comp.ticket_price||0).toFixed(2)+" each.\nSee the competition details and full rules: "+url+"\n18+ only. Please read the full rules and free-entry information before entering.";
+            const statements=[];
+            for(const platform of ["facebook","instagram"]){
+              const exists=await env.DB.prepare("SELECT id FROM social_post_queue WHERE competition_id=? AND platform=? AND status!='cancelled' LIMIT 1").bind(competitionId,platform).first();
+              if(!exists)statements.push(env.DB.prepare("INSERT INTO social_post_queue(competition_id,platform,caption,status) VALUES(?,?,?,'draft')").bind(competitionId,platform,caption));
+            }
+            if(statements.length)await env.DB.batch(statements);
+            await logActivity(env,"Social promotion drafts prepared",comp.title+" · "+statements.length+" platform draft(s)");
+            return json({ok:true,created:statements.length});
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+        if(socialPostMatch&&method==="PATCH"){
+          const id=Number(socialPostMatch[1]),data=await body(request);
+          const post=await env.DB.prepare("SELECT * FROM social_post_queue WHERE id=?").bind(id).first();
+          if(!post)return json({error:"Promotion draft not found."},404);
+          if(data?.action==="save"){
+            if(!["draft","approved_waiting_connection"].includes(post.status)||typeof data.caption!=="string"||!data.caption.trim()||data.caption.length>5000||typeof data.scheduled_for!=="string"||data.scheduled_for.length>40)return json({error:"Check the caption and planned time. Published or cancelled posts cannot be edited."},400);
+            await env.DB.prepare("UPDATE social_post_queue SET caption=?,scheduled_for=?,status='draft',owner_approved_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.caption.trim(),data.scheduled_for,id).run();
+            await logActivity(env,"Social promotion draft updated","Post #"+id);
+            return json({ok:true});
+          }
+          if(data?.action==="approve"){
+            if(post.status!=="draft")return json({error:"Only an unapproved draft can be approved."},409);
+            await env.DB.prepare("UPDATE social_post_queue SET status='approved_waiting_connection',owner_approved_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();
+            await logActivity(env,"Social promotion draft approved","Post #"+id+" · waiting for secure Meta connection and publishing service");
+            return json({ok:true,status:"approved_waiting_connection"});
+          }
+          if(data?.action==="cancel"){
+            if(["published","cancelled"].includes(post.status))return json({error:"This post can no longer be cancelled."},409);
+            await env.DB.prepare("UPDATE social_post_queue SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();
+            await logActivity(env,"Social promotion draft cancelled","Post #"+id);
+            return json({ok:true});
+          }
+          return json({error:"Unsupported promotion queue action."},400);
         }
 
         if (adminSettings) {
