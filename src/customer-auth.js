@@ -107,7 +107,8 @@ async function sendAction(env, { customer, token, kind, origin }) {
 export async function handleCustomerAuth(request, env, path, method, ensureTables) {
   const routes = new Set([
     "/api/customer/register", "/api/customer/verify-email", "/api/customer/verification/resend",
-    "/api/customer/login", "/api/customer/logout", "/api/customer/me"
+    "/api/customer/login", "/api/customer/logout", "/api/customer/me",
+    "/api/customer/password/forgot", "/api/customer/password/reset"
   ]);
   if (!routes.has(path)) return null;
   if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
@@ -132,7 +133,9 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     "/api/customer/verification/resend": [3, 3600],
     "/api/customer/verify-email": [15, 3600],
     "/api/customer/login": [10, 900],
-    "/api/customer/logout": [30, 3600]
+    "/api/customer/logout": [30, 3600],
+    "/api/customer/password/forgot": [5, 3600],
+    "/api/customer/password/reset": [10, 3600]
   };
   const [limit, windowSeconds] = limits[path];
   if (!await rateLimit(env, request, path, limit, windowSeconds)) {
@@ -211,6 +214,55 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     ]);
     if (Number(result?.[1]?.meta?.changes || 0) !== 1) return response({ error: "That verification link is invalid, expired or has already been used." }, 400);
     return response({ ok: true, message: "Your email address is verified. You can now sign in." });
+  }
+
+  if (path === "/api/customer/password/forgot") {
+    const origin = emailConfiguration(env);
+    if (!origin) return response({ error: "Customer email is not configured yet." }, 503);
+    const email = String(data.email || "").trim().toLowerCase();
+    if (!validEmail(email)) return response({ error: "If an active account matches those details, a reset email will be sent." }, 202);
+    const customer = await env.DB.prepare("SELECT id,email_normalized,display_name FROM customers WHERE email_normalized=? AND status='active'").bind(email).first();
+    if (customer) {
+      const token = randomToken();
+      const expiry = Math.floor(Date.now() / 1000) + 3600;
+      await env.DB.batch([
+        env.DB.prepare("UPDATE customer_password_reset_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE customer_id=? AND used_at IS NULL AND revoked_at IS NULL").bind(customer.id),
+        env.DB.prepare("INSERT INTO customer_password_reset_tokens(token_hash,customer_id,expires_at) VALUES(?,?,?)").bind(await digest(token), customer.id, expiry)
+      ]);
+      const sent = await sendAction(env, { customer, token, kind: "password_reset", origin });
+      if (!sent.ok) return response({ error: "We could not send the reset message. Please try again later." }, 503);
+    }
+    return response({ ok: true, message: "If an active account matches those details, a password reset email will be sent." }, 202);
+  }
+
+  if (path === "/api/customer/password/reset") {
+    const origin = emailConfiguration(env);
+    if (!origin) return response({ error: "Customer email is not configured yet." }, 503);
+    const token = String(data.token || "").trim();
+    const password = String(data.password || "");
+    if (!/^[A-Za-z0-9_-]{40,100}$/.test(token) || password.length < 12 || password.length > 128) {
+      return response({ error: "Use a valid reset link and a password of at least 12 characters." }, 400);
+    }
+    const salt = randomToken();
+    const hash = await passwordHash(password, salt);
+    const tokenHash = await digest(token);
+    const nonce = randomToken();
+    const now = Math.floor(Date.now() / 1000);
+    const result = await env.DB.batch([
+      env.DB.prepare("UPDATE customer_password_reset_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>?").bind(nonce, tokenHash, now),
+      env.DB.prepare(`
+        UPDATE customers SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP
+        WHERE status='active' AND id=(SELECT customer_id FROM customer_password_reset_tokens WHERE token_hash=? AND used_at=?)
+      `).bind(hash, salt, tokenHash, nonce),
+      env.DB.prepare(`
+        UPDATE customer_sessions SET revoked_at=CURRENT_TIMESTAMP,revoke_reason='password_reset'
+        WHERE customer_id=(SELECT customer_id FROM customer_password_reset_tokens WHERE token_hash=? AND used_at=?) AND revoked_at IS NULL
+      `).bind(tokenHash, nonce)
+    ]);
+    if (Number(result?.[1]?.meta?.changes || 0) !== 1) {
+      return response({ error: "That reset link is invalid, expired or has already been used." }, 400);
+    }
+    return response({ ok: true, message: "Your password has been changed. Please sign in again." }, 200, { "Set-Cookie": customerCookie("", 0) });
   }
 
   if (path === "/api/customer/login") {
