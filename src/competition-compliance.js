@@ -27,6 +27,12 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
   if (validDate(c.start_date) && validDate(c.closing_date) && new Date(c.closing_date) <= new Date(c.start_date)) {
     add("date_order", "Competition dates", "The closing date and time must be after the opening date and time.");
   }
+  if (validDate(c.closing_date) && validDate(c.draw_date) && new Date(c.draw_date) < new Date(c.closing_date)) {
+    add("draw_order", "Draw date and time", "The draw must not be scheduled before entries close.");
+  }
+  if (Number(c.entry_limit_per_person) > Number(c.ticket_quantity)) {
+    add("entry_limit_capacity", "Per-person entry limit", "The per-person limit cannot exceed the total competition capacity.");
+  }
   if (!validDate(c.draw_date)) add("draw_date", "Draw date and time", "Set and publish the planned draw date and time.");
   if (!Number.isInteger(age) || age < 18) add("minimum_age", "Minimum age", "Set the minimum age to 18 or higher.");
   if (!text(c.eligible_territories)) add("eligible_territories", "Eligible territories", "Specify exactly where entrants may live.");
