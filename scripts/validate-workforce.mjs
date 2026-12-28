@@ -192,6 +192,8 @@ assert.equal(completeCompliance.blockers.length,0,"A complete sample should pass
 assert.equal(completeCompliance.can_publish,false,"The compliance preflight must never independently certify or publish a competition.");
 assert.equal(completeCompliance.legal_approval_is_external,true,"Legal approval must remain external.");
 assert.ok(completeCompliance.document_text.includes("Free entry route") && completeCompliance.document_text.includes("Refunds, cancellation and technical problems"),"The generated legal pack must include the free-entry and customer-policy sections.");
+assert.ok(completeCompliance.document_text.includes("Maximum entries per person across applicable entry routes: 10"),"The generated legal pack must print the configured per-person entry limit rather than a placeholder.");
+assert.ok(indexSource.includes("public_disclaimer:publicationReport.public_disclaimer"),"Both first publication and subsequent publication snapshots must preserve the public terms disclaimer consistently.");
 assert.ok(indexSource.includes("loadCompetitionComplianceContext") && indexSource.includes("legal_pack_snapshot") && indexSource.includes("legal_pack_version") && indexSource.includes("Array.isArray(snapshot.sections)"),"Public competition responses must carry the frozen, versioned legal-pack snapshot.");
 const incompleteCompliance = buildCompetitionCompliancePack({...complianceSample,free_entry_instructions:""},complianceOperator,{...complianceApprovals,legal_review_approved:false});
 assert.ok(incompleteCompliance.blockers.some(item=>item.code==="free_entry"),"Missing free-entry instructions must block readiness.");
