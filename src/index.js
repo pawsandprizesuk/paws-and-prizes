@@ -1510,7 +1510,6 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label for="sDefaultFeeRate">Estimated payment fee (%)</label><input id="sDefaultFeeRate" type="number" min="0" max="99.99" step=".01" value="1.5"></div>
    <div class="field"><label for="sDefaultOrderFee">Estimated fixed fee per order (£)</label><input id="sDefaultOrderFee" type="number" min="0" step=".01" value=".20"></div>
    <div class="field"><label for="sDefaultAverageOrder">Average tickets per order</label><input id="sDefaultAverageOrder" type="number" min="1" step="1" value="2"></div>
-   <div class="field"><label for="sDefaultPawRate">Paw Fund contribution (%)</label><input id="sDefaultPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
    <div class="field"><label for="sDefaultTargetSales">Target sales for suggested price (%)</label><input id="sDefaultTargetSales" type="number" min="1" max="100" step="1" value="50"></div>
    <div class="field"><label for="sDefaultTargetMargin">Target surplus (%)</label><input id="sDefaultTargetMargin" type="number" min="0" max="99" step=".5" value="0"></div>
    <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
@@ -1939,7 +1938,6 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sDefaultFeeRate").value=ownerSettings.default_comp_fee_rate??"1.5";
  $("sDefaultOrderFee").value=ownerSettings.default_comp_order_fee??"0.20";
  $("sDefaultAverageOrder").value=ownerSettings.default_comp_average_order??"2";
- $("sDefaultPawRate").value=ownerSettings.default_comp_paw_rate??"5";
  $("sDefaultTargetSales").value=ownerSettings.default_comp_target_sales??"50";
  $("sDefaultTargetMargin").value=ownerSettings.default_comp_target_margin??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
@@ -2220,7 +2218,7 @@ function openComp(c,duplicate=false){
  $("cFeeRate").value=ownerSettings.default_comp_fee_rate??"1.5";
  $("cOrderFee").value=ownerSettings.default_comp_order_fee??"0.20";
  $("cAverageOrder").value=ownerSettings.default_comp_average_order??"2";
- $("cPawRate").value=ownerSettings.default_comp_paw_rate??"5";
+ $("cPawRate").value=ownerSettings.paw_fund_percent??ownerSettings.default_comp_paw_rate??"5";
  $("cTargetSales").value=ownerSettings.default_comp_target_sales??"50";
  $("cTargetMargin").value=ownerSettings.default_comp_target_margin??"0";
  $("cStart").value=duplicate?"":toDateInput(c?.start_date);
@@ -2536,7 +2534,7 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sDefaultPawRate"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetMargin"),internal_notes:value("sNotes")};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sFund"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetMargin"),internal_notes:value("sNotes")};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
