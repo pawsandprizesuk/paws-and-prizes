@@ -3024,7 +3024,7 @@ export default {
         if(!member)return json({error:"Please sign in first."},401);
         const mode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
         if(mode?.setting_value==="live")return json({error:"Private practice checkout is disabled while the public site is live."},403);
-        const rows=await env.DB.prepare("SELECT c.id,c.title,c.description,c.prize,c.prize_value,c.ticket_price,c.ticket_quantity,c.closing_date,COALESCE(t.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_key,COUNT(*) AS tickets_sold FROM test_order_tickets GROUP BY competition_key) t ON t.competition_key='live-comp-'||c.id WHERE c.status='live' AND c.ticket_quantity>0 ORDER BY c.id DESC LIMIT 50").all();
+        const rows=await env.DB.prepare("SELECT c.id,c.title,c.description,c.prize,c.prize_value,c.ticket_price,c.ticket_quantity,c.closing_date,COALESCE(t.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_key,COUNT(*) AS tickets_sold FROM test_order_tickets GROUP BY competition_key) t ON t.competition_key='live-comp-'||c.id WHERE c.status='live' AND c.ticket_quantity>0 AND (c.closing_date IS NULL OR c.closing_date='' OR date(c.closing_date)>=date('now')) ORDER BY c.id DESC LIMIT 50").all();
         return json((rows.results||[]).map(row=>({...row,competition_key:"live-comp-"+row.id,tickets_remaining:Math.max(0,Number(row.ticket_quantity||0)-Number(row.tickets_sold||0)),test_only:true})));
       }
 
@@ -3067,7 +3067,7 @@ export default {
         const competitions=[];
         let totalPence=0;
         for(const item of requested){
-          const comp=await env.DB.prepare("SELECT id,title,prize,ticket_price,ticket_quantity,status FROM competitions WHERE id=? AND status='live'").bind(item.id).first();
+          const comp=await env.DB.prepare("SELECT id,title,prize,ticket_price,ticket_quantity,status FROM competitions WHERE id=? AND status='live' AND (closing_date IS NULL OR closing_date='' OR date(closing_date)>=date('now'))").bind(item.id).first();
           if(!comp)return json({error:"One of those practice competitions is no longer available."},409);
           const pricePence=Math.round(Number(comp.ticket_price||0)*100),limit=Math.floor(Number(comp.ticket_quantity||0));
           if(pricePence<1||limit<1)return json({error:"That competition cannot accept practice entries."},409);
