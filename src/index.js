@@ -14,7 +14,7 @@ const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
   "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
-  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method", "entry_limit_per_person"
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method", "entry_limit_per_person", "planning_sales_percent", "target_surplus_percent", "prize_budget_override", "prize_generation_mode"
 ];
 
 const HEADERS = {
@@ -227,7 +227,11 @@ async function initializeTables(env) {
     "payment_fee_percent REAL NOT NULL DEFAULT 1.5",
     "order_fee REAL NOT NULL DEFAULT 0.20",
     "average_tickets_per_order REAL NOT NULL DEFAULT 3.25",
-    "paw_fund_percent REAL NOT NULL DEFAULT 5"
+    "paw_fund_percent REAL NOT NULL DEFAULT 5",
+    "planning_sales_percent REAL NOT NULL DEFAULT 50",
+    "target_surplus_percent REAL NOT NULL DEFAULT 15",
+    "prize_budget_override REAL NOT NULL DEFAULT 0",
+    "prize_generation_mode TEXT NOT NULL DEFAULT 'manual'"
   ]) {
     try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
   }
@@ -850,7 +854,7 @@ function cleanCompetition(input) {
 
   for (const field of ["theme", "description", "prize", "rules",
                        "image_url", "gallery_images", "prize_icons", "draw_date",
-                       "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method"]) {
+                       "eligible_territories", "free_entry_method", "free_entry_instructions", "draw_method", "prize_generation_mode"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
@@ -874,7 +878,7 @@ function cleanCompetition(input) {
   for (const field of ["ticket_price", "ticket_quantity", "tickets_sold",
                        "prize_value", "extra_prize_cost", "operating_cost",
                        "payment_fee_percent", "order_fee", "average_tickets_per_order",
-                       "paw_fund_percent", "minimum_age", "entry_limit_per_person"]) {
+                       "paw_fund_percent", "minimum_age", "entry_limit_per_person", "planning_sales_percent", "target_surplus_percent", "prize_budget_override"]) {
     if (!(field in out)) continue;
     if (out[field] === "" || out[field] == null) {
       out[field] = 0;
@@ -899,7 +903,10 @@ function cleanCompetition(input) {
 
   if (("payment_fee_percent" in out && out.payment_fee_percent > 100) ||
       ("paw_fund_percent" in out && out.paw_fund_percent > 100) ||
-      ("average_tickets_per_order" in out && out.average_tickets_per_order < 1)) return null;
+      ("average_tickets_per_order" in out && out.average_tickets_per_order < 1) ||
+      ("planning_sales_percent" in out && (out.planning_sales_percent < 1 || out.planning_sales_percent > 100)) ||
+      ("target_surplus_percent" in out && out.target_surplus_percent > 90) ||
+      ("prize_generation_mode" in out && !["auto","manual"].includes(out.prize_generation_mode))) return null;
 
   for (const field of ["start_date", "closing_date", "draw_date"]) {
     if (field in out && out[field] != null &&
@@ -1522,6 +1529,10 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
   <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="0.25" value="3.25"></div>
   <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
+  <div class="field"><label for="cTargetSales">Planning sales target (%)</label><input id="cTargetSales" type="number" min="1" max="100" step="1" value="50"><p class="small">Choose the sales level used to test whether this competition is affordable.</p></div>
+  <div class="field"><label for="cTargetSurplus">Desired net surplus (%)</label><input id="cTargetSurplus" type="number" min="0" max="90" step=".5" value="15"><p class="small">Your target after prizes, fees, operating costs and Paw Fund.</p></div>
+  <div class="field"><label for="cPrizeBudget">Prize budget override (£)</label><input id="cPrizeBudget" type="number" min="0" step="1" value="0"><p class="small">Leave at £0 to calculate the affordable prize budget automatically.</p></div>
+  <div class="field full"><button class="btn" type="button" id="generateCashPrizes">Suggest attractive cash prizes</button><span class="small">Automatically builds a headline cash prize and supporting prizes. Change the figures to refresh the suggestion; edit a prize tier to take manual control.</span></div>
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Live financial forecast</strong><p>As you change ticket numbers, ticket price, cash prize tiers or costs, this forecast recalculates automatically. Nothing is saved or published until you choose to save and approve the competition.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
@@ -2670,6 +2681,7 @@ async function refreshTicketViews(){
  renderActivity();
 }
 function value(id){return $(id).value}
+let cashPrizeManualOverride=false;
 function openComp(c,duplicate=false){
  $("compForm").reset();
  $("compId").value=c&&!duplicate?c.id:"";
@@ -2681,6 +2693,8 @@ function openComp(c,duplicate=false){
  $("cExtraPrizeCost").value=c?.extra_prize_cost??0;$("cOperating").value=c?.operating_cost??84;
  $("cFeeRate").value=c?.payment_fee_percent??1.5;$("cOrderFee").value=c?.order_fee??.20;
  $("cAverageOrder").value=c?.average_tickets_per_order??3.25;$("cPawRate").value=c?.paw_fund_percent??5;
+ $("cTargetSales").value=c?.planning_sales_percent??50;$("cTargetSurplus").value=c?.target_surplus_percent??15;$("cPrizeBudget").value=c?.prize_budget_override??0;
+ cashPrizeManualOverride=c ? (c.prize_generation_mode!=="auto") : false;
  $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);
  $("cDrawDate").value=duplicate?"":toDateInput(c?.draw_date);
@@ -2692,7 +2706,7 @@ function openComp(c,duplicate=false){
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
- $("compMessage").textContent="";updateCashPrizeTierTotal();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
+ $("compMessage").textContent="";updateCashPrizeTierTotal();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 window.openCompetitionForm = function(){ openComp(null); };
@@ -2742,6 +2756,7 @@ function competitionDraftFromForm(){
  extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
  payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
  average_tickets_per_order:Math.max(1,Number(value("cAverageOrder")||1)),paw_fund_percent:Math.max(0,Number(value("cPawRate")||0)),
+ planning_sales_percent:Math.min(100,Math.max(1,Number(value("cTargetSales")||50))),target_surplus_percent:Math.min(90,Math.max(0,Number(value("cTargetSurplus")||0))),prize_budget_override:Math.max(0,Number(value("cPrizeBudget")||0)),prize_generation_mode:cashPrizeManualOverride?"manual":"auto",
  prize_icons_error:markers.error||"",cash_tier_error:cashTierCheck.error||""};
 }
 async function createCompetitionArtwork(){
@@ -2823,8 +2838,9 @@ function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),prizeCost=mainPrize+extraPrize;
  const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100));
  const panel=$("competitionPricingAdvice");if(!panel)return;
- if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
+ if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>Enter ticket figures and cash prizes to calculate affordability.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
@@ -2832,7 +2848,7 @@ function updateCompetitionPricingAdvice(){
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
- const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
+ const soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
  const fixedCosts=prizeCost+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
@@ -2841,13 +2857,32 @@ function updateCompetitionPricingAdvice(){
  let low=1,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
- const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
- const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
- const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
+ const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to target "+(targetMargin*100).toFixed(1)+"% net surplus at "+Math.round(targetSales*100)+"% sales, using the costs entered.":"No suitable ticket price found under £1,000. Review the ticket quantity, prize budget or costs.";
+ const risk=breakEven===null?"Even a sell-out does not cover the entered costs.":breakEven>Math.ceil(quantity*.7)?"Warning: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets.";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks and free-entry route costs still need separate accounting. Estimates are not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);if(!cashPrizeManualOverride)generateSuggestedCashPrizes();updateCompetitionPricingAdvice();};
 }
-$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>{const field=$(id);field.addEventListener("input",updateCompetitionPricingAdvice);field.addEventListener("change",updateCompetitionPricingAdvice);});
+function generateSuggestedCashPrizes(){
+ const quantity=Math.floor(Number(value("cQuantity")||0)),price=Number(value("cPrice")||0);
+ const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100));
+ const sold=Math.floor(quantity*targetSales),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
+ const extra=Math.max(0,Number(value("cExtraPrizeCost")||0)),affordable=Math.floor(Math.max(0,(revenue-fees-operating-extra)*(1-pawRate)-revenue*targetMargin));
+ const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor(requested>0?requested:affordable),panel=$("competitionPricingAdvice");
+ if(quantity<10||price<=0||budget<50){if(panel)panel.innerHTML="<strong>Prize suggestion paused</strong><p>These figures do not yet support a useful cash-prize package. Increase expected ticket revenue, reduce costs or lower the requested surplus.</p>";return false;}
+ if(requested>affordable){if(panel)panel.innerHTML="<strong>Prize budget is too high</strong><p>The requested £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+affordable.toLocaleString("en-GB")+". No prize tiers have been changed.</p>";return false;}
+ const top=Math.floor((budget*.5)/10)*10,second=Math.floor((budget*.2/2)/5)*5,third=Math.floor((budget*.15/3)/5)*5;
+ const tiers=[];if(top>=10)tiers.push("1 x £"+top);if(second>=5)tiers.push("2 x £"+second);if(third>=5)tiers.push("3 x £"+third);
+ const used=top+2*second+3*third,smallPool=Math.max(0,budget-used),smallCount=Math.min(10,Math.floor(smallPool/10));
+ if(smallCount>0){const small=Math.floor((smallPool/smallCount)/5)*5;if(small>=5)tiers.push(smallCount+" x £"+small);}
+ const totalWinners=tiers.reduce((n,line)=>n+Number(line.match(/^(\d+)/)[1]),0);
+ if(totalWinners>quantity||!tiers.length){if(panel)panel.innerHTML="<strong>Prize suggestion paused</strong><p>There is not enough room for a safe prize structure with this ticket quantity. Increase the quantity or adjust the budget.</p>";return false;}
+ $("cCashTiers").value=tiers.join("\n");updateCashPrizeTierTotal();return true;
+}
+$("generateCashPrizes").addEventListener("click",()=>{cashPrizeManualOverride=false;generateSuggestedCashPrizes();});
+$("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
+["cQuantity","cPrice","cExtraPrizeCost","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetSurplus","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
+
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
@@ -2893,8 +2928,8 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
   if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
-  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
-  if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 50% sales");
+  const planningSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetSurplus=Math.min(.90,Math.max(0,Number(value("cTargetSurplus")||0)/100)),safetySold=Math.floor(data.ticket_quantity*planningSales),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  if(safetyProfit<safetyRevenue*targetSurplus)missing.push("a prize budget that meets your chosen surplus at "+Math.round(planningSales*100)+"% planned sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
   if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
