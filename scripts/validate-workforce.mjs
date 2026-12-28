@@ -98,6 +98,12 @@ for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfi
   assert.ok(demoSource.includes(indexName), "The demo schema must create supporting index " + indexName + ".");
 }
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+assert.ok(workerSource.includes("function ownerFinanceSummary()"), "The owner dashboard must use one shared finance calculation.");
+assert.ok(workerSource.includes("const prizeOutstanding=prizeCommitmentData().reduce"), "Unpaid prize commitments must be deducted before profit is shown as available.");
+assert.ok(workerSource.includes('category(t)!=="vat collected"'), "VAT collected must not be counted as business income.");
+assert.ok(workerSource.includes('"vat payment","corporation tax payment","tax provision","paw fund payment","prize reserve"'), "Tax, VAT and fund transfers must not be double-counted as operating expenses.");
+assert.ok(workerSource.includes("const pawFund=profitAfterTax*rate(\"paw_fund_percent\")"), "The Paw Fund allocation must be based on positive profit after the provisional tax reserve.");
+assert.ok(workerSource.includes("finance.retained-vat-ops-payroll"), "Cash remaining must be shown after tax, Paw Fund and separately reserved operating pots.");
 for (const indexName of [
   "idx_finance_transactions_date_id",
   "idx_finance_pot_movements_date_id",
