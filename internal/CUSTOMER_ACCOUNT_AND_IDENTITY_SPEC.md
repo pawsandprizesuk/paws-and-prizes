@@ -175,4 +175,4 @@ Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER
 - Variable: `CUSTOMER_PRIVACY_VERSION` — the exact published privacy notice version displayed at registration.
 - Variable: `CUSTOMER_POLICIES_APPROVED` — owner-controlled approval switch; leave false until legal/privacy review is complete.
 
-**Still not implemented:** customer-facing registration/login/verification/password-reset pages, customer order history, customer privacy-request UI/workflow, and complete browser/D1/provider end-to-end tests. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
+Separate customer-facing registration, sign-in, email verification, password-reset and profile pages have now been added. They are not linked into the public navigation and registration remains disabled by default. **Still not implemented:** customer order history, customer privacy-request UI/workflow, and complete browser/D1/provider end-to-end tests. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
