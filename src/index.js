@@ -281,6 +281,34 @@ async function initializeTables(env) {
   `).run();
 
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL, ticket_number INTEGER NOT NULL, customer_name TEXT NOT NULL, customer_email TEXT NOT NULL, order_reference TEXT NOT NULL DEFAULT '', payment_reference TEXT NOT NULL DEFAULT '', entry_status TEXT NOT NULL DEFAULT 'eligible' CHECK(entry_status IN ('eligible','void','refunded')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(competition_id,ticket_number))").run();
+  for (const column of ["entry_source TEXT NOT NULL DEFAULT 'paid'","postal_entry_id INTEGER"]) {
+    try { await env.DB.prepare("ALTER TABLE competition_entries ADD COLUMN " + column).run(); } catch {}
+  }
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_entries_person ON competition_entries(competition_id,customer_email,entry_status)").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_competition_entry_person_limit BEFORE INSERT ON competition_entries WHEN (SELECT COUNT(*) FROM competition_entries WHERE competition_id=NEW.competition_id AND lower(customer_email)=lower(NEW.customer_email) AND entry_status='eligible') >= COALESCE((SELECT entry_limit_per_person FROM competitions WHERE id=NEW.competition_id),10) BEGIN SELECT RAISE(ABORT,'ENTRY_LIMIT_REACHED'); END").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS postal_entry_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      competition_id INTEGER NOT NULL,
+      competition_name TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      date_of_birth TEXT NOT NULL,
+      postal_address TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+      ticket_number INTEGER,
+      reviewed_at TEXT,
+      rejection_reason TEXT NOT NULL DEFAULT '',
+      admin_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_postal_entries_queue ON postal_entry_submissions(status,received_at,id)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_postal_entries_comp_email ON postal_entry_submissions(competition_id,email,status)").run();
+
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
 
   await env.DB.prepare(`
