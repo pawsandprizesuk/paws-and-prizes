@@ -1111,6 +1111,9 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
   <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="2"></div>
   <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
+  <div class="field"><label for="cTargetSales">Planning sales target (%)</label><input id="cTargetSales" type="number" min="1" max="100" step="1" value="50"><p class="small">The sales level used when planning the prize budget.</p></div>
+  <div class="field"><label for="cTargetMargin">Desired net surplus (%)</label><input id="cTargetMargin" type="number" min="0" max="90" step=".5" value="15"><p class="small">Your chosen planning target after prizes, fees, costs and Paw Fund.</p></div>
+  <div class="field"><label for="cPrizeBudget">Prize budget override (£)</label><input id="cPrizeBudget" type="number" min="0" step="1" value="0"><p class="small">Leave at £0 for automatic calculation. Enter an amount to request a specific budget; the generator checks it against affordability.</p></div>
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
@@ -2309,54 +2312,53 @@ function updateCashPrizeTierTotal(){
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
- const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
-  const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
+  const beforePaw=Number((revenue-prizeCost-fees-operating).toFixed(2));
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
- const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
- const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
+ const targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetMargin")||0)/100)),targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
+ const fixedCosts=prizeCost+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
- const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;\n const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;
+ const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
  let low=1,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
- const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
+ const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for "+(targetMargin*100).toFixed(1)+"% net surplus at "+Math.round(targetSales*100)+"% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
  const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
 let cashPrizeManualOverride=false;
 function generateSuggestedCashPrizes(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),price=Number(value("cPrice")||0);
  const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),average=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
- const sold=Math.floor(quantity*.5),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
- const available=Math.floor(Math.max(0,(revenue-fees-operating)*(1-pawRate)-revenue*.15));
- const budget=Math.floor(available/10)*10;
- if(quantity<10||price<=0||budget<100){$("competitionPricingAdvice").insertAdjacentHTML("afterbegin","<p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase the ticket price, quantity or review costs.</p>");return;}
+ const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetMargin")||0)/100));
+ const sold=Math.floor(quantity*targetSales),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
+ const available=Math.floor(Math.max(0,(revenue-fees-operating)*(1-pawRate)-revenue*targetMargin));
+ const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor((requested>0?requested:available)/10)*10,panel=$("competitionPricingAdvice");
+ if(quantity<10||price<=0||budget<100){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase ticket revenue, reduce costs or lower the requested prize budget.</p>";return;}
+ if(requested>available){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>The requested prize budget of £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+Math.floor(available/10)*10+". Reduce the override or change the competition figures. No prizes have been changed.</p>";return;}
  const top=Math.floor((budget*.5)/50)*50,second=Math.floor((budget*.2/2)/10)*10,third=Math.floor((budget*.15/3)/5)*5;
- let tiers=[];
- if(top>=10)tiers.push("1 x £"+top);
- if(second>=10)tiers.push("2 x £"+second);
- if(third>=5)tiers.push("3 x £"+third);
- const used=tiers.reduce((sum,line)=>{const m=line.match(/^(\d+) x £(\d+)$/);return sum+Number(m[1])*Number(m[2]);},0);
- const remainder=Math.floor((budget-used)/10)*10;
+ let tiers=[];if(top>=10)tiers.push("1 x £"+top);if(second>=10)tiers.push("2 x £"+second);if(third>=5)tiers.push("3 x £"+third);
+ const used=tiers.reduce((sum,line)=>{const m=line.match(/^(\d+) x £(\d+)$/);return sum+Number(m[1])*Number(m[2]);},0),remainder=Math.floor((budget-used)/10)*10;
  if(remainder>=10)tiers.push(Math.max(1,Math.floor(remainder/10))+" x £10");
- $("cCashTiers").value=tiers.join("\n");
- cashPrizeManualOverride=false;
- updateCashPrizeTierTotal();
+ const totalWinners=tiers.reduce((sum,line)=>sum+Number(line.match(/^(\d+)/)[1]),0);
+ if(totalWinners>quantity){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>The suggested number of winning positions exceeds the ticket quantity. Increase ticket quantity or reduce the prize budget.</p>";return;}
+ $("cCashTiers").value=tiers.join("\n");cashPrizeManualOverride=false;updateCashPrizeTierTotal();
  $("cPrize").value="£"+top.toLocaleString("en-GB")+" cash headline prize";
 }
 $("generateCashPrizes").addEventListener("click",generateSuggestedCashPrizes);
 $("cCashTiers").addEventListener("input",()=>{cashPrizeManualOverride=true;updateCashPrizeTierTotal();});
-["cQuantity","cPrice"].forEach(id=>$(id).addEventListener("input",()=>{if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+["cQuantity","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetMargin","cPrizeBudget"].forEach(id=>$(id).addEventListener("input",()=>{updateCompetitionPricingAdvice();if(!cashPrizeManualOverride)generateSuggestedCashPrizes();}));
+["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetMargin"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
