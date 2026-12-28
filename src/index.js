@@ -4483,13 +4483,16 @@ export default {
           const post=await env.DB.prepare("SELECT * FROM social_post_queue WHERE id=?").bind(id).first();
           if(!post)return json({error:"Promotion draft not found."},404);
           if(data?.action==="save"){
-            if(!["draft","approved_waiting_connection"].includes(post.status)||typeof data.caption!=="string"||!data.caption.trim()||data.caption.length>5000||typeof data.scheduled_for!=="string"||data.scheduled_for.length>40)return json({error:"Check the caption and planned time. Published or cancelled posts cannot be edited."},400);
+            if(!["draft","approved_waiting_connection"].includes(post.status)||typeof data.caption!=="string"||!data.caption.trim()||data.caption.length>5000||typeof data.scheduled_for!=="string"||data.scheduled_for.length>40||(data.scheduled_for&&!Number.isFinite(Date.parse(data.scheduled_for))))return json({error:"Check the caption and planned time. Published or cancelled posts cannot be edited."},400);
             await env.DB.prepare("UPDATE social_post_queue SET caption=?,scheduled_for=?,status='draft',owner_approved_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.caption.trim(),data.scheduled_for,id).run();
             await logActivity(env,"Social promotion draft updated","Post #"+id);
             return json({ok:true});
           }
           if(data?.action==="approve"){
             if(post.status!=="draft")return json({error:"Only an unapproved draft can be approved."},409);
+            const comp=await env.DB.prepare("SELECT status FROM competitions WHERE id=?").bind(post.competition_id).first();
+            const siteMode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            if(comp?.status!=="live"||siteMode?.setting_value!=="live")return json({error:"This post cannot be approved until its competition and public website are genuinely live."},409);
             await env.DB.prepare("UPDATE social_post_queue SET status='approved_waiting_connection',owner_approved_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();
             await logActivity(env,"Social promotion draft approved","Post #"+id+" · waiting for secure Meta connection and publishing service");
             return json({ok:true,status:"approved_waiting_connection"});
