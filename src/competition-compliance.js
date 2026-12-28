@@ -89,6 +89,7 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
     warnings,
     sections,
     document_text: documentText,
+    public_disclaimer: "These are the published competition terms and important entry information for this competition. Please read them before entering and contact the operator using the details above if you have a question.",
     disclaimer: "DRAFT PREPARATION ONLY — This is not legal advice or a certificate of compliance. Placeholders must be completed. Do not publish until a qualified reviewer has approved the actual terms and business model, and all external approvals are evidenced."
   };
 }
