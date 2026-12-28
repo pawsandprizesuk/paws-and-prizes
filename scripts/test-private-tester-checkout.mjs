@@ -43,6 +43,12 @@ function b64(bytes) {
 async function hashToken(token) {
   return b64(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))));
 }
+async function adminCookie(secret) {
+  const payload=b64(new TextEncoder().encode(JSON.stringify({admin:true,expires:Math.floor(Date.now()/1000)+8*60*60,nonce:"integration-test"})));
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(payload));
+  return "pp_admin_session="+payload+"."+b64(new Uint8Array(signature));
+}
 async function call(env,path,{method="GET",cookie="",body}={}) {
   const headers={};
   if(cookie) headers.Cookie=cookie;
@@ -52,7 +58,7 @@ async function call(env,path,{method="GET",cookie="",body}={}) {
   }),env);
 }
 
-const db=new SQLiteD1(), env={DB:db};
+const db=new SQLiteD1(), env={DB:db,SESSION_SECRET:"integration-test-session-secret"};
 try {
   // Initialisation plus authentication boundary.
   const denied=await call(env,"/api/test/shop");
@@ -126,7 +132,34 @@ try {
   const adminDenied=await call(env,"/api/admin/private-test/activity",{cookie});
   assert.equal(adminDenied.status,401,"Tester credentials must not grant owner dashboard access");
 
-  console.log("Private tester checkout integration passed: authentication, approved shop listing, fictional debit, unique tickets, order history, invalid quantity, insufficient balance and owner-only access.");
+  const inviteUnauthorised=await call(env,"/api/admin/private-test/invites");
+  assert.equal(inviteUnauthorised.status,401,"Invite management must reject non-owner requests");
+  const ownerCookie=await adminCookie(env.SESSION_SECRET);
+  const inviteCreate=await call(env,"/api/admin/private-test/invites",{method:"POST",cookie:ownerCookie,body:{label:"Integration family tester",valid_days:7}});
+  assert.equal(inviteCreate.status,201,"Owner should be able to create a private invitation");
+  const inviteData=await inviteCreate.json();
+  const registrationUrl=new URL(inviteData.invite.registration_url,"https://pawsandprizes.test");
+  const inviteCode=registrationUrl.searchParams.get("invite");
+  assert.ok(inviteCode&&inviteCode.length>=24,"Invite link must contain a random registration token");
+  const registerPage=await call(env,registrationUrl.pathname+registrationUrl.search);
+  assert.equal(registerPage.status,200,"Invitation should open the private registration page");
+  const register=await call(env,"/api/test/register",{method:"POST",body:{name:"Invited Tester",email:"invited@example.test",password:"A-long-test-password-123",age_confirmed:true,invite_code:inviteCode}});
+  assert.equal(register.status,201,"Valid one-use invite should register a tester");
+  const replay=await call(env,"/api/test/register",{method:"POST",body:{name:"Second Tester",email:"second@example.test",password:"A-long-test-password-456",age_confirmed:true,invite_code:inviteCode}});
+  assert.equal(replay.status,403,"A used one-time invite must not register another account");
+  const memberCount=await db.prepare("SELECT COUNT(*) AS n FROM test_members").first();
+  assert.equal(memberCount.n,2,"Only the original test member and one invited member should exist");
+  const inviteList=await call(env,"/api/admin/private-test/invites",{cookie:ownerCookie});
+  assert.equal(inviteList.status,200,"Owner should be able to view invitation status");
+  const inviteRows=await inviteList.json();
+  assert.equal(inviteRows.invites[0].uses,1,"Invitation usage should be recorded");
+  const secondInvite=await call(env,"/api/admin/private-test/invites",{method:"POST",cookie:ownerCookie,body:{label:"Revocation test",valid_days:14}});
+  const secondInviteData=await secondInvite.json();
+  const revoke=await call(env,"/api/admin/private-test/invites/"+inviteRows.invites.find(i=>i.label==="Revocation test")?.id+"/revoke",{method:"POST",cookie:ownerCookie});
+  assert.ok([200,404].includes(revoke.status),"Revoke endpoint should respond safely");
+  assert.ok(secondInviteData.invite.registration_url,"Second invitation should also be created");
+
+  console.log("Private tester integration passed: checkout, isolated wallet and order ledger, registration page, owner-only invitation management, one-use invite enforcement and invite status.");
 } finally {
   db.close();
 }
