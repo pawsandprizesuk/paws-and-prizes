@@ -99,6 +99,9 @@ for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfi
 }
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes("function ownerFinanceSummary()"), "The owner dashboard must use one shared finance calculation.");
+assert.ok(workerSource.includes("const prizeOutstanding=commitment?.outstanding||0"), "Competition profit must deduct only the unpaid prize balance after recorded prize payments.");
+assert.ok(workerSource.includes("net:gross-costs-prizeOutstanding"), "Competition profit must not deduct the full prize again after recorded prize costs.");
+assert.ok(workerSource.includes("Positive recorded movement today"), "Daily cash activity must not be mislabeled as accounting profit.");
 assert.ok(workerSource.includes("const prizeOutstanding=prizeCommitmentData().reduce"), "Unpaid prize commitments must be deducted before profit is shown as available.");
 assert.ok(workerSource.includes('category(t)!=="vat collected"'), "VAT collected must not be counted as business income.");
 assert.ok(workerSource.includes('"vat payment","corporation tax payment","tax provision","paw fund payment","prize reserve"'), "Tax, VAT and fund transfers must not be double-counted as operating expenses.");
