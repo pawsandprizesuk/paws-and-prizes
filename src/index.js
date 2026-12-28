@@ -1765,6 +1765,12 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label><input id="sComplaintsReady" type="checkbox" style="width:auto;margin-right:8px"> Complaints process ready</label></div>
    <div class="field"><label><input id="sProtectionReady" type="checkbox" style="width:auto;margin-right:8px"> Player-protection controls ready</label></div>
    <div class="field"><label><input id="sPrizeFunding" type="checkbox" style="width:auto;margin-right:8px"> Prize funding confirmed</label></div>
+   <div class="field full"><h3>Standard customer policies</h3><p class="small">These are drafts for professional review. Do not treat them as approved legal wording.</p></div>
+   <div class="field full"><label for="sWinnerTerms">Winner contact, verification and prize-payment timetable</label><textarea id="sWinnerTerms" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sRefundPolicy">Refund and payment-dispute policy</label><textarea id="sRefundPolicy" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sCancellationPolicy">Cancellation and technical-failure policy</label><textarea id="sCancellationPolicy" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sComplaintsProcess">Complaints process and contact details</label><textarea id="sComplaintsProcess" maxlength="3000"></textarea></div>
+   <div class="field full"><label for="sPrivacyUrl">Approved privacy notice URL</label><input id="sPrivacyUrl" type="url" maxlength="500" placeholder="https://"></div>
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
  </form>
@@ -2206,6 +2212,11 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sComplaintsReady").checked=ownerSettings.complaints_process_ready==="true";
  $("sProtectionReady").checked=ownerSettings.player_protection_ready==="true";
  $("sPrizeFunding").checked=ownerSettings.prize_funding_confirmed==="true";
+ $("sWinnerTerms").value=ownerSettings.winner_terms||"";
+ $("sRefundPolicy").value=ownerSettings.refund_policy||"";
+ $("sCancellationPolicy").value=ownerSettings.cancellation_policy||"";
+ $("sComplaintsProcess").value=ownerSettings.complaints_process||"";
+ $("sPrivacyUrl").value=ownerSettings.privacy_policy_url||"";
 }
 const PLAN_GROUPS=[
  ["1. Company, ownership and money",[
@@ -2651,7 +2662,7 @@ $("checkCompetitionCompliance").addEventListener("click",async()=>{
  button.disabled=true;output.textContent="Checking competition details and owner approval records…";
  try{
   const report=await api("/api/admin/competitions/compliance-preview",{method:"POST",body:JSON.stringify({competition:competitionDraftFromForm()})});
-  output.innerHTML="<strong>"+(report.blockers.length?"Not ready — "+report.blockers.length+" issue(s)":"Completeness checks passed — external approval still applies")+"</strong><ul>"+report.blockers.map(item=>"<li><strong>"+esc(item.label)+":</strong> "+esc(item.detail)+"</li>").join("")+"</ul><p>"+esc(report.disclaimer)+"</p>";
+  output.innerHTML="<strong>"+(report.blockers.length?"Not ready — "+report.blockers.length+" issue(s)":"Completeness checks passed — external approval still applies")+"</strong><ul>"+report.blockers.map(item=>"<li><strong>"+esc(item.label)+":</strong> "+esc(item.detail)+"</li>").join("")+"</ul><details><summary>View generated legal-pack draft</summary><pre style=\"white-space:pre-wrap\">"+esc(report.document_text||"")+"</pre></details><p>"+esc(report.disclaimer)+"</p>";
  }catch(error){output.textContent=error.message||"Could not complete the check."}
  finally{button.disabled=false}
 });
@@ -2817,7 +2828,7 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),
-  legal_operator_name:value("sLegalName").trim(),legal_contact_address:value("sLegalAddress").trim(),legal_review_approved:String($("sLegalApproved").checked),legal_template_version:value("sLegalVersion").trim(),legal_review_reference:value("sLegalReference").trim(),payment_provider_approved:String($("sProviderApproved").checked),payment_provider_name:value("sProviderName").trim(),payment_provider_reference:value("sProviderReference").trim(),free_route_equal_chance:String($("sFreeParity").checked),privacy_notice_ready:String($("sPrivacyReady").checked),complaints_process_ready:String($("sComplaintsReady").checked),player_protection_ready:String($("sProtectionReady").checked),prize_funding_confirmed:String($("sPrizeFunding").checked)};
+  legal_operator_name:value("sLegalName").trim(),legal_contact_address:value("sLegalAddress").trim(),legal_review_approved:String($("sLegalApproved").checked),legal_template_version:value("sLegalVersion").trim(),legal_review_reference:value("sLegalReference").trim(),payment_provider_approved:String($("sProviderApproved").checked),payment_provider_name:value("sProviderName").trim(),payment_provider_reference:value("sProviderReference").trim(),free_route_equal_chance:String($("sFreeParity").checked),privacy_notice_ready:String($("sPrivacyReady").checked),complaints_process_ready:String($("sComplaintsReady").checked),player_protection_ready:String($("sProtectionReady").checked),prize_funding_confirmed:String($("sPrizeFunding").checked),winner_terms:value("sWinnerTerms").trim(),refund_policy:value("sRefundPolicy").trim(),cancellation_policy:value("sCancellationPolicy").trim(),complaints_process:value("sComplaintsProcess").trim(),privacy_policy_url:value("sPrivacyUrl").trim()};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
@@ -3503,7 +3514,7 @@ export default {
           if (!data || !data.competition || typeof data.competition !== "object" || Array.isArray(data.competition)) return json({error:"Competition details are required."},400);
           const rows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
           const settings = Object.fromEntries((rows.results || []).map(row => [row.setting_key,row.setting_value]));
-          const operator = {legal_name:settings.legal_operator_name||"",contact_email:settings.support_email||"",contact_address:settings.legal_contact_address||""};
+          const operator = {legal_name:settings.legal_operator_name||"",contact_email:settings.support_email||"",contact_address:settings.legal_contact_address||"",winner_terms:settings.winner_terms||"",refund_policy:settings.refund_policy||"",cancellation_policy:settings.cancellation_policy||"",complaints_process:settings.complaints_process||"",privacy_policy_url:settings.privacy_policy_url||""};
           const approvals = {legal_review_approved:settings.legal_review_approved==="true",legal_template_version:settings.legal_template_version||"",legal_review_reference:settings.legal_review_reference||"",payment_provider_approved:settings.payment_provider_approved==="true",payment_provider_name:settings.payment_provider_name||"",payment_provider_reference:settings.payment_provider_reference||"",free_route_equal_chance:settings.free_route_equal_chance==="true",privacy_notice_ready:settings.privacy_notice_ready==="true",complaints_process_ready:settings.complaints_process_ready==="true",player_protection_ready:settings.player_protection_ready==="true",prize_funding_confirmed:settings.prize_funding_confirmed==="true"};
           return json(buildCompetitionCompliancePack(data.competition,operator,approvals));
         }
@@ -3634,7 +3645,7 @@ export default {
             if (!required.every(key => checklist[key] === true)) return json({error:"The launch checklist is incomplete. Save all nine confirmations before going live."},409);
             const complianceRows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
             const complianceSettings = Object.fromEntries((complianceRows.results || []).map(row => [row.setting_key,row.setting_value]));
-            const operator = {legal_name:complianceSettings.legal_operator_name||"",contact_email:complianceSettings.support_email||"",contact_address:complianceSettings.legal_contact_address||""};
+            const operator = {legal_name:complianceSettings.legal_operator_name||"",contact_email:complianceSettings.support_email||"",contact_address:complianceSettings.legal_contact_address||"",winner_terms:complianceSettings.winner_terms||"",refund_policy:complianceSettings.refund_policy||"",cancellation_policy:complianceSettings.cancellation_policy||"",complaints_process:complianceSettings.complaints_process||"",privacy_policy_url:complianceSettings.privacy_policy_url||""};
             const approvals = {legal_review_approved:complianceSettings.legal_review_approved==="true",legal_template_version:complianceSettings.legal_template_version||"",legal_review_reference:complianceSettings.legal_review_reference||"",payment_provider_approved:complianceSettings.payment_provider_approved==="true",payment_provider_name:complianceSettings.payment_provider_name||"",payment_provider_reference:complianceSettings.payment_provider_reference||"",free_route_equal_chance:complianceSettings.free_route_equal_chance==="true",privacy_notice_ready:complianceSettings.privacy_notice_ready==="true",complaints_process_ready:complianceSettings.complaints_process_ready==="true",player_protection_ready:complianceSettings.player_protection_ready==="true",prize_funding_confirmed:complianceSettings.prize_funding_confirmed==="true"};
             const liveComps = await env.DB.prepare("SELECT * FROM competitions WHERE status='live'").all();
             const blocked = (liveComps.results || []).map(comp => ({id:comp.id,report:buildCompetitionCompliancePack(comp,operator,approvals)})).filter(item => item.report.blockers.length);
@@ -3872,7 +3883,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed","winner_terms","refund_policy","cancellation_policy","complaints_process","privacy_policy_url"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
