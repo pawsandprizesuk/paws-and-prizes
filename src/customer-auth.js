@@ -129,9 +129,9 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
 
   if (method !== "POST") return response({ error: "Method not allowed." }, 405, { Allow: "GET, POST" });
   if (!sameOrigin(request)) return response({ error: "This request could not be verified. Refresh the page and try again." }, 403);
-  const length = Number(request.headers.get("Content-Length") || 0);
-  if (length > 20000) return response({ error: "The request is too large." }, 413);
-
+  if (!(request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
+    return response({ error: "A JSON request is required." }, 415);
+  }
   const limits = {
     "/api/customer/register": [5, 3600],
     "/api/customer/verification/resend": [3, 3600],
@@ -146,7 +146,10 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     return response({ error: "Too many attempts. Please wait and try again later." }, 429, { "Retry-After": String(windowSeconds) });
   }
 
-  const data = await request.json().catch(() => null);
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).length > 20000) return response({ error: "The request is too large." }, 413);
+  let data = null;
+  try { data = JSON.parse(rawBody); } catch {}
   if (!data || typeof data !== "object" || Array.isArray(data)) return response({ error: "Check the details and try again." }, 400);
 
   if (path === "/api/customer/register") {
