@@ -2718,6 +2718,7 @@ ul{padding:0;list-style:none}li{padding:13px 0;border-bottom:1px solid #eee;disp
 <div class="notice"><strong>Demo credits only.</strong> This balance has no cash value. It cannot be withdrawn, transferred or used for real purchases.</div>
 <p class="muted">Available fictional credit</p><div class="balance" id="balance">Loading…</div>
 <h2>Recent activity</h2><ul id="history"><li>Loading transactions…</li></ul>
+<h2>Your demo ticket orders</h2><ul id="orders"><li>Loading orders…</li></ul>
 <p class="muted">This private testing wallet is completely separate from real customer payments and business finances.</p>
 <button onclick="location.href='/test/shop'">Open demo shop</button> <button onclick="location.href='/'">Back to account</button>
 </main><script>
@@ -2731,6 +2732,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
   document.getElementById('balance').textContent=money(d.balance_pence);
   const rows=d.transactions||[];
   document.getElementById('history').innerHTML=rows.length?rows.map(t=>'<li><span><strong>'+esc(t.description)+'</strong><br><small>'+esc(t.created_at)+'</small></span><span class="amount">'+money(t.amount_pence)+'</span></li>').join(''):'<li>No activity yet.</li>';
+  const orderResponse=await fetch('/api/test/orders',{credentials:'same-origin',cache:'no-store'});
+  const orderData=await orderResponse.json();if(!orderResponse.ok)throw new Error(orderData.error||'Order history unavailable');
+  const orders=orderData.orders||[];
+  document.getElementById('orders').innerHTML=orders.length?orders.map(o=>'<li><span><strong>'+esc(o.competition_title)+'</strong><br><small>'+esc(o.order_reference)+' · '+esc(o.created_at)+'</small><br><small>Ticket numbers: '+esc((o.ticket_numbers||[]).join(', '))+'</small></span><span class="amount">'+money(o.amount_pence)+'</span></li>').join(''):'<li>No demo ticket orders yet.</li>';
  }catch(e){document.getElementById('balance').textContent='Unavailable';document.getElementById('history').textContent=e.message}
 })();
 </script></body></html>`;
@@ -2850,6 +2855,22 @@ export default {
         await ensureTables(env);const member=await testMember(request,env);
         if(!member)return Response.redirect(new URL("/",url.origin),302);
         return page(testWalletPage());
+      }
+
+      if(path==="/api/test/orders"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const orders=await env.DB.prepare(`
+          SELECT o.order_reference,o.competition_key,o.ticket_quantity,o.amount_pence,o.status,o.created_at,
+            GROUP_CONCAT(e.ticket_number, ',') AS ticket_numbers
+          FROM test_demo_orders o
+          LEFT JOIN test_demo_entries e ON e.order_reference=o.order_reference AND e.member_id=o.member_id
+          WHERE o.member_id=? GROUP BY o.id ORDER BY o.id DESC LIMIT 50
+        `).bind(member.id).all();
+        const competitionRows=await demoPublicCompetitions(env.DB);
+        const titles=new Map(competitionRows.map(c=>[c.competition_key,c.title]));
+        return json({mode:"private_test",is_real_money:false,orders:(orders.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
       }
 
       if(path==="/api/test/wallet"&&method==="GET"){
