@@ -2599,7 +2599,7 @@ function toDateInput(value){
 }
 function toLondonIso(value){
  if(!value)return "";
- const match=String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+ const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
  if(!match)return "";
  const parts=match.slice(1).map(Number),[year,month,day,hour,minute]=parts;
  const target=Date.UTC(year,month-1,day,hour,minute);
