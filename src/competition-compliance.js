@@ -13,6 +13,8 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
   const blockers = [];
   const warnings = [];
   const add = (code, label, detail) => blockers.push({ code, label, detail });
+  const money = value => "£" + (Number(value || 0)).toFixed(2);
+  const age = Number(c.minimum_age || 0);
 
   if (!text(c.title)) add("title", "Competition title", "Add the customer-facing competition title.");
   if (!text(c.description)) add("description", "Competition description", "Explain clearly what the customer is entering.");
@@ -24,14 +26,20 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
   if (validDate(c.start_date) && validDate(c.closing_date) && new Date(c.closing_date) <= new Date(c.start_date)) {
     add("date_order", "Competition dates", "The closing date and time must be after the opening date and time.");
   }
-  if (!text(c.draw_date)) add("draw_date", "Draw date and time", "Set and publish the planned draw date and time.");
-  if (Number(c.minimum_age || 0) < 18) add("minimum_age", "Minimum age", "Set the minimum age to 18 or higher.");
+  if (!validDate(c.draw_date)) add("draw_date", "Draw date and time", "Set and publish the planned draw date and time.");
+  if (!Number.isInteger(age) || age < 18) add("minimum_age", "Minimum age", "Set the minimum age to 18 or higher.");
   if (!text(c.eligible_territories)) add("eligible_territories", "Eligible territories", "Specify exactly where entrants may live.");
   if (!text(c.free_entry_method) || !text(c.free_entry_instructions)) {
     add("free_entry", "Free-entry route", "Configure the actual free-entry method and clear instructions. Do not publish a placeholder.");
   }
+  if (!text(c.draw_method)) add("draw_method", "Draw method", "Specify the actual approved, fair and auditable draw process.");
+  if (!text(o.winner_terms)) add("winner_terms", "Winner notification and prize payment", "Set the winner contact, verification and prize-payment timetable.");
+  if (!text(o.refund_policy)) add("refund_policy", "Refund policy", "Add the reviewed refund and payment-dispute policy.");
+  if (!text(o.cancellation_policy)) add("cancellation_policy", "Cancellation and technical-failure policy", "Add the reviewed cancellation and technical-failure procedure.");
+  if (!text(o.complaints_process)) add("complaints_process", "Complaints process", "Add the customer complaints route and expected response process.");
+  if (!text(o.privacy_policy_url)) add("privacy_policy", "Privacy notice", "Publish and link the approved privacy notice.");
   if (a.free_route_equal_chance !== true) add("equal_chance", "Equal chance and treatment", "Record review that valid free and paid entries receive the same chance and enter the same draw pool.");
-  if (!text(c.rules)) add("rules", "Competition terms", "Prepare competition-specific terms covering entry, closing, draw, winner and prize arrangements.");
+  if (!text(c.rules)) add("rules", "Competition-specific terms", "Add any competition-specific terms and special conditions.");
   if (!text(o.legal_name) || !text(o.contact_email) || !text(o.contact_address)) {
     add("operator_identity", "Operator identity and contact", "Configure the legal operator name, customer contact email and appropriate contact address.");
   }
@@ -47,28 +55,25 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
   if (a.prize_funding_confirmed !== true) {
     add("prize_funding", "Prize funding", "Confirm the full advertised prize is funded and ring-fenced before publication.");
   }
+
+  const sections = [
+    { title: "1. Promoter and contact details", body: [text(o.legal_name), text(o.contact_address), text(o.contact_email)].filter(Boolean).join("\n") || "[OPERATOR DETAILS REQUIRED]" },
+    { title: "2. Competition and advertised prize", body: [text(c.title), text(c.description), text(c.prize), Number(c.prize_value) > 0 ? "Total cash prize value: " + money(c.prize_value) : "[PRIZE VALUE REQUIRED]"].filter(Boolean).join("\n\n") },
+    { title: "3. Who can enter", body: "Minimum age: " + (age >= 18 ? age + "+" : "[MINIMUM AGE REQUIRED]") + "\nEligible territories: " + (text(c.eligible_territories) || "[ELIGIBLE TERRITORIES REQUIRED]") + "\nAdditional eligibility and exclusion conditions: [REVIEWED TERMS REQUIRED]" },
+    { title: "4. Paid entry and entry limits", body: "Maximum paid ticket allocation: " + (Number(c.ticket_quantity) || "[CAPACITY REQUIRED]") + "\nPrice per paid entry: " + money(c.ticket_price) + "\nPer-person entry limit: [OWNER MUST SPECIFY AND LEGALLY REVIEW]" },
+    { title: "5. Free entry route", body: [text(c.free_entry_method) || "[APPROVED FREE-ENTRY METHOD REQUIRED]", text(c.free_entry_instructions) || "[FULL FREE-ENTRY INSTRUCTIONS, ADDRESS AND DEADLINE REQUIRED]", "Valid free entries must receive the same chance of winning and be included in the same eligible draw pool as paid entries. The actual route and its prominence require legal review."].join("\n\n") },
+    { title: "6. Opening, closing and draw", body: "Opens: " + (text(c.start_date) || "[OPENING DATE REQUIRED]") + "\nCloses: " + (text(c.closing_date) || "[CLOSING DATE REQUIRED]") + "\nPlanned draw: " + (text(c.draw_date) || "[DRAW DATE REQUIRED]") + "\nDraw process: " + (text(c.draw_method) || "[APPROVED AUDITABLE DRAW METHOD REQUIRED]") },
+    { title: "7. Winner notification and prize payment", body: text(o.winner_terms) || "[WINNER CONTACT, VERIFICATION, RESPONSE DEADLINE AND PAYMENT TIMETABLE REQUIRED]" },
+    { title: "8. Refunds, cancellation and technical problems", body: "Refund policy: " + (text(o.refund_policy) || "[REVIEWED REFUND POLICY REQUIRED]") + "\nCancellation / technical failure: " + (text(o.cancellation_policy) || "[REVIEWED CANCELLATION POLICY REQUIRED]") + "\nThe advertised prize must not be reduced or the draw delayed solely because sales are lower than expected." },
+    { title: "9. Complaints and customer support", body: text(o.complaints_process) || "[COMPLAINTS CONTACT AND HANDLING PROCESS REQUIRED]" },
+    { title: "10. Privacy", body: text(o.privacy_policy_url) || "[APPROVED PRIVACY NOTICE URL REQUIRED]" },
+    { title: "11. Competition-specific terms", body: text(c.rules) || "[COMPETITION-SPECIFIC TERMS REQUIRED]" }
+  ];
+
   if (text(c.status).toLowerCase() === "live" && blockers.length) {
     warnings.push("Publication is blocked. A completed technical checklist is not legal approval.");
   }
-
-  const money = value => "£" + (Number(value || 0)).toFixed(2);
-  const sections = [
-    { title: "Competition", body: [text(c.title), text(c.description)].filter(Boolean).join("\n\n") },
-    { title: "Prize", body: text(c.prize) + (Number(c.prize_value) > 0 ? "\nTotal advertised cash prize: " + money(c.prize_value) : "") },
-    { title: "Entry details", body: [
-      Number.isFinite(Number(c.ticket_quantity)) ? "Maximum entries: " + Number(c.ticket_quantity) : "",
-      "Entry price: " + money(c.ticket_price),
-      text(c.start_date) ? "Opens: " + text(c.start_date) : "",
-      text(c.closing_date) ? "Closes: " + text(c.closing_date) : "",
-      text(c.draw_date) ? "Planned draw: " + text(c.draw_date) : "",
-      text(c.eligible_territories) ? "Eligible territories: " + text(c.eligible_territories) : "",
-      Number(c.minimum_age) >= 18 ? "Minimum age: " + Number(c.minimum_age) + "+" : ""
-    ].filter(Boolean).join("\n") },
-    { title: "Free entry", body: [text(c.free_entry_method), text(c.free_entry_instructions)].filter(Boolean).join("\n\n") },
-    { title: "Competition-specific terms supplied by owner", body: text(c.rules) },
-    { title: "Operator", body: [text(o.legal_name), text(o.contact_address), text(o.contact_email)].filter(Boolean).join("\n") }
-  ];
-
+  const documentText = sections.map(section => section.title + "\n" + section.body).join("\n\n");
   return {
     status: blockers.length ? "incomplete" : "awaiting_owner_approval",
     can_publish: false,
@@ -76,7 +81,8 @@ export function buildCompetitionCompliancePack(competition = {}, operator = {}, 
     blockers,
     warnings,
     sections,
-    disclaimer: "This is a preparation and completeness check, not legal advice or a certificate of compliance. Do not publish until a qualified reviewer has approved the actual terms and the business model, and all external approvals are evidenced."
+    document_text: documentText,
+    disclaimer: "DRAFT PREPARATION ONLY — This is not legal advice or a certificate of compliance. Placeholders must be completed. Do not publish until a qualified reviewer has approved the actual terms and business model, and all external approvals are evidenced."
   };
 }
 
