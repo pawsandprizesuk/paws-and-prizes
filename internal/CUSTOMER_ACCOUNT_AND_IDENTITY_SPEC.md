@@ -166,12 +166,13 @@ The first isolated live-authentication API milestone is now implemented on the d
 - Live passwords use a dedicated PBKDF2-HMAC-SHA-256 policy with 310,000 iterations. Authentication writes require a same-origin request and use endpoint-specific hashed-IP rate-limit buckets.
 - Live customer routes are isolated from all `test_*` tables and do not create a wallet, order, payment, ticket or prize record.
 
-Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER_REGISTRATION_ENABLED=true`. It also fails closed unless these Cloudflare Worker settings are present and valid:
+Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER_REGISTRATION_ENABLED=true` **and** records `CUSTOMER_POLICIES_APPROVED=true` only after final terms/privacy review. It also fails closed unless these Cloudflare Worker settings are present and valid:
 
 - Secret: `RESEND_API_KEY` — a restricted Resend sending key.
 - Variable: `CUSTOMER_EMAIL_FROM` — a sender on the verified Paws & Prizes domain.
 - Variable: `PUBLIC_SITE_URL` — the canonical HTTPS website origin.
 - Variable: `CUSTOMER_TERMS_VERSION` — the exact published terms version displayed at registration.
 - Variable: `CUSTOMER_PRIVACY_VERSION` — the exact published privacy notice version displayed at registration.
+- Variable: `CUSTOMER_POLICIES_APPROVED` — owner-controlled approval switch; leave false until legal/privacy review is complete.
 
 **Still not implemented:** customer-facing registration/login/verification/password-reset pages, customer order history, customer privacy-request UI/workflow, and complete browser/D1/provider end-to-end tests. No customer registration is enabled by default. Public competition sales, real payments and the overall launch gate remain disabled.
