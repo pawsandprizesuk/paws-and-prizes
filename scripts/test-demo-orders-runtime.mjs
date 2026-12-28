@@ -94,7 +94,35 @@ try {
   assert.equal(customerTotals.tickets,first.entries,"Customer ticket counters must reconcile to successful ticket allocations.");
   assert.equal(customerTotals.spend,first.order_revenue,"Customer spend must reconcile to successful order revenue.");
 
-  console.log("Demo order runtime integration passed: isolated SQLite schema, successful order/ticket allocation, unique ticket numbers, revenue reconciliation and duplicate-tick idempotency.");
+  // A sold-out competition must close and wait. It must not select a main-draw
+  // winner until the explicit owner control is used.
+  await db.prepare(`INSERT INTO pp_demo_competitions
+    (competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json)
+    VALUES(?,?,?,?,?,?,?,?,?)`)
+    .bind("soldout-test-comp","Owner draw approval test","£5 cash",5,1,1,"owner_approved_demo",
+      "2026-12-28T11:00:00.000Z",JSON.stringify({totalPrizeCost:5})).run();
+  const beforeSoldout=JSON.parse((await db.prepare("SELECT state_json FROM pp_demo_state WHERE id=1").first()).state_json);
+  Date.now=()=>fixedNow+3600000;
+  await demoTick(db,"manual",beforeSoldout);
+  const soldout=await db.prepare("SELECT status,ticket_limit,(SELECT COUNT(*) FROM pp_demo_entries WHERE competition_key=?) AS sold FROM pp_demo_competitions WHERE competition_key=?")
+    .bind("soldout-test-comp","soldout-test-comp").first();
+  assert.equal(soldout.sold,1,"The tiny test competition should sell out during the synthetic cycle.");
+  assert.equal(soldout.status,"closed_awaiting_draw","A sold-out competition must close and wait for owner approval.");
+  assert.equal(await db.prepare("SELECT COUNT(*) AS total FROM pp_demo_winners WHERE competition_key='soldout-test-comp'").first().then(x=>x.total),0,
+    "The simulator must never draw a main winner automatically on sell-out.");
+
+  await demoControl(db,"draw_winner",{competition_key:"soldout-test-comp"});
+  const completed=await db.prepare("SELECT status FROM pp_demo_competitions WHERE competition_key='soldout-test-comp'").first();
+  const winnerCount=await db.prepare("SELECT COUNT(*) AS total FROM pp_demo_winners WHERE competition_key='soldout-test-comp'").first();
+  assert.equal(completed.status,"completed_demo","Owner-authorised draw should complete the competition.");
+  assert.equal(winnerCount.total,1,"Owner-authorised draw should record exactly one main winner.");
+  await assert.rejects(
+    () => demoControl(db,"draw_winner",{competition_key:"soldout-test-comp"}),
+    /not waiting for an owner-authorised draw/,
+    "A completed competition must not be drawn twice."
+  );
+
+  console.log("Demo runtime integration passed: order/ticket reconciliation, unique tickets, duplicate-tick idempotency, sold-out closure, no automatic draw, explicit owner draw and duplicate-draw protection.");
 } finally {
   Date.now=originalNow;
   db.close();
