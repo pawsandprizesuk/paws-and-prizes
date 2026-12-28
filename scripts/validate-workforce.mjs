@@ -173,7 +173,7 @@ assert.deepEqual(wrangler.triggers?.crons, ["0 * * * *"], "The demo must advance
 
 const complianceSample = {
   title:"Starter cash competition",description:"A cash prize competition sample.",
-  prize:"1 x £100",prize_value:100,ticket_quantity:200,ticket_price:0.99,
+  prize:"1 x £100",prize_value:100,ticket_quantity:200,ticket_price:0.99,entry_limit_per_person:10,
   start_date:"2027-01-01T10:00",closing_date:"2027-01-10T20:00",draw_date:"2027-01-10T20:30",
   minimum_age:18,eligible_territories:"Great Britain",free_entry_method:"Postal entry",
   free_entry_instructions:"Use the approved postal instructions and address.",draw_method:"Auditable random draw using the approved process.",rules:"Competition-specific terms and conditions."
