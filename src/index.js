@@ -2612,6 +2612,7 @@ updateCompetitionPricingAdvice();
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const id=value("compId");
+ const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
  const data={
   title:value("cTitle").trim(),theme:value("cTheme"),description:value("cDescription"),
   prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
@@ -2623,7 +2624,6 @@ $("compForm").addEventListener("submit",async e=>{
   average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0)
  };
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
- const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
  if(data.status==="live"){
   const missing=[];
   if(!data.title)missing.push("competition title");
