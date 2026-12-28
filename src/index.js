@@ -3900,6 +3900,7 @@ export default {
             } catch (error) {
               const message=String(error?.message||error);
               if (message.includes("ENTRY_LIMIT_REACHED")) return json({error:"The entrant has reached the per-person entry limit."},409);
+              if (message.includes("DRAW_LOCKED")) return json({error:"The draw has been locked; this postal entry cannot be allocated."},409);
               if (message.includes("UNIQUE constraint failed") && attempt<3) continue;
               return json({error:"The postal entry could not be allocated safely. No ticket was issued; please retry or investigate."},409);
             }
