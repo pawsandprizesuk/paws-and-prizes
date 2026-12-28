@@ -2331,7 +2331,7 @@ function generateCashPrizeMix(){
  amounts[0]+=budget-amounts.reduce((sum,amount)=>sum+amount,0);
  const grouped=new Map();
  amounts.forEach(amount=>{if(amount>0)grouped.set(amount,(grouped.get(amount)||0)+1);});
- $("cCashTiers").value=[...grouped.entries()].sort((a,b)=>b[0]-a[0]).map(([amount,winners])=>winners+" x £"+amount).join("\\n");
+ $("cCashTiers").value=[...grouped.entries()].sort((a,b)=>b[0]-a[0]).map(([amount,winners])=>winners+" x £"+amount).join("\n");
  autoPrizeMixEnabled=true;
  updateCashPrizeTierTotal();
  $("cashTierSummary").textContent=$("cashTierSummary").textContent+" · Automatically updates when budget or ticket quantity changes; edit a tier to take manual control.";
