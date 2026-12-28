@@ -4063,7 +4063,10 @@ export default {
             const previous = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
             if (!previous) return json({ error: "Competition not found." }, 404);
             const currentMode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
-            if (currentMode?.setting_value === "live" && previous.status === "live") return json({error:"Published competition details are locked. Duplicate the competition to prepare a new draft and keep the published terms unchanged."},409);
+            if (currentMode?.setting_value === "live" && previous.status === "live") {
+              const materialChanged = FIELDS.some(field => field !== "status" && field !== "tickets_sold" && field in data && String(data[field] ?? "") !== String(previous[field] ?? ""));
+              if (data.status !== "closed" || materialChanged) return json({error:"Published competition terms are locked. You may close the competition without changing its terms, or duplicate it to prepare a new draft."},409);
+            }
             let publicationReport = null;
             if (data.status === "live") {
               const candidate = {...previous,...data};
