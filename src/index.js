@@ -338,6 +338,28 @@ async function initializeTables(env) {
   }
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_accounts (
+      member_id INTEGER PRIMARY KEY REFERENCES test_members(id) ON DELETE CASCADE,
+      balance_pence INTEGER NOT NULL DEFAULT 0 CHECK(balance_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      transaction_type TEXT NOT NULL CHECK(transaction_type IN ('demo_credit','demo_debit','demo_refund')),
+      amount_pence INTEGER NOT NULL CHECK(amount_pence > 0),
+      balance_after_pence INTEGER NOT NULL CHECK(balance_after_pence >= 0),
+      description TEXT NOT NULL,
+      reference_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_wallet_transactions_member_date ON test_wallet_transactions(member_id,created_at DESC,id DESC)").run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS test_pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -2653,6 +2675,41 @@ $("exportFinance").addEventListener("click",()=>{
 </script></body></html>`;
 }
 
+
+function testWalletPage() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paws &amp; Prizes | Test Wallet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#fffdf6;color:#242424;font:16px Arial,sans-serif}
+main{max-width:620px;margin:30px auto;background:#fff;border:1px solid #eadcae;border-radius:18px;padding:24px}
+h1{margin-top:0}.notice{padding:12px;border-radius:10px;background:#fff4c9;color:#624b08;line-height:1.45}
+.balance{font-size:38px;font-weight:800;margin:18px 0}.muted{color:#666;font-size:14px}
+ul{padding:0;list-style:none}li{padding:13px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:16px}
+.amount{font-weight:700;white-space:nowrap}button{padding:11px 15px;border:0;border-radius:9px;background:#f2cf58;font-weight:700}
+</style></head><body><main>
+<p>🐾 PAWS &amp; PRIZES · PRIVATE TEST</p><h1>Your pretend wallet</h1>
+<div class="notice"><strong>Demo credits only.</strong> This balance has no cash value. It cannot be withdrawn, transferred or used for real purchases.</div>
+<p class="muted">Available fictional credit</p><div class="balance" id="balance">Loading…</div>
+<h2>Recent activity</h2><ul id="history"><li>Loading transactions…</li></ul>
+<p class="muted">This private testing wallet is completely separate from real customer payments and business finances.</p>
+<button onclick="location.href='/'">Back to account</button>
+</main><script>
+const money=p=>'£'+(Number(p||0)/100).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+(async()=>{
+ try{
+  const r=await fetch('/api/test/wallet',{credentials:'same-origin',cache:'no-store'});
+  if(r.status===401){location.replace('/');return}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Wallet unavailable');
+  document.getElementById('balance').textContent=money(d.balance_pence);
+  const rows=d.transactions||[];
+  document.getElementById('history').innerHTML=rows.length?rows.map(t=>'<li><span><strong>'+esc(t.description)+'</strong><br><small>'+esc(t.created_at)+'</small></span><span class="amount">'+money(t.amount_pence)+'</span></li>').join(''):'<li>No activity yet.</li>';
+ }catch(e){document.getElementById('balance').textContent='Unavailable';document.getElementById('history').textContent=e.message}
+})();
+</script></body></html>`;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -2676,7 +2733,10 @@ export default {
         const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
         const hash=await passwordDigest(password,salt);
         const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
-        const token=await newTestSession(env,result.meta.last_row_id);
+        const memberId=Number(result.meta.last_row_id);
+        await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(memberId).run();
+        await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_credit',10000,10000,'Welcome test credits — fictional value only','welcome-test-credit-'||?)").bind(memberId,memberId).run();
+        const token=await newTestSession(env,memberId);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
 
@@ -2704,6 +2764,22 @@ export default {
         if(!member)return json({authenticated:false},401);
         const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
         return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/test/wallet"&&method==="GET"){
+        if(!env.DB)return page("Private testing is unavailable.",503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/",url.origin),302);
+        return page(testWalletPage());
+      }
+
+      if(path==="/api/test/wallet"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const history=await env.DB.prepare("SELECT id,transaction_type,amount_pence,balance_after_pence,description,created_at FROM test_wallet_transactions WHERE member_id=? ORDER BY id DESC LIMIT 50").bind(member.id).all();
+        return json({mode:"private_test",currency:"GBP",is_real_money:false,balance_pence:Number(account?.balance_pence||0),transactions:history.results||[]});
       }
 
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
