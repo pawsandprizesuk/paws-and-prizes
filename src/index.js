@@ -2400,8 +2400,8 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
   if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
-  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
-  if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 50% sales");
+  const planningSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetSurplus=Math.min(.90,Math.max(0,Number(value("cTargetMargin")||0)/100)),safetySold=Math.floor(data.ticket_quantity*planningSales),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  if(safetyProfit<safetyRevenue*targetSurplus)missing.push("a prize budget that meets your desired net surplus at "+Math.round(planningSales*100)+"% planned sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
   if(data.tickets_sold>data.ticket_quantity)missing.push("tickets sold not exceeding ticket quantity");
