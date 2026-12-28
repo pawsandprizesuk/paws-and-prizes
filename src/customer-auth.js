@@ -106,13 +106,18 @@ async function sendAction(env, { customer, token, kind, origin }) {
 
 export async function handleCustomerAuth(request, env, path, method, ensureTables) {
   const routes = new Set([
-    "/api/customer/register", "/api/customer/verify-email", "/api/customer/verification/resend",
+    "/api/customer/config", "/api/customer/register", "/api/customer/verify-email", "/api/customer/verification/resend",
     "/api/customer/login", "/api/customer/logout", "/api/customer/me",
     "/api/customer/password/forgot", "/api/customer/password/reset"
   ]);
   if (!routes.has(path)) return null;
   if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
   await ensureTables(env);
+
+  if (method === "GET" && path === "/api/customer/config") {
+    const enabled = env.CUSTOMER_REGISTRATION_ENABLED === "true" && env.CUSTOMER_POLICIES_APPROVED === "true" && Boolean(emailConfiguration(env)) && Boolean(env.CUSTOMER_TERMS_VERSION) && Boolean(env.CUSTOMER_PRIVACY_VERSION);
+    return response({ registration_enabled: enabled, terms_version: String(env.CUSTOMER_TERMS_VERSION || ""), privacy_version: String(env.CUSTOMER_PRIVACY_VERSION || ""), terms_url: "/terms.html", privacy_url: "/privacy.html" });
+  }
 
   if (method === "GET" && path === "/api/customer/me") {
     const customer = await customerFromSession(request, env);
@@ -146,7 +151,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
   if (!data || typeof data !== "object" || Array.isArray(data)) return response({ error: "Check the details and try again." }, 400);
 
   if (path === "/api/customer/register") {
-    if (env.CUSTOMER_REGISTRATION_ENABLED !== "true") return response({ error: "Customer registration is not enabled yet." }, 503);
+    if (env.CUSTOMER_REGISTRATION_ENABLED !== "true" || env.CUSTOMER_POLICIES_APPROVED !== "true") return response({ error: "Customer registration is not enabled yet." }, 503);
     const origin = emailConfiguration(env);
     if (!origin || !env.CUSTOMER_TERMS_VERSION || !env.CUSTOMER_PRIVACY_VERSION) {
       return response({ error: "Customer registration is not available yet. Email and approved customer policy settings must be configured first." }, 503);
