@@ -35,6 +35,13 @@ const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.u
 const registerSource = readFileSync(new URL("../register.html", import.meta.url), "utf8");
 const loginSource = readFileSync(new URL("../login.html", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+const accountSource = readFileSync(new URL("../account.html", import.meta.url), "utf8");
+const privateCheckoutStart = indexSource.indexOf('if(path==="/api/test/competitions"');
+const privateCheckoutEnd = indexSource.indexOf('if(path==="/api/test/pets"', privateCheckoutStart);
+const privateCheckoutBlock = indexSource.slice(privateCheckoutStart, privateCheckoutEnd);
+assert.ok(privateCheckoutStart>=0 && privateCheckoutEnd>privateCheckoutStart && privateCheckoutBlock.includes("test_order_tickets") && privateCheckoutBlock.includes("test_wallet_ledger") && privateCheckoutBlock.includes("await env.DB.batch(statements)") && privateCheckoutBlock.includes('mode?.setting_value==="live"') && !privateCheckoutBlock.includes("competition_entries") && !privateCheckoutBlock.includes("customer_orders"), "Private practice checkout must use only isolated test orders, tickets and wallet records, and must be disabled in public live mode.");
+assert.ok(accountSource.includes("/api/test/competitions") && accountSource.includes("/api/test/orders") && accountSource.includes("Practice orders &amp; tickets") && accountSource.includes("practiceShop"), "The private tester account must expose practice competitions, checkout and allocated ticket history.");
+for (const match of accountSource.matchAll(/<script(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)) new Function(match[1]);
 assert.ok(registerSource.includes('"/test/register"+location.search') && loginSource.includes('href="/test/register"') && indexSource.includes("data?.invite_token") && indexSource.includes("await testTokenHash(inviteToken)"), "Private tester registration links must use the Worker’s single-use, email-bound invitation token flow.");
 assert.ok(demoSource.includes("targetProfitMarginPercent=15") && demoSource.includes("forecasts[1].margin>=15"), "Generated and edited demo competitions must use the same realistic 15% planning margin as the main creator.");
 assert.ok(demoSource.includes("operatingRows.results||[]") && demoSource.includes("cumulativeOperatingCosts") && demoSource.includes("s.operatingCosts=cumulativeOperatingCosts") && demoSource.includes("COUNT(e.id) AS tickets_sold"), "Cumulative operating costs must reconcile from persisted demo ticket entries so interrupted/retried cycles cannot lose or double-count costs.");
