@@ -74,4 +74,25 @@ assert.ok(worker.includes('path === "/api/demo-competitions" && method === "GET"
 assert.ok(worker.includes('const PLATFORM_LAUNCH_READY = false'),
   "Public launch must remain locked during private practice testing.");
 
+const calculatorKeys = [
+  "default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate",
+  "default_comp_order_fee","default_comp_average_order","default_comp_paw_rate",
+  "default_comp_target_sales","default_comp_target_margin"
+];
+for (const key of calculatorKeys) assert.ok(worker.includes(key), "Saved calculator default missing: " + key);
+assert.ok(worker.includes('id="sDefaultAds"') && worker.includes('id="sDefaultOperating"') &&
+  worker.includes('id="sDefaultTargetSurplus"'),
+  "Owner settings must expose saved advertising, operating and target-surplus assumptions.");
+assert.ok(worker.includes('id="cMarketing" type="hidden"') &&
+  worker.includes('default_comp_marketing_cost??0'),
+  "Organic promotion must default to zero and paid advertising must come from saved owner settings.");
+assert.ok(worker.includes('default_comp_target_margin??0') &&
+  worker.includes('default_comp_average_order??2'),
+  "New competition planning defaults must use zero target surplus and two tickets per order unless the owner changes them.");
+assert.ok(worker.includes('(revenue-fees-marketing-operating-extra)*(1-pawRate)') &&
+  worker.includes('revenue-prizeCost-fees-marketing-operating'),
+  "Paid advertising must be included in prize affordability and profit forecasts.");
+assert.ok(worker.includes('"default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate"'),
+  "Owner settings API must allow saved calculator defaults.");
+
 console.log("Private practice contract checks passed: invitations, fictional wallets, isolated checkout, ticket allocation, owner controls, simulator safety and robot audit trail.");
