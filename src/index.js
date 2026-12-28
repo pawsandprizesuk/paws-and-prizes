@@ -1504,6 +1504,15 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label for="sCorpTaxReserve">Corporation tax planning rate (%)</label><input id="sCorpTaxReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
    <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
+   <div class="field full"><h3>Competition calculator defaults</h3><p class="small">Saved business defaults for new competitions. You can still adjust each competition's figures.</p></div>
+   <div class="field"><label for="sDefaultAds">Optional paid advertising (£)</label><input id="sDefaultAds" type="number" min="0" step=".01" value="0"></div>
+   <div class="field"><label for="sDefaultOperating">Other operating costs (£)</label><input id="sDefaultOperating" type="number" min="0" step=".01" value="0"></div>
+   <div class="field"><label for="sDefaultFeeRate">Estimated payment fee (%)</label><input id="sDefaultFeeRate" type="number" min="0" max="99.99" step=".01" value="1.5"></div>
+   <div class="field"><label for="sDefaultOrderFee">Estimated fixed fee per order (£)</label><input id="sDefaultOrderFee" type="number" min="0" step=".01" value=".20"></div>
+   <div class="field"><label for="sDefaultAverageOrder">Average tickets per order</label><input id="sDefaultAverageOrder" type="number" min="1" step="1" value="2"></div>
+   <div class="field"><label for="sDefaultPawRate">Paw Fund contribution (%)</label><input id="sDefaultPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
+   <div class="field"><label for="sDefaultTargetSales">Target sales for suggested price (%)</label><input id="sDefaultTargetSales" type="number" min="1" max="100" step="1" value="50"></div>
+   <div class="field"><label for="sDefaultTargetMargin">Target surplus (%)</label><input id="sDefaultTargetMargin" type="number" min="0" max="99" step=".5" value="0"></div>
    <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
@@ -1925,6 +1934,14 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
+ $("sDefaultAds").value=ownerSettings.default_comp_marketing_cost??"0";
+ $("sDefaultOperating").value=ownerSettings.default_comp_operating_cost??"0";
+ $("sDefaultFeeRate").value=ownerSettings.default_comp_fee_rate??"1.5";
+ $("sDefaultOrderFee").value=ownerSettings.default_comp_order_fee??"0.20";
+ $("sDefaultAverageOrder").value=ownerSettings.default_comp_average_order??"2";
+ $("sDefaultPawRate").value=ownerSettings.default_comp_paw_rate??"5";
+ $("sDefaultTargetSales").value=ownerSettings.default_comp_target_sales??"50";
+ $("sDefaultTargetMargin").value=ownerSettings.default_comp_target_margin??"0";
  $("sNotes").value=ownerSettings.internal_notes||"";
 }
 const PLAN_GROUPS=[
@@ -2197,7 +2214,16 @@ function openComp(c,duplicate=false){
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
  const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cPrizeBudget").value=Math.floor(num(c?.prize_value));autoPrizeMixEnabled=false;$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
- $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
+ $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);
+ $("cMarketing").value=ownerSettings.default_comp_marketing_cost??"0";
+ $("cOperating").value=ownerSettings.default_comp_operating_cost??"0";
+ $("cFeeRate").value=ownerSettings.default_comp_fee_rate??"1.5";
+ $("cOrderFee").value=ownerSettings.default_comp_order_fee??"0.20";
+ $("cAverageOrder").value=ownerSettings.default_comp_average_order??"2";
+ $("cPawRate").value=ownerSettings.default_comp_paw_rate??"5";
+ $("cTargetSales").value=ownerSettings.default_comp_target_sales??"50";
+ $("cTargetMargin").value=ownerSettings.default_comp_target_margin??"0";
+ $("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
@@ -2510,7 +2536,7 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes")};
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),default_comp_marketing_cost:value("sDefaultAds"),default_comp_operating_cost:value("sDefaultOperating"),default_comp_fee_rate:value("sDefaultFeeRate"),default_comp_order_fee:value("sDefaultOrderFee"),default_comp_average_order:value("sDefaultAverageOrder"),default_comp_paw_rate:value("sDefaultPawRate"),default_comp_target_sales:value("sDefaultTargetSales"),default_comp_target_margin:value("sDefaultTargetMargin"),internal_notes:value("sNotes")};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
  catch(err){setMessage("settingsMessage",err.message)}finally{button.disabled=false}
@@ -3324,7 +3350,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate","default_comp_order_fee","default_comp_average_order","default_comp_paw_rate","default_comp_target_sales","default_comp_target_margin","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
@@ -3335,7 +3361,9 @@ export default {
             const entries = Object.entries(data);
             if (!entries.length || entries.some(([key,value])=>!allowed.has(key)||typeof value!=="string"||value.length>5000)) return json({error:"Check the owner settings fields."},400);
             const fund=Number(data.paw_fund_percent), reserveKeys=["vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent"], reserves=reserveKeys.map(k=>Number(data[k]??0)), price=Number(data.default_ticket_price), quantity=Number(data.default_ticket_quantity);
-            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter a valid business name, support email, Paw Fund percentage and competition defaults."},400);
+            const calculatorKeys=["default_comp_marketing_cost","default_comp_operating_cost","default_comp_fee_rate","default_comp_order_fee","default_comp_average_order","default_comp_paw_rate","default_comp_target_sales","default_comp_target_margin"];
+            const calculatorValues=calculatorKeys.map(k=>Number(data[k]??({default_comp_fee_rate:1.5,default_comp_average_order:2,default_comp_paw_rate:5,default_comp_target_sales:50}[k]??0)));
+            if (!Number.isFinite(fund)||fund<0||fund>100||reserves.some(n=>!Number.isFinite(n)||n<0||n>100)||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<1||calculatorValues.some((n,i)=>!Number.isFinite(n)||n<0||((i===2||i===5)&&n>100)||(i===2&&n>=100)||(i===4&&!Number.isInteger(n))||(i===6&&(n<1||n>100))||(i===7&&n>=100))||!data.business_name?.trim()||data.business_name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.support_email)) return json({error:"Enter valid business details and calculator defaults. Payment fee and target surplus must be under 100%; target sales must be 1–100%."},400);
             for (const [key,value] of entries) await env.DB.prepare("INSERT INTO owner_settings (setting_key,setting_value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
             await logActivity(env,"Owner settings updated",entries.length+" setting(s) changed");
             return json({ok:true,updated:entries.length});
