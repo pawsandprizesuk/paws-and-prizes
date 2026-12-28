@@ -4506,5 +4506,7 @@ export default {
       return;
     }
     await demoScheduledTick(env.DB);
+    // Keep short-lived hashed customer-auth throttle buckets from accumulating indefinitely.
+    try { await env.DB.prepare("DELETE FROM customer_auth_rate_limits WHERE window_start < ?").bind(Math.floor(Date.now()/1000)-86400).run(); } catch {}
   }
 };
