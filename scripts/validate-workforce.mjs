@@ -197,5 +197,6 @@ assert.ok(incompleteCompliance.blockers.some(item=>item.code==="legal_review"),"
 assert.ok(indexSource.includes("/api/admin/competitions/compliance-preview") && indexSource.includes("buildCompetitionCompliancePack"),"Admin must use the server-side compliance preflight.");
 assert.ok(indexSource.includes("free_entry_instructions") && indexSource.includes("cFreeInstructions") && indexSource.includes("sLegalApproved") && indexSource.includes("sProviderApproved"),"Admin must collect competition free-entry details and owner approval evidence.");
 assert.ok(indexSource.includes("blocked_competitions") && indexSource.includes("Public launch blocked"),"Public launch must be blocked when a live competition's compliance record is incomplete.");
+assert.ok(indexSource.includes("publicCompetitionComplianceReport") && indexSource.includes("Published competition terms are locked") && indexSource.includes("legal_pack_published_at"),"Public competition publication must be checked, frozen and protected from silent term edits.");
 
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
