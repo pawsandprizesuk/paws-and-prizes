@@ -673,6 +673,7 @@ function privateTesterAdminPage() {
 <style>*{box-sizing:border-box}body{margin:0;padding:20px;background:#07182d;color:#eef8ff;font:15px/1.5 Arial,sans-serif}main{max-width:1100px;margin:20px auto}.panel{background:#102e4d;border:1px solid #285f86;border-radius:16px;padding:20px;margin:14px 0}h1{margin:4px 0 12px}.muted{color:#a9c2da}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.stat{background:#081b31;border:1px solid #285f86;border-radius:12px;padding:14px}.stat b{display:block;font-size:25px;color:#72d8ff}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #285f86;vertical-align:top}th{color:#72d8ff}button,a{display:inline-block;padding:10px 14px;border:0;border-radius:9px;background:#247eaa;color:white;text-decoration:none;font-weight:700;cursor:pointer}.scroll{overflow:auto}small{color:#a9c2da}@media(max-width:650px){body{padding:12px}td,th{font-size:13px;padding:8px 6px}}</style></head><body><main>
 <a href="/admin">← Admin HQ</a><section class="panel"><p class="muted">PRIVATE FAMILY TESTING · OWNER VIEW</p><h1>Tester activity</h1><p class="muted">This page shows fictional-money test activity only. It does not show or change live customer orders, payments or business finances.</p><div class="stats"><div class="stat"><span class="muted">Tester accounts</span><b id="members">—</b></div><div class="stat"><span class="muted">Demo orders</span><b id="orders">—</b></div><div class="stat"><span class="muted">Demo tickets</span><b id="tickets">—</b></div><div class="stat"><span class="muted">Fictional credits spent</span><b id="spent">—</b></div></div></section>
 <section class="panel"><h2>Invite a family tester</h2><p class="muted">Each link works once and expires after your chosen number of days. Copy it when created and send it privately.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px">Name / note<input id="inviteLabel" maxlength="80" value="Family tester" style="display:block;width:100%;padding:10px;margin-top:5px"></label><label>Expires after<select id="inviteDays" style="display:block;padding:11px;margin-top:5px"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><button id="createInvite" type="button">Create invite link</button></div><p id="inviteStatus" class="muted" aria-live="polite"></p><div id="newInvite" hidden><input id="inviteUrl" readonly style="width:100%;padding:11px;background:#081b31;color:#fff;border:1px solid #285f86;border-radius:8px"><button id="copyInvite" type="button">Copy invite link</button></div><h3>Existing invitations</h3><div id="inviteList" class="muted">Loading invitations…</div></section>
+<section class="panel"><h2>Tester accounts</h2><p class="muted">Suspend access temporarily or reactivate an invited tester. Suspended testers cannot sign in or use the private shop; their demo history is kept.</p><p id="memberStatus" class="muted" aria-live="polite">Loading tester accounts…</p><div class="scroll"><table><thead><tr><th>Tester</th><th>Status</th><th>Demo credits left</th><th>Orders</th><th>Last sign-in</th><th>Access</th></tr></thead><tbody id="memberRows"></tbody></table></div></section>
 <section class="panel"><h2>Latest tester purchases</h2><p id="status" class="muted">Loading private test activity…</p><div class="scroll"><table><thead><tr><th>Tester</th><th>Competition</th><th>Order / tickets</th><th>Spent</th><th>Date</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <script>const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cash=p=>'£'+(Number(p||0)/100).toFixed(2);
 async function loadInvites(){const box=document.getElementById('inviteList');try{const r=await fetch('/api/admin/private-test/invites',{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load invitations');box.innerHTML=d.invites.length?d.invites.map(i=>'<div style="padding:10px 0;border-bottom:1px solid #285f86"><strong>'+esc(i.label)+'</strong> · '+(i.revoked_at?'Revoked':Number(i.expires_at)*1000<Date.now()?'Expired':Number(i.uses)>=Number(i.max_uses)?'Used':'Ready')+' · '+esc(i.uses)+'/'+esc(i.max_uses)+' used <small>· Expires '+new Date(i.expires_at*1000).toLocaleString()+'</small>'+(i.revoked_at||Number(i.uses)>=Number(i.max_uses)||Number(i.expires_at)*1000<Date.now()?'':' <button type="button" onclick="revokeInvite('+Number(i.id)+')">Revoke</button>')+'</div>').join(''):'No invitations created yet.'}catch(e){box.textContent=e.message}}
@@ -680,7 +681,22 @@ async function revokeInvite(id){if(!confirm('Revoke this invitation?'))return;co
 document.getElementById('createInvite').addEventListener('click',async()=>{const status=document.getElementById('inviteStatus'),btn=document.getElementById('createInvite');btn.disabled=true;try{const r=await fetch('/api/admin/private-test/invites',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:document.getElementById('inviteLabel').value,valid_days:Number(document.getElementById('inviteDays').value)})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not create invitation');document.getElementById('inviteUrl').value=location.origin+d.invite.registration_url;document.getElementById('newInvite').hidden=false;status.textContent='One-use invitation created. Copy and send it privately.';loadInvites()}catch(e){status.textContent=e.message}finally{btn.disabled=false}});
 document.getElementById('copyInvite').addEventListener('click',async()=>{const field=document.getElementById('inviteUrl');try{await navigator.clipboard.writeText(field.value);document.getElementById('inviteStatus').textContent='Invitation link copied.'}catch(e){field.select();document.getElementById('inviteStatus').textContent='Select and copy the link above.'}});
 loadInvites();
-(async()=>{try{const r=await fetch('/api/admin/private-test/activity',{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load tester activity');document.getElementById('members').textContent=d.summary.members;document.getElementById('orders').textContent=d.summary.orders;document.getElementById('tickets').textContent=d.summary.tickets;document.getElementById('spent').textContent=cash(d.summary.spent_pence);const rows=d.orders||[];document.getElementById('rows').innerHTML=rows.length?rows.map(o=>'<tr><td><strong>'+esc(o.display_name)+'</strong><br><small>'+esc(o.email)+'</small></td><td>'+esc(o.competition_title)+'</td><td><strong>'+esc(o.order_reference)+'</strong><br><small>Tickets: '+esc(o.ticket_numbers.join(', '))+'</small></td><td>'+cash(o.amount_pence)+'</td><td>'+esc(o.created_at)+'</td></tr>').join(''):'<tr><td colspan="5">No private tester purchases yet.</td></tr>';document.getElementById('status').textContent='Showing the latest '+rows.length+' private demo order(s).'}catch(e){document.getElementById('status').textContent=e.message}})();</script></main></body></html>`;
+async function loadActivity(){
+ const r=await fetch('/api/admin/private-test/activity',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+ if(!r.ok)throw new Error(d.error||'Could not load tester activity');
+ document.getElementById('members').textContent=d.summary.members;document.getElementById('orders').textContent=d.summary.orders;document.getElementById('tickets').textContent=d.summary.tickets;document.getElementById('spent').textContent=cash(d.summary.spent_pence);
+ const members=d.members||[];
+ document.getElementById('memberRows').innerHTML=members.length?members.map(m=>'<tr><td><strong>'+esc(m.display_name)+'</strong><br><small>'+esc(m.email)+'</small></td><td>'+esc(m.status)+'</td><td>'+cash(m.balance_pence)+'</td><td>'+esc(m.orders)+'</td><td>'+esc(m.last_login_at||'Not signed in yet')+'</td><td><button type="button" onclick="setTesterStatus('+Number(m.id)+',\''+(m.status==='active'?'disabled':'active')+'\')">'+(m.status==='active'?'Suspend':'Reactivate')+'</button></td></tr>').join(''):'<tr><td colspan="6">No tester accounts yet.</td></tr>';
+ document.getElementById('memberStatus').textContent='Showing '+members.length+' private tester account(s).';
+ const rows=d.orders||[];document.getElementById('rows').innerHTML=rows.length?rows.map(o=>'<tr><td><strong>'+esc(o.display_name)+'</strong><br><small>'+esc(o.email)+'</small></td><td>'+esc(o.competition_title)+'</td><td><strong>'+esc(o.order_reference)+'</strong><br><small>Tickets: '+esc(o.ticket_numbers.join(', '))+'</small></td><td>'+cash(o.amount_pence)+'</td><td>'+esc(o.created_at)+'</td></tr>').join(''):'<tr><td colspan="5">No private tester purchases yet.</td></tr>';
+ document.getElementById('status').textContent='Showing the latest '+rows.length+' private demo order(s).';
+}
+async function setTesterStatus(id,status){
+ const action=status==='disabled'?'suspend this tester':'reactivate this tester';
+ if(!confirm('Are you sure you want to '+action+'?'))return;
+ try{const r=await fetch('/api/admin/private-test/members/'+id+'/status',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not update tester access');document.getElementById('memberStatus').textContent=status==='disabled'?'Tester suspended. Existing sign-in sessions have been ended.':'Tester reactivated. They can sign in again.';await loadActivity()}catch(e){document.getElementById('memberStatus').textContent=e.message}
+}
+(async()=>{try{await loadActivity()}catch(e){document.getElementById('status').textContent=e.message;document.getElementById('memberStatus').textContent=e.message}})();</script></main></body></html>`;
 }
 
 function adminHubPage() { return `<!doctype html>
@@ -3126,6 +3142,22 @@ export default {
         return json({ok:true});
       }
 
+      const testerStatusMatch=path.match(/^\/api\/admin\/private-test\/members\/(\d+)\/status$/);
+      if(testerStatusMatch&&method==="PATCH"){
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        const data=await body(request),status=String(data?.status||"");
+        if(!["active","disabled"].includes(status))return json({error:"Choose active or disabled."},400);
+        const memberId=Number(testerStatusMatch[1]);
+        const result=await env.DB.prepare("UPDATE test_members SET status=? WHERE id=?").bind(status,memberId).run();
+        if(Number(result.meta?.changes||0)!==1)return json({error:"Tester account not found."},404);
+        if(status==="disabled")await env.DB.prepare("DELETE FROM test_sessions WHERE member_id=?").bind(memberId).run();
+        await logActivity(env,status==="disabled"?"Private tester suspended":"Private tester reactivated","Tester account #"+memberId);
+        return json({ok:true,member_id:memberId,status});
+      }
+
       if (path === "/api/admin/private-test/activity" && method === "GET") {
         const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
         if(!ok)return json({error:"Admin sign-in required."},401);
@@ -3137,6 +3169,13 @@ export default {
             (SELECT COALESCE(SUM(ticket_quantity),0) FROM test_demo_orders WHERE status='paid_demo') AS tickets,
             (SELECT COALESCE(SUM(amount_pence),0) FROM test_demo_orders WHERE status='paid_demo') AS spent_pence
         `).first();
+        const memberRows=await env.DB.prepare(`
+          SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,
+            COALESCE(w.balance_pence,0) AS balance_pence,
+            (SELECT COUNT(*) FROM test_demo_orders o WHERE o.member_id=m.id AND o.status='paid_demo') AS orders
+          FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id
+          ORDER BY m.id DESC LIMIT 200
+        `).all();
         const results=await env.DB.prepare(`
           SELECT o.order_reference,o.competition_key,o.ticket_quantity,o.amount_pence,o.created_at,
             m.display_name,m.email,GROUP_CONCAT(e.ticket_number, ',') AS ticket_numbers
@@ -3146,7 +3185,7 @@ export default {
         `).all();
         const competitions=await demoPublicCompetitions(env.DB);
         const titles=new Map(competitions.map(c=>[c.competition_key,c.title]));
-        return json({mode:"private_test",is_real_money:false,summary:{members:Number(summary?.members||0),orders:Number(summary?.orders||0),tickets:Number(summary?.tickets||0),spent_pence:Number(summary?.spent_pence||0)},orders:(results.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
+        return json({mode:"private_test",is_real_money:false,summary:{members:Number(summary?.members||0),orders:Number(summary?.orders||0),tickets:Number(summary?.tickets||0),spent_pence:Number(summary?.spent_pence||0)},members:(memberRows.results||[]).map(m=>({...m,balance_pence:Number(m.balance_pence||0),orders:Number(m.orders||0)})),orders:(results.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
       }
 
       if (path === "/test/register" && method === "GET") return page(testerRegisterPage(url.searchParams.get("invite")||""));
