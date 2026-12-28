@@ -29,3 +29,4 @@ assert.equal(calculateDemoPawFund(100,0),0);
 assert.equal(calculateDemoPawFund(100,100),100);
 
 console.log("Demo payment-fee and Paw Fund tests passed.");
+// Keep this regression test in the pull-request validation workflow.
