@@ -9,9 +9,11 @@ export function randomIndex(max) {
 export function isOldEnough(dateOfBirth, minimumAge = 18, now = new Date()) {
   if (typeof dateOfBirth !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return false;
   const birth = new Date(dateOfBirth + "T00:00:00.000Z");
-  if (!Number.isFinite(birth.getTime()) || birth.toISOString().slice(0,10) !== dateOfBirth || birth > now) return false;
+  if (!Number.isFinite(birth.getTime()) || birth.toISOString().slice(0,10) !== dateOfBirth) return false;
   const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
   const part = key => Number(parts.find(item => item.type === key)?.value || 0);
+  const today = part("year")+"-"+String(part("month")).padStart(2,"0")+"-"+String(part("day")).padStart(2,"0");
+  if (dateOfBirth > today) return false;
   let age = part("year") - birth.getUTCFullYear();
   const month = part("month") - (birth.getUTCMonth()+1);
   if (month < 0 || (month === 0 && part("day") < birth.getUTCDate())) age--;
