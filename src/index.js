@@ -358,6 +358,32 @@ async function initializeTables(env) {
     )
   `).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_wallet_transactions_member_date ON test_wallet_transactions(member_id,created_at DESC,id DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_demo_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_reference TEXT NOT NULL UNIQUE,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_quantity INTEGER NOT NULL CHECK(ticket_quantity > 0),
+      amount_pence INTEGER NOT NULL CHECK(amount_pence > 0),
+      status TEXT NOT NULL DEFAULT 'paid_demo' CHECK(status IN ('paid_demo','refunded_demo')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_demo_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_reference TEXT NOT NULL,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_number INTEGER NOT NULL CHECK(ticket_number > 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(competition_key,ticket_number),
+      UNIQUE(order_reference,ticket_number)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_demo_entries_member ON test_demo_entries(member_id,created_at DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_demo_entries_comp ON test_demo_entries(competition_key,ticket_number)").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS test_pets (
@@ -2693,7 +2719,7 @@ ul{padding:0;list-style:none}li{padding:13px 0;border-bottom:1px solid #eee;disp
 <p class="muted">Available fictional credit</p><div class="balance" id="balance">Loading…</div>
 <h2>Recent activity</h2><ul id="history"><li>Loading transactions…</li></ul>
 <p class="muted">This private testing wallet is completely separate from real customer payments and business finances.</p>
-<button onclick="location.href='/'">Back to account</button>
+<button onclick="location.href='/test/shop'">Open demo shop</button> <button onclick="location.href='/'">Back to account</button>
 </main><script>
 const money=p=>'£'+(Number(p||0)/100).toFixed(2);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2709,6 +2735,59 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 })();
 </script></body></html>`;
 }
+
+function testShopPage() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paws &amp; Prizes | Private Test Shop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#fffdf6;color:#242424;font:16px Arial,sans-serif}
+main{max-width:980px;margin:18px auto}header,.card{background:#fff;border:1px solid #eadcae;border-radius:16px;padding:20px}
+header{margin-bottom:18px}.notice{padding:12px;border-radius:10px;background:#fff4c9;color:#624b08;line-height:1.45}
+h1{margin:8px 0}.muted{color:#666;font-size:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:16px}
+.card h2{margin:8px 0}.prize{font-size:22px;font-weight:800}.price{font-size:19px;font-weight:700;margin:12px 0}
+button,a.link{display:inline-block;padding:11px 15px;border:0;border-radius:9px;background:#f2cf58;color:#242424;font-weight:700;text-decoration:none;cursor:pointer}
+input{width:76px;padding:9px;border:1px solid #ccc;border-radius:8px;font-size:16px}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pill{font-size:12px;background:#eee;padding:5px 8px;border-radius:99px}
+img{width:100%;height:160px;object-fit:cover;border-radius:10px;background:#f4f0e5}.empty{padding:22px;background:#fff;border-radius:12px}
+</style></head><body><main>
+<header><p>🐾 PAWS &amp; PRIZES · PRIVATE FAMILY TEST</p><h1>Demo competition shop</h1>
+<div class="notice"><strong>Fictional-money test only.</strong> Tickets are for practice. Checkout uses demo credits, not real money. No real prize, payment or live competition entry is created.</div>
+<p class="muted">Your pretend wallet: <a href="/test/wallet">view balance and activity</a> · <a href="/api/test/logout" id="logout">Sign out</a></p></header>
+<div id="status" class="muted">Loading available demo competitions…</div><section id="shop" class="grid"></section>
+</main><script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cash=n=>'£'+(Number(n||0)).toFixed(2);
+async function loadShop(){
+ const status=document.getElementById('status'),shop=document.getElementById('shop');
+ try{
+  const r=await fetch('/api/test/shop',{credentials:'same-origin',cache:'no-store'});
+  if(r.status===401){location.replace('/');return}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Shop unavailable');
+  status.textContent=d.competitions.length+' private demo competition(s) available';
+  shop.innerHTML=d.competitions.length?d.competitions.map(c=>'<article class="card">'+(c.image_url?'<img src="'+esc(c.image_url)+'" alt="">':'')+
+   '<span class="pill">DEMO ONLY</span><h2>'+esc(c.title)+'</h2><p class="prize">'+esc(c.prize)+'</p><p>'+esc(c.description||'Take part using fictional demo credits.')+'</p>'+
+   '<p class="price">'+cash(c.ticket_price)+' per ticket</p><p class="muted">'+c.tickets_remaining+' demo tickets left · '+c.tickets_sold+' taken by private testers</p>'+
+   '<div class="actions"><label>Tickets <input type="number" min="1" max="'+Math.min(20,c.tickets_remaining)+'" value="1" id="qty-'+esc(c.competition_key)+'"></label>'+
+   '<button onclick="buy('+JSON.stringify(c.competition_key)+')">Buy with demo credits</button></div></article>').join(''):'<div class="empty">There are no approved demo competitions available to test just now. Check back after one has been approved and opened.</div>';
+ }catch(e){status.textContent=e.message}
+}
+async function buy(key){
+ const field=document.getElementById('qty-'+key),quantity=Number(field?.value||0);
+ if(!Number.isInteger(quantity)||quantity<1||quantity>20){alert('Choose between 1 and 20 tickets.');return}
+ if(!confirm('Use fictional demo credits to buy '+quantity+' ticket(s)? This does not use real money.'))return;
+ try{
+  const r=await fetch('/api/test/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({competition_key:key,quantity})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Checkout failed');
+  alert('Demo checkout complete!\nOrder: '+d.order_reference+'\nTicket numbers: '+d.ticket_numbers.join(', ')+'\nFictional credits used: '+cash(d.amount_pounds));
+  await loadShop();
+ }catch(e){alert(e.message)}
+}
+document.getElementById('logout').addEventListener('click',async e=>{e.preventDefault();await fetch('/api/test/logout',{method:'POST',credentials:'same-origin'});location.href='/'});
+loadShop();
+</script></body></html>`;
+}
+
 
 export default {
   async fetch(request, env) {
@@ -2780,6 +2859,85 @@ export default {
         const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
         const history=await env.DB.prepare("SELECT id,transaction_type,amount_pence,balance_after_pence,description,created_at FROM test_wallet_transactions WHERE member_id=? ORDER BY id DESC LIMIT 50").bind(member.id).all();
         return json({mode:"private_test",currency:"GBP",is_real_money:false,balance_pence:Number(account?.balance_pence||0),transactions:history.results||[]});
+      }
+
+      if(path==="/test/shop"&&method==="GET"){
+        if(!env.DB)return page("Private testing is unavailable.",503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/",url.origin),302);
+        return page(testShopPage());
+      }
+
+      if(path==="/api/test/shop"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const approved=await demoPublicCompetitions(env.DB);
+        const eligible=approved.filter(c=>["owner_approved_demo","open_demo"].includes(c.status));
+        const sold=await env.DB.prepare("SELECT competition_key,COUNT(*) AS tickets_sold FROM test_demo_entries GROUP BY competition_key").all();
+        const counts=new Map((sold.results||[]).map(row=>[row.competition_key,Number(row.tickets_sold||0)]));
+        const competitions=eligible.map(c=>{
+          const ticketsSold=counts.get(c.competition_key)||0;
+          return {...c,tickets_sold:ticketsSold,tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-ticketsSold)};
+        }).filter(c=>c.tickets_remaining>0);
+        return json({mode:"private_test",is_real_money:false,competitions});
+      }
+
+      if(path==="/api/test/checkout"&&method==="POST"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const data=await body(request);
+        const competitionKey=String(data?.competition_key||"");
+        const quantity=Number(data?.quantity);
+        if(!/^[A-Za-z0-9_-]{1,100}$/.test(competitionKey)||!Number.isInteger(quantity)||quantity<1||quantity>20)
+          return json({error:"Choose a valid competition and between 1 and 20 tickets."},400);
+        const approved=await demoPublicCompetitions(env.DB);
+        const competition=approved.find(c=>c.competition_key===competitionKey&&["owner_approved_demo","open_demo"].includes(c.status));
+        if(!competition)return json({error:"That demo competition is not available to private testers."},404);
+        const limit=Number(competition.ticket_limit||0),ticketPricePence=Math.round(Number(competition.ticket_price||0)*100);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>1000000||!Number.isSafeInteger(ticketPricePence)||ticketPricePence<1)
+          return json({error:"This demo competition has invalid ticket settings."},400);
+        const existing=await env.DB.prepare("SELECT ticket_number FROM test_demo_entries WHERE competition_key=?").bind(competitionKey).all();
+        const reserved=new Set((existing.results||[]).map(row=>Number(row.ticket_number)));
+        if(limit-reserved.size<quantity)return json({error:"There are not enough demo tickets left. Please choose fewer."},409);
+        const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const amountPence=ticketPricePence*quantity;
+        if(!Number.isSafeInteger(amountPence)||Number(account?.balance_pence||0)<amountPence)
+          return json({error:"You do not have enough fictional credits. Check your pretend wallet."},409);
+        const orderReference="TEST-"+crypto.randomUUID().replace(/-/g,"").slice(0,16).toUpperCase();
+        const chosen=new Set(),randomWords=new Uint32Array(1);
+        let attempts=0;
+        while(chosen.size<quantity&&attempts<quantity*100+1000){
+          crypto.getRandomValues(randomWords);
+          const ticket=(randomWords[0]%limit)+1;
+          if(!reserved.has(ticket))chosen.add(ticket);
+          attempts++;
+        }
+        if(chosen.size!==quantity)return json({error:"Could not safely allocate those demo tickets. Please try again."},409);
+        const debit=await env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence-?,updated_at=CURRENT_TIMESTAMP WHERE member_id=? AND balance_pence>=?").bind(amountPence,member.id,amountPence).run();
+        if(!debit.meta?.changes)return json({error:"Your fictional wallet balance has changed. Please refresh and try again."},409);
+        const balanceAfter=Number(account.balance_pence)-amountPence;
+        try{
+          await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_debit',?,?,?,?)").bind(member.id,amountPence,balanceAfter,"Demo competition tickets · "+competition.title,"test-order-debit-"+orderReference).run();
+          await env.DB.prepare("INSERT INTO test_demo_orders(order_reference,member_id,competition_key,ticket_quantity,amount_pence) VALUES(?,?,?,?,?)").bind(orderReference,member.id,competitionKey,quantity,amountPence).run();
+          const ticketNumbers=[];
+          for(const ticket of chosen){
+            const inserted=await env.DB.prepare("INSERT OR IGNORE INTO test_demo_entries(order_reference,member_id,competition_key,ticket_number) VALUES(?,?,?,?)").bind(orderReference,member.id,competitionKey,ticket).run();
+            if(!inserted.meta?.changes)throw new Error("A ticket was taken by another tester. Please try again.");
+            ticketNumbers.push(ticket);
+          }
+          ticketNumbers.sort((a,b)=>a-b);
+          return json({ok:true,mode:"private_test",is_real_money:false,order_reference:orderReference,competition_title:competition.title,ticket_numbers:ticketNumbers,quantity,amount_pence:amountPence,amount_pounds:amountPence/100,balance_after_pence:balanceAfter},201);
+        }catch(error){
+          await env.DB.prepare("DELETE FROM test_demo_entries WHERE order_reference=?").bind(orderReference).run();
+          await env.DB.prepare("DELETE FROM test_demo_orders WHERE order_reference=?").bind(orderReference).run();
+          const refund=await env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence+?,updated_at=CURRENT_TIMESTAMP WHERE member_id=?").bind(amountPence,member.id).run();
+          if(refund.meta?.changes){
+            await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_refund',?,?,?,?)").bind(member.id,amountPence,Number(account.balance_pence),"Automatic demo checkout reversal","test-order-refund-"+orderReference).run();
+          }
+          return json({error:"The demo checkout could not finish, so no tickets were kept and your fictional credits were restored. Please try again."},409);
+        }
       }
 
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
