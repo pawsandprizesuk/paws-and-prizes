@@ -22,7 +22,7 @@ This tracker distinguishes code present in development from features that have b
 | Draw safety | Draw lock blocks new entries; draw record and winner rows are batched atomically; SHA-256 snapshot stored | Independent draw-process review and real D1 concurrency testing |
 | Private family checkout | Separate test-member accounts, fictional wallet, practice purchases and history | Full browser and deployed D1 test |
 | Live customer accounts | Not yet built | Verification email, password reset, sessions, account controls and support |
-| Real payment processing | Not yet built | Choose a provider that has approved this exact model; implement its documented checkout, signatures, webhooks, refunds and disputes |
+| Payment safety foundation | Provider-neutral state machine, integer-pence order fields, payment-attempt ledger and unique webhook-event ledger added | Provider-specific signature adapter, checkout, event application, refunds and disputes still require an approved provider |
 | Email delivery | Not yet built | Select and configure an email service, domain authentication and delivery monitoring |
 | Bookkeeping / tax | Existing finance and forecast foundations | Accountant review, real bank/payment reconciliation, tax/VAT treatment and filing calendar |
 | Security / operations | Existing admin authentication and launch lock | Independent security review, backup restore, incident response and production monitoring |
