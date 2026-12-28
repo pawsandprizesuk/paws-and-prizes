@@ -30,7 +30,7 @@ assert.ok(accountPage.includes('fetch("/api/test/me")') && accountPage.includes(
   accountPage.includes('fetch("/api/test/logout"'),
   "The account page must connect to private identity, wallet, practice shop, order history and sign-out.");
 assert.ok(accountPage.includes("Buy with practice credit") && accountPage.includes("Practice order #") &&
-  accountPage.includes("'Tickets: '") && accountPage.includes("fictional practice checkout"),
+  accountPage.includes("Tickets: ") && accountPage.includes("fictional practice checkout"),
   "The private account screen must let testers place fictional orders and view allocated ticket numbers.");
 
 assert.ok(worker.includes("test_members") && worker.includes("test_sessions") &&
