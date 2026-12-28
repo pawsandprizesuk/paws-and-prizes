@@ -120,20 +120,40 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const instantPrizes=prizeSets[ideaIndex];
   const instantPrizeCost=instantPrizes.reduce((sum,p)=>sum+p.value,0);
   const totalPrizeCost=Number((Number(idea.value)+instantPrizeCost).toFixed(2));
+  let configured={};
+  try{
+    const settings=await db.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('default_comp_fee_rate','default_comp_order_fee','default_comp_average_order','default_comp_marketing_cost','default_comp_operating_cost','default_comp_target_margin','paw_fund_percent')").all();
+    configured=Object.fromEntries((settings.results||[]).map(row=>[row.setting_key,Number(row.setting_value)]));
+  }catch(error){if(!/no such table/i.test(error?.message||String(error)))throw error;}
+  const assumptions={
+    paymentFeePercent:Number.isFinite(configured.default_comp_fee_rate)&&configured.default_comp_fee_rate>=0&&configured.default_comp_fee_rate<100?configured.default_comp_fee_rate:1.5,
+    perOrderFee:Number.isFinite(configured.default_comp_order_fee)&&configured.default_comp_order_fee>=0?configured.default_comp_order_fee:0.20,
+    averageTicketsPerOrder:Number.isFinite(configured.default_comp_average_order)&&configured.default_comp_average_order>=1?configured.default_comp_average_order:2,
+    marketing:Number.isFinite(configured.default_comp_marketing_cost)&&configured.default_comp_marketing_cost>=0?configured.default_comp_marketing_cost:0,
+    operating:Number.isFinite(configured.default_comp_operating_cost)&&configured.default_comp_operating_cost>=0?configured.default_comp_operating_cost:0,
+    pawFundPercent:Number.isFinite(configured.paw_fund_percent)&&configured.paw_fund_percent>=0&&configured.paw_fund_percent<=100?configured.paw_fund_percent:5
+  };
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
-    const estimatedOrders=Math.max(1,Math.ceil(tickets/2));
-    const fees=Number((revenue*.015+estimatedOrders*.20).toFixed(2));
-    const marketing=84,operating=84;
-    const beforePaw=Number((revenue-totalPrizeCost-fees-marketing-operating).toFixed(2));
-    const paw=Number((Math.max(0,beforePaw)*.05).toFixed(2));
+    const estimatedOrders=Math.max(1,Math.ceil(tickets/assumptions.averageTicketsPerOrder));
+    const fees=calculateDemoPaymentFees(revenue,estimatedOrders,assumptions.paymentFeePercent,assumptions.perOrderFee);
+    const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
+    const paw=calculateDemoPawFund(beforePaw,assumptions.pawFundPercent);
     const profit=Number((beforePaw-paw).toFixed(2));
-    expected.push({sellThrough,tickets,revenue,fees,marketing,operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
+    expected.push({sellThrough,tickets,revenue,fees,marketing:assumptions.marketing,operating:assumptions.operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
   }
-  const target=expected[1],targetProfitMarginPercent=80;
+  const target=expected[1],targetProfitMarginPercent=Number.isFinite(configured.default_comp_target_margin)&&configured.default_comp_target_margin>=0&&configured.default_comp_target_margin<100?configured.default_comp_target_margin:0;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
-  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions:{paymentFeePercent:1.5,perOrderFee:0.20,averageTicketsPerOrder:2,marketing:84,operating:84,pawFundPercent:5},forecasts:expected,breakEvenTickets:Math.min(ticketLimit,Math.ceil((totalPrizeCost+84+84)/(ticketPrice*(1-.015)-.10))),viability,checkedAt:createdAt};
+  let low=0,high=ticketLimit,breakEvenTickets=null;
+  while(low<=high){
+    const mid=Math.floor((low+high)/2),revenue=Number((mid*ticketPrice).toFixed(2)),orders=Math.max(1,Math.ceil(mid/assumptions.averageTicketsPerOrder));
+    const fees=calculateDemoPaymentFees(revenue,orders,assumptions.paymentFeePercent,assumptions.perOrderFee);
+    const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
+    const profit=beforePaw-calculateDemoPawFund(beforePaw,assumptions.pawFundPercent);
+    if(profit>=0){breakEvenTickets=mid;high=mid-1;}else low=mid+1;
+  }
+  const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions,forecasts:expected,breakEvenTickets,viability,checkedAt:createdAt};
   const status=viability==="RED"?"rejected_financial":"awaiting_owner_review";
   await db.prepare("INSERT OR IGNORE INTO pp_demo_competitions(competition_key,title,prize,prize_value,ticket_price,ticket_limit,status,created_at,financial_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,idea.title,idea.prize,idea.value,ticketPrice,ticketLimit,status,createdAt,JSON.stringify(financial)).run();
   const pool=Array.from({length:ticketLimit},(_,i)=>i+1);
