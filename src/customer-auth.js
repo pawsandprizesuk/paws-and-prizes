@@ -109,10 +109,10 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
   const routes = new Set([
     "/api/customer/config", "/api/customer/register", "/api/customer/verify-email", "/api/customer/verification/resend",
     "/api/customer/login", "/api/customer/logout", "/api/customer/me",
-    "/api/customer/password/forgot", "/api/customer/password/reset"
+    "/api/customer/password/forgot", "/api/customer/password/reset", "/api/customer/privacy-requests"
   ]);
   if (!routes.has(path)) return null;
-  const allowedMethod = path === "/api/customer/config" || path === "/api/customer/me" ? "GET" : "POST";
+  const allowedMethod = path === "/api/customer/config" || path === "/api/customer/me" || (path === "/api/customer/privacy-requests" && method === "GET") ? "GET" : "POST";
   if (method !== allowedMethod) return response({ error: "Method not allowed." }, 405, { Allow: allowedMethod });
   if (method === "GET" && path === "/api/customer/config") {
     const enabled = env.CUSTOMER_REGISTRATION_ENABLED === "true" && env.CUSTOMER_POLICIES_APPROVED === "true" && Boolean(emailConfiguration(env)) && Boolean(env.CUSTOMER_TERMS_VERSION) && Boolean(env.CUSTOMER_PRIVACY_VERSION);
@@ -127,6 +127,14 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
       authenticated: true,
       customer: { name: customer.display_name, email: customer.email_normalized }
     });
+  }
+  if (method === "GET" && path === "/api/customer/privacy-requests") {
+    if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
+    await ensureTables(env);
+    const customer = await customerFromSession(request, env);
+    if (!customer) return response({ error: "Please sign in to view your privacy requests." }, 401);
+    const rows = await env.DB.prepare("SELECT id,request_type,status,customer_message,admin_response,received_at,updated_at,completed_at FROM customer_privacy_requests WHERE customer_id=? ORDER BY id DESC LIMIT 25").bind(customer.id).all();
+    return response({ requests: rows.results || [] });
   }
 
   if (!sameOrigin(request)) return response({ error: "This request could not be verified. Refresh the page and try again." }, 403);
@@ -151,11 +159,24 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
     "/api/customer/login": [10, 900],
     "/api/customer/logout": [30, 3600],
     "/api/customer/password/forgot": [5, 3600],
-    "/api/customer/password/reset": [10, 3600]
+    "/api/customer/password/reset": [10, 3600],
+    "/api/customer/privacy-requests": [5, 3600]
   };
   const [limit, windowSeconds] = limits[path];
   if (!await rateLimit(env, request, path, limit, windowSeconds)) {
     return response({ error: "Too many attempts. Please wait and try again later." }, 429, { "Retry-After": String(windowSeconds) });
+  }
+
+  if (path === "/api/customer/privacy-requests") {
+    const customer = await customerFromSession(request, env);
+    if (!customer) return response({ error: "Please sign in before sending a privacy request." }, 401);
+    const requestType = String(data.request_type || "");
+    const allowedTypes = new Set(["access","rectification","erasure","restriction","portability","objection"]);
+    const message = String(data.customer_message || "").trim();
+    if (!allowedTypes.has(requestType)) return response({ error: "Choose a valid privacy request type." }, 400);
+    if (message.length > 2000) return response({ error: "Please keep your message under 2,000 characters." }, 400);
+    const result = await env.DB.prepare("INSERT INTO customer_privacy_requests(customer_id,request_type,customer_message) VALUES(?,?,?)").bind(customer.id, requestType, message).run();
+    return response({ ok: true, request_id: Number(result?.meta?.last_row_id || 0), message: "Your privacy request has been recorded. We will review it and respond using your account email." }, 201);
   }
 
   if (path === "/api/customer/register") {
