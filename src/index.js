@@ -734,8 +734,8 @@ function testerRegisterPage() {
   <script>
   const invite=new URLSearchParams(location.search).get("invite")||"";
   document.getElementById("register").addEventListener("submit",async function(e){
-    e.preventDefault();const button=document.getElementById("submit"),message=document.getElementById("message");button.disabled=true;message.textContent="Creating your private account…";
-    try{const response=await fetch("/api/test/register",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,password:document.getElementById("password").value,age_confirmed:document.getElementById("age").checked,invite_token:invite})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Registration failed.");location.replace("/test/account");}
+    e.preventDefault();const button=document.getElementById("submit"),message=document.getElementById("message");if(!invite){message.textContent="A personal invitation link is required.";return;}button.disabled=true;message.textContent="Creating your private account…";
+    try{const response=await fetch("/api/test/register",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,password:document.getElementById("password").value,age_confirmed:document.getElementById("age").checked,invite_token:invite})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Registration failed.");location.replace("/account.html");}
     catch(error){message.textContent=error.message||"Unable to create your account."}finally{button.disabled=false}
   });
   </script></body></html>`;
