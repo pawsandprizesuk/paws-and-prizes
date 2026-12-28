@@ -58,7 +58,7 @@ async function call(env,path,{method="GET",cookie="",body}={}) {
   }),env);
 }
 
-const db=new SQLiteD1(), env={DB:db,SESSION_SECRET:"integration-test-session-secret"};
+const db=new SQLiteD1(), env={DB:db,SESSION_SECRET:"integration-test-session-secret",PP_TEST_INVITE_CODE:"legacy-invite-code-that-should-not-work"};
 try {
   // Initialisation plus authentication boundary.
   const denied=await call(env,"/api/test/shop");
@@ -149,6 +149,8 @@ try {
   assert.equal(replay.status,403,"A used one-time invite must not register another account");
   const memberCount=await db.prepare("SELECT COUNT(*) AS n FROM test_members").first();
   assert.equal(memberCount.n,2,"Only the original test member and one invited member should exist");
+  const legacyInvite=await call(env,"/api/test/register",{method:"POST",body:{name:"Legacy Code Tester",email:"legacy@example.test",password:"A-long-test-password-999",age_confirmed:true,invite_code:env.PP_TEST_INVITE_CODE}});
+  assert.equal(legacyInvite.status,403,"A legacy shared invite code must not bypass owner-issued one-use invitations");
   const inviteList=await call(env,"/api/admin/private-test/invites",{cookie:ownerCookie});
   assert.equal(inviteList.status,200,"Owner should be able to view invitation status");
   const inviteRows=await inviteList.json();
