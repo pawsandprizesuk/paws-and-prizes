@@ -131,7 +131,7 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   const totalPrizeCost=Number((Number(idea.value)+instantPrizeCost).toFixed(2));
   let configured={};
   try{
-    const settings=await db.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('default_comp_fee_rate','default_comp_order_fee','default_comp_average_order','default_comp_marketing_cost','default_comp_operating_cost','default_comp_target_margin','paw_fund_percent')").all();
+    const settings=await db.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('default_comp_fee_rate','default_comp_order_fee','default_comp_average_order','default_comp_marketing_cost','default_comp_operating_cost','default_comp_target_margin','paw_fund_percent','corporation_tax_reserve_percent')").all();
     configured=Object.fromEntries((settings.results||[]).map(row=>[row.setting_key,Number(row.setting_value)]));
   }catch(error){if(!/no such table/i.test(error?.message||String(error)))throw error;}
   const assumptions={
@@ -140,17 +140,18 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
     averageTicketsPerOrder:Number.isFinite(configured.default_comp_average_order)&&configured.default_comp_average_order>=1?configured.default_comp_average_order:2,
     marketing:Number.isFinite(configured.default_comp_marketing_cost)&&configured.default_comp_marketing_cost>=0?configured.default_comp_marketing_cost:0,
     operating:Number.isFinite(configured.default_comp_operating_cost)&&configured.default_comp_operating_cost>=0?configured.default_comp_operating_cost:0,
-    pawFundPercent:Number.isFinite(configured.paw_fund_percent)&&configured.paw_fund_percent>=0&&configured.paw_fund_percent<=100?configured.paw_fund_percent:5
+    pawFundPercent:Number.isFinite(configured.paw_fund_percent)&&configured.paw_fund_percent>=0&&configured.paw_fund_percent<=100?configured.paw_fund_percent:5,
+    taxReservePercent:Number.isFinite(configured.corporation_tax_reserve_percent)&&configured.corporation_tax_reserve_percent>=0&&configured.corporation_tax_reserve_percent<=100?configured.corporation_tax_reserve_percent:0
   };
   const expected=[];
   for(const sellThrough of [0.5,0.7,1]){
     const tickets=Math.floor(ticketLimit*sellThrough),revenue=Number((tickets*ticketPrice).toFixed(2));
     const estimatedOrders=Math.max(1,Math.ceil(tickets/assumptions.averageTicketsPerOrder));
     const fees=calculateDemoPaymentFees(revenue,estimatedOrders,assumptions.paymentFeePercent,assumptions.perOrderFee);
-    const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
-    const paw=calculateDemoPawFund(beforePaw,assumptions.pawFundPercent);
-    const profit=Number((beforePaw-paw).toFixed(2));
-    expected.push({sellThrough,tickets,revenue,fees,marketing:assumptions.marketing,operating:assumptions.operating,totalPrizeCost,pawFund:paw,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
+    const beforeTax=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
+    const allocation=calculateDemoTaxAndPawFund(beforeTax,assumptions.taxReservePercent,assumptions.pawFundPercent);
+    const profit=allocation.netProfit;
+    expected.push({sellThrough,tickets,revenue,fees,marketing:assumptions.marketing,operating:assumptions.operating,totalPrizeCost,taxReserve:allocation.taxReserve,pawFund:allocation.pawFund,profit,margin:revenue?Number((profit/revenue*100).toFixed(1)):0});
   }
   const target=expected[1],targetProfitMarginPercent=Number.isFinite(configured.default_comp_target_margin)&&configured.default_comp_target_margin>=0&&configured.default_comp_target_margin<100?configured.default_comp_target_margin:0;
   const viability=target.profit<=0?"RED":target.margin>=targetProfitMarginPercent?"GREEN":"AMBER";
@@ -158,8 +159,8 @@ async function createCompetitionDraft(db,state,cycleKey,options={}){
   while(low<=high){
     const mid=Math.floor((low+high)/2),revenue=Number((mid*ticketPrice).toFixed(2)),orders=Math.max(1,Math.ceil(mid/assumptions.averageTicketsPerOrder));
     const fees=calculateDemoPaymentFees(revenue,orders,assumptions.paymentFeePercent,assumptions.perOrderFee);
-    const beforePaw=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
-    const profit=beforePaw-calculateDemoPawFund(beforePaw,assumptions.pawFundPercent);
+    const beforeTax=Number((revenue-totalPrizeCost-fees-assumptions.marketing-assumptions.operating).toFixed(2));
+    const profit=calculateDemoTaxAndPawFund(beforeTax,assumptions.taxReservePercent,assumptions.pawFundPercent).netProfit;
     if(profit>=0){breakEvenTickets=mid;high=mid-1;}else low=mid+1;
   }
   const financial={maximumGross:grossPotential,mainPrizeCost:Number(idea.value),instantPrizeCost,totalPrizeCost,targetProfitMarginPercent,assumptions,forecasts:expected,breakEvenTickets,viability,checkedAt:createdAt};
