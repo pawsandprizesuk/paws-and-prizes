@@ -612,17 +612,17 @@ export async function demoPublicCompetitions(db) {
     SELECT 'winner' AS kind,id AS record_id,competition_key,ticket_number,customer_name,prize,drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
     FROM pp_demo_winners
-    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo'))
     UNION ALL
     SELECT 'instant' AS kind,id AS record_id,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
       prize_label,prize_value,emoji,status,winner_name,won_at
     FROM pp_demo_instant_wins
-    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo'))
     UNION ALL
     SELECT 'entry' AS kind,id AS record_id,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
     FROM pp_demo_entries
-    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo'))
     ORDER BY competition_key,ticket_number
   `).all();
   const winners=new Map(),instantWins=new Map(),entriesByCompetition=new Map();
@@ -1498,7 +1498,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
 <div class="site-preview-nav"><strong>🐾 PAWS &amp; PRIZES</strong><span>HOME　 COMPETITIONS　 COMMUNITY　 ACCOUNT</span></div>
 <div class="site-preview-hero"><div class="eyebrow">A LITTLE MORE JOY FOR PET LOVERS</div><h2>Something exciting for your furry best friend.</h2><p>Explore the competition ideas being prepared by your Paws &amp; Prizes team.</p><span class="site-preview-tag">PRIVATE WEBSITE PREVIEW · NOT PUBLIC</span></div>
 <div class="site-preview-content"><div class="between"><div><div class="eyebrow">WHAT'S UP FOR GRABS</div><h3 style="margin:3px 0 10px">Competition preview</h3></div><span class="site-preview-tag">DEMO ONLY</span></div><div id="websitePreviewCompetitions" class="site-preview-grid"><div class="site-preview-empty">Waiting for Competition Operations to prepare its first proposal…</div></div></div>
-<div style="margin-top:14px"><h3 style="font-size:14px;color:#203047">🏆 Draws &amp; fictional winners</h3><div id="winnerBoard" class="feed"><div class="site-preview-empty">No winners drawn yet. The competition team will run the mock draw when a competition sells out.</div></div></div>
+<div style="margin-top:14px"><h3 style="font-size:14px;color:#203047">🏆 Draws &amp; fictional winners</h3><div id="winnerBoard" class="feed"><div class="site-preview-empty">No winners drawn yet. The owner must authorise the mock main draw after sell-out.</div></div></div>
 </div>
 <p class="fine">This screen reads the same fictional competition records as Mission Control and refreshes with the robot workflow. It is private and isolated: it does not add anything to the public competitions page, live customer records or real sales.</p>
 </section>
@@ -1552,7 +1552,7 @@ $("tasks").innerHTML=d.tasks.map(t=>'<div class="list"><b>'+safe(t.robot)+'</b> 
 $("approvals").innerHTML=d.approvals.length?d.approvals.map(a=>'<div class="list"><b>'+safe(a.title)+'</b> · '+safe(a.status)+'<div class="fine">'+safe(a.details)+'</div>'+(a.status==="pending"?(a.category==="competition_proposal"?'<div class="controls"><button class="btn primary" data-review-approval="'+Number(a.id)+'">Review competition proposal</button></div>':'<div class="controls"><button class="btn primary" data-approval-id="'+Number(a.id)+'" data-decision="approved">Approve demo only</button><button class="btn" data-approval-id="'+Number(a.id)+'" data-decision="rejected">Reject</button></div>'):'<div class="fine">Decision recorded · '+safe(a.status)+'</div>')+'</div>').join(""):"No pending demo approvals.";
 $("approvals").querySelectorAll("[data-approval-id]").forEach(button=>button.addEventListener("click",()=>control("approval",{id:Number(button.dataset.approvalId),decision:button.dataset.decision})));
 $("approvals").querySelectorAll("[data-review-approval]").forEach(button=>button.addEventListener("click",()=>{const a=(currentDemoData?.approvals||[]).find(x=>Number(x.id)===Number(button.dataset.reviewApproval));if(a)showApprovalPopup(a);}));
-const previewRows=(d.competitions||[]).filter(c=>["awaiting_owner_review","owner_approved_demo","open_demo","completed_demo"].includes(c.status));
+const previewRows=(d.competitions||[]).filter(c=>["awaiting_owner_review","owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(c.status));
 $("websitePreviewCompetitions").innerHTML=previewRows.length?previewRows.map(c=>{const approved=["owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(c.status);const state=approved?"Published demo competition":"Awaiting your approval";const cls=approved?"approved":"";const cf=(d.competitionFinance||[]).find(x=>x.competition_key===c.competition_key);const wins=(cf?.instant_wins||[]).map(w=>'<span style="display:inline-block;margin:2px;padding:4px 5px;border-radius:6px;border:1px solid '+(w.status==="won"?'#aaa':'#c99b27')+';background:'+(w.status==="won"?'#ddd':'#f5d15d')+';color:'+(w.status==="won"?'#666':'#503900')+';font-size:8px;font-weight:900;text-decoration:'+(w.status==="won"?'line-through':'none')+'">'+safe(w.emoji||"🐾")+' #'+String(w.ticket_number).padStart(String(c.ticket_limit||0).length,"0")+' · '+(w.status==="won"?"WON":money(w.prize_value))+'</span>').join("");return '<article class="site-comp-card"><div class="site-comp-art">'+(c.image_url?'<img src="'+safe(c.image_url)+'" alt="'+safe(c.title)+'" style="width:100%;height:100%;object-fit:cover;border-radius:12px">':'🐾')+'</div><div class="site-comp-body"><strong>'+safe(c.title)+'</strong><p>'+safe(c.prize)+'</p><div class="site-comp-meta"><span class="site-preview-price">£'+Number(c.ticket_price||0).toFixed(2)+' demo entry</span><span class="site-comp-state '+cls+'">'+state+'</span></div><div class="site-preview-foot">Main prize value '+money(c.prize_value)+' · '+num(c.tickets_sold)+' / '+num(c.ticket_limit)+' tickets sold · Fictional</div>'+(wins?'<div style="margin-top:8px"><b style="font-size:9px">INSTANT-WIN TICKETS</b><div>'+wins+'</div></div>':'')+'</div></article>';}).join(""):'<div class="site-preview-empty">No competition proposals are currently waiting in the website preview. Competition Operations will place its next proposal here.</div>';
 const financeRows=d.competitionFinance||[];
 const liveRows=financeRows.filter(c=>["owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(c.status));
