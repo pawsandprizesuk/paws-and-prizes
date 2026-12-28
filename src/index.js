@@ -1105,12 +1105,12 @@ th{background:#10243d;color:#91a9c3}
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
-  <div class="field"><label for="cMarketing">Marketing costs (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="84"></div>
-  <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
-  <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
-  <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
+  <div class="field"><label for="cMarketing">Optional paid advertising (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="0"><p class="small">Organic robot-led promotion is budgeted at £0. Only enter a cost if you choose to pay for advertising.</p></div>
+  <div class="field"><label for="cOperating">Other operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="0"><p class="small">Enter real costs such as hosting, software, API use and subscriptions when known.</p></div>
+  <div class="field"><label for="cFeeRate">Estimated payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="99.99" step=".01" value="1.5"></div>
+  <div class="field"><label for="cOrderFee">Estimated fixed fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
   <div class="field"><label for="cAverageOrder">Average tickets per order</label><input id="cAverageOrder" type="number" min="1" step="1" value="2"></div>
-  <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>
+  <div class="field"><label for="cPawRate">Paw Fund contribution (%)</label><input id="cPawRate" type="number" min="0" max="100" step=".1" value="5"></div>\n  <div class="field"><label for="cTargetSales">Target sales for suggested price (%)</label><input id="cTargetSales" type="number" min="1" max="100" step="1" value="50"></div>\n  <div class="field"><label for="cTargetMargin">Target surplus at that sales level (%)</label><input id="cTargetMargin" type="number" min="0" max="99" step=".5" value="0"><p class="small">Set to 0% for a break-even price, or enter your own planning target. This is not an industry benchmark.</p></div>
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Pricing adviser</strong><p>Enter your ticket quantity and main prize value to see suggested pricing and profit forecasts.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
@@ -2325,9 +2325,17 @@ function updateCashPrizeTierTotal(){
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
- const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0));
+ const feePercent=Number(value("cFeeRate")||0),orderFee=Math.max(0,Number(value("cOrderFee")||0));
+ const averagePerOrder=Math.max(1,Math.floor(Number(value("cAverageOrder")||1)));
+ const pawPercent=Number(value("cPawRate")||0),targetMarginPercent=Number(value("cTargetMargin")||0),targetSalesPercent=Number(value("cTargetSales")||50);
+ const feeRate=Math.max(0,feePercent)/100,pawRate=Math.max(0,pawPercent)/100;
+ const targetMargin=Math.max(0,targetMarginPercent)/100,targetSales=Math.min(1,Math.max(.01,targetSalesPercent/100));
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
+ if(feePercent<0||feePercent>=100||pawPercent<0||pawPercent>100||targetMarginPercent<0||targetMarginPercent>=100||targetSalesPercent<=0||targetSalesPercent>100){
+  panel.innerHTML="<strong>Competition safety check</strong><p class='error'>Check the percentages: payment fees must be from 0% to under 100%, Paw Fund from 0% to 100%, target surplus from 0% to under 100%, and target sales from above 0% to 100%.</p>";return;
+ }
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
@@ -2335,24 +2343,25 @@ function updateCompetitionPricingAdvice(){
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
- const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
+ const soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
  const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
- const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;\n const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
- let low=1,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
+ const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;
+ const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
+ let low=0,high=quantity,breakEven=null;while(low<=high){const mid=Math.floor((low+high)/2),f=forecast(chosen,mid/quantity);if(f.profit>=0){breakEven=mid;high=mid-1;}else low=mid+1;}
  const fmt=n=>"£"+Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
- const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
+ const advice=recommended?(targetMargin>0?"Suggested ticket price: "+fmt(recommended)+" to aim for a "+targetMarginPercent.toFixed(1)+"% estimated surplus at "+targetSalesPercent.toFixed(0)+"% sold.":"Suggested ticket price: "+fmt(recommended)+" to cover the entered costs at "+targetSalesPercent.toFixed(0)+"% sold (before excluded tax and liabilities)."):"No suggested price can meet that target with the current fee and surplus assumptions. Reduce the target or review the prize budget and costs.";
  const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Payment fees</th><th>Paw Fund</th><th>Estimated surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", optional paid advertising "+fmt(marketing)+", other operating costs "+fmt(operating)+", estimated payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. Replace payment-fee estimates with your chosen provider's actual rates. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. This is not final net profit or a guarantee.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
 $("cCashTiers").addEventListener("input",()=>{autoPrizeMixEnabled=false;updateCashPrizeTierTotal();});
  $("generatePrizeMix").addEventListener("click",generateCashPrizeMix);
  $("cPrizeBudget").addEventListener("input",()=>{if(autoPrizeMixEnabled)generateCashPrizeMix();});
  $("cQuantity").addEventListener("input",()=>{if(autoPrizeMixEnabled)generateCashPrizeMix();});
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate","cTargetSales","cTargetMargin"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
