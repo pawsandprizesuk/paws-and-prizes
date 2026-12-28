@@ -64,7 +64,8 @@ async function rateLimit(env, request, path, limit, windowSeconds) {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / windowSeconds) * windowSeconds;
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const bucket = await digest(path + ":" + ip);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET || ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bucket = encode(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(path + ":" + ip))));
   await env.DB.prepare(`
     INSERT INTO customer_auth_rate_limits(bucket_hash,window_start,request_count)
     VALUES(?,?,1)
