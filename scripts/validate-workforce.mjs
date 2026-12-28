@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ROBOT_ROLES } from "../src/robot-registry.js";
 import { scheduledTickPlan } from "../src/demo-business.js";
+import { buildCompetitionCompliancePack } from "../src/competition-compliance.js";
 
 const expected = [
   "director", "competition", "finance", "marketing", "social", "support",
@@ -168,5 +169,31 @@ assert.match(demoSource, /for\(let i=0;i<handoffs.length;i\+\+\)\s*\{[\s\S]*?eve
 
 const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 assert.deepEqual(wrangler.triggers?.crons, ["0 * * * *"], "The demo must advance hourly so its 30-day clock spans 30 real calendar days.");
+
+
+const complianceSample = {
+  title:"Starter cash competition",description:"A cash prize competition sample.",
+  prize:"1 x £100",prize_value:100,ticket_quantity:200,ticket_price:0.99,
+  start_date:"2027-01-01T10:00",closing_date:"2027-01-10T20:00",draw_date:"2027-01-10T20:30",
+  minimum_age:18,eligible_territories:"Great Britain",free_entry_method:"Postal entry",
+  free_entry_instructions:"Use the approved postal instructions and address.",rules:"Competition-specific terms and conditions."
+};
+const complianceOperator = {legal_name:"Example Competitions Ltd",contact_email:"support@example.test",contact_address:"Example business address"};
+const complianceApprovals = {
+  legal_review_approved:true,legal_template_version:"1.0",legal_review_reference:"LEGAL-REVIEW-001",
+  payment_provider_approved:true,payment_provider_name:"Approved provider",payment_provider_reference:"PROVIDER-001",
+  free_route_equal_chance:true,privacy_notice_ready:true,complaints_process_ready:true,
+  player_protection_ready:true,prize_funding_confirmed:true
+};
+const completeCompliance = buildCompetitionCompliancePack(complianceSample,complianceOperator,complianceApprovals);
+assert.equal(completeCompliance.blockers.length,0,"A complete sample should pass the completeness preflight.");
+assert.equal(completeCompliance.can_publish,false,"The compliance preflight must never independently certify or publish a competition.");
+assert.equal(completeCompliance.legal_approval_is_external,true,"Legal approval must remain external.");
+const incompleteCompliance = buildCompetitionCompliancePack({...complianceSample,free_entry_instructions:""},complianceOperator,{...complianceApprovals,legal_review_approved:false});
+assert.ok(incompleteCompliance.blockers.some(item=>item.code==="free_entry"),"Missing free-entry instructions must block readiness.");
+assert.ok(incompleteCompliance.blockers.some(item=>item.code==="legal_review"),"Missing external legal review evidence must block readiness.");
+assert.ok(indexSource.includes("/api/admin/competitions/compliance-preview") && indexSource.includes("buildCompetitionCompliancePack"),"Admin must use the server-side compliance preflight.");
+assert.ok(indexSource.includes("free_entry_instructions") && indexSource.includes("cFreeInstructions") && indexSource.includes("sLegalApproved") && indexSource.includes("sProviderApproved"),"Admin must collect competition free-entry details and owner approval evidence.");
+assert.ok(indexSource.includes("blocked_competitions") && indexSource.includes("Public launch blocked"),"Public launch must be blocked when a live competition's compliance record is incomplete.");
 
 console.log("Workforce validation passed: 30 complete role contracts and 30 role-specific tasks, plus scheduler, approval and Paw Fund safeguards.");
