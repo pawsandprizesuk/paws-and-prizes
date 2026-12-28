@@ -381,7 +381,7 @@ async function initializeTables(env) {
     try { await env.DB.prepare("ALTER TABLE customer_orders ADD COLUMN " + column).run(); } catch {}
   }
   // Live customer identity storage is separate from test_members and admin_users.
-  // No registration/login routes are enabled until verification email and access tests exist.
+  // Customer auth is implemented behind owner-controlled release gates; registration remains disabled until policies, email delivery and end-to-end tests are approved.
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
