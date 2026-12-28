@@ -1742,6 +1742,21 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label for="sTicketPrice">Default ticket price (£)</label><input id="sTicketPrice" type="number" min="0" step="0.01" value="1.99"></div>
    <div class="field"><label for="sTicketQuantity">Default ticket quantity</label><input id="sTicketQuantity" type="number" min="1" step="1" value="1000"></div>
    <div class="field full"><label for="sNotes">Private owner notes</label><textarea id="sNotes" maxlength="5000" placeholder="Internal reminders and decisions. Never shown publicly."></textarea></div>
+   <div class="field full"><h3>Legal operator details</h3><p class="small">Enter the real registered operator details. Do not use a placeholder address or business identity.</p></div>
+   <div class="field"><label for="sLegalName">Legal company / operator name</label><input id="sLegalName" maxlength="200"></div>
+   <div class="field"><label for="sLegalAddress">Customer-facing contact address</label><textarea id="sLegalAddress" maxlength="500"></textarea></div>
+   <div class="field full"><h3>External approval evidence</h3><p class="small">Only tick these after the relevant professional or provider has genuinely approved the exact model. Saving a tick is an owner record, not independent verification.</p></div>
+   <div class="field"><label><input id="sLegalApproved" type="checkbox" style="width:auto;margin-right:8px"> Qualified legal review completed</label></div>
+   <div class="field"><label for="sLegalVersion">Approved legal template version</label><input id="sLegalVersion" maxlength="80"></div>
+   <div class="field full"><label for="sLegalReference">Legal reviewer / written approval reference</label><input id="sLegalReference" maxlength="300"></div>
+   <div class="field"><label><input id="sProviderApproved" type="checkbox" style="width:auto;margin-right:8px"> Payment provider approved the model in writing</label></div>
+   <div class="field"><label for="sProviderName">Approved payment provider</label><input id="sProviderName" maxlength="120"></div>
+   <div class="field full"><label for="sProviderReference">Provider approval / account reference</label><input id="sProviderReference" maxlength="300"></div>
+   <div class="field full"><label><input id="sFreeParity" type="checkbox" style="width:auto;margin-right:8px"> Free and paid entries have equal chance and shared draw eligibility (reviewed)</label></div>
+   <div class="field"><label><input id="sPrivacyReady" type="checkbox" style="width:auto;margin-right:8px"> Privacy information reviewed</label></div>
+   <div class="field"><label><input id="sComplaintsReady" type="checkbox" style="width:auto;margin-right:8px"> Complaints process ready</label></div>
+   <div class="field"><label><input id="sProtectionReady" type="checkbox" style="width:auto;margin-right:8px"> Player-protection controls ready</label></div>
+   <div class="field"><label><input id="sPrizeFunding" type="checkbox" style="width:auto;margin-right:8px"> Prize funding confirmed</label></div>
   </div>
   <div class="actions"><button class="btn primary" type="submit" id="saveSettings">Save owner settings</button><span id="settingsMessage" role="status"></span></div>
  </form>
@@ -2170,6 +2185,19 @@ $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
  $("sTicketQuantity").value=ownerSettings.default_ticket_quantity??"1000";
  $("sNotes").value=ownerSettings.internal_notes||"";
+ $("sLegalName").value=ownerSettings.legal_operator_name||"";
+ $("sLegalAddress").value=ownerSettings.legal_contact_address||"";
+ $("sLegalApproved").checked=ownerSettings.legal_review_approved==="true";
+ $("sLegalVersion").value=ownerSettings.legal_template_version||"";
+ $("sLegalReference").value=ownerSettings.legal_review_reference||"";
+ $("sProviderApproved").checked=ownerSettings.payment_provider_approved==="true";
+ $("sProviderName").value=ownerSettings.payment_provider_name||"";
+ $("sProviderReference").value=ownerSettings.payment_provider_reference||"";
+ $("sFreeParity").checked=ownerSettings.free_route_equal_chance==="true";
+ $("sPrivacyReady").checked=ownerSettings.privacy_notice_ready==="true";
+ $("sComplaintsReady").checked=ownerSettings.complaints_process_ready==="true";
+ $("sProtectionReady").checked=ownerSettings.player_protection_ready==="true";
+ $("sPrizeFunding").checked=ownerSettings.prize_funding_confirmed==="true";
 }
 const PLAN_GROUPS=[
  ["1. Company, ownership and money",[
