@@ -2477,15 +2477,15 @@ function readPrizeIcons(){
  return {items:items.sort((a,b)=>a.rank-b.rank)};
 }
 function competitionDraftFromForm(){
- const markers=readPrizeIcons();
+ const markers=readPrizeIcons(),cashTierCheck=readCashPrizeTiers();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
- prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,ticket_quantity:Number(value("cQuantity")||0),
- ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
+ prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,
+ ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
  image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
- extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Number(value("cOperating")||0),
- payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
- average_tickets_per_order:Math.max(1,Number(value("cAverageOrder")||1)),paw_fund_percent:Number(value("cPawRate")||0),
- prize_icons_error:markers.error||""};
+ extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
+ payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
+ average_tickets_per_order:Math.max(1,Number(value("cAverageOrder")||1)),paw_fund_percent:Math.max(0,Number(value("cPawRate")||0)),
+ prize_icons_error:markers.error||"",cash_tier_error:cashTierCheck.error||""};
 }
 async function createCompetitionArtwork(){
  const message=$("artworkMessage");message.textContent="Creating artwork…";
@@ -2612,17 +2612,10 @@ updateCompetitionPricingAdvice();
 $("compForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const id=value("compId");
- const cashTierCheck=readCashPrizeTiers();if(cashTierCheck.error){setMessage("compMessage",cashTierCheck.error);return;}if(cashTierCheck.total<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
- const data={
-  title:value("cTitle").trim(),theme:value("cTheme"),description:value("cDescription"),
-  prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),
-  ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),
-  start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
-  image_url:value("cImage"),gallery_images:value("cGallery"),rules:value("cRules"),prize_icons:JSON.stringify(readPrizeIcons().items||[]),
-  extra_prize_cost:Number(value("cExtraPrizeCost")||0),operating_cost:Number(value("cOperating")||0),
-  payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
-  average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0)
- };
+ const data=competitionDraftFromForm();
+ if(data.cash_tier_error){setMessage("compMessage",data.cash_tier_error);return;}
+ if(data.prize_value<=0){setMessage("compMessage","Add at least one cash prize tier before saving this competition.");return;}
+ delete data.cash_tier_error;
  const markerCheck=readPrizeIcons();if(markerCheck.error){setMessage("compMessage",markerCheck.error);return;}
  if(data.status==="live"){
   const missing=[];
