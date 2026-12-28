@@ -109,10 +109,10 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
   const routes = new Set([
     "/api/customer/config", "/api/customer/register", "/api/customer/verify-email", "/api/customer/verification/resend",
     "/api/customer/login", "/api/customer/logout", "/api/customer/me",
-    "/api/customer/password/forgot", "/api/customer/password/reset", "/api/customer/privacy-requests"
+    "/api/customer/password/forgot", "/api/customer/password/reset", "/api/customer/orders", "/api/customer/privacy-requests"
   ]);
   if (!routes.has(path)) return null;
-  const allowedMethod = path === "/api/customer/config" || path === "/api/customer/me" || (path === "/api/customer/privacy-requests" && method === "GET") ? "GET" : "POST";
+  const allowedMethod = path === "/api/customer/config" || path === "/api/customer/me" || path === "/api/customer/orders" || (path === "/api/customer/privacy-requests" && method === "GET") ? "GET" : "POST";
   if (method !== allowedMethod) return response({ error: "Method not allowed." }, 405, { Allow: allowedMethod });
   if (method === "GET" && path === "/api/customer/config") {
     const enabled = env.CUSTOMER_REGISTRATION_ENABLED === "true" && env.CUSTOMER_POLICIES_APPROVED === "true" && Boolean(emailConfiguration(env)) && Boolean(env.CUSTOMER_TERMS_VERSION) && Boolean(env.CUSTOMER_PRIVACY_VERSION);
@@ -127,6 +127,17 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
       authenticated: true,
       customer: { name: customer.display_name, email: customer.email_normalized }
     });
+  }
+  if (method === "GET" && path === "/api/customer/orders") {
+    if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
+    await ensureTables(env);
+    const customer = await customerFromSession(request, env);
+    if (!customer) return response({ error: "Please sign in to view your orders." }, 401);
+    // Never attach legacy admin-entered records by email. Only trusted checkout finalisation sets customer_id.
+    const rows = await env.DB.prepare(
+      "SELECT id,COALESCE(NULLIF(order_reference,''),'PP-'||id) AS order_reference,competition_id,amount_pence,currency,ticket_quantity,status,payment_status,created_at,paid_at FROM customer_orders WHERE customer_id=? ORDER BY id DESC LIMIT 50"
+    ).bind(customer.id).all();
+    return response({ orders: rows.results || [] });
   }
   if (method === "GET" && path === "/api/customer/privacy-requests") {
     if (!env.DB) return response({ error: "Customer accounts are not configured." }, 503);
