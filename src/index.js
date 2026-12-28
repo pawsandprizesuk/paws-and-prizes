@@ -2235,7 +2235,7 @@ function renderPrivacyRequests(){
  const labels={access:"Access",rectification:"Correction",erasure:"Deletion",restriction:"Restriction",portability:"Portability",objection:"Objection"};
  const statuses=[["received","Received"],["in_review","In review"],["awaiting_customer","Awaiting customer"],["completed","Completed"],["declined","Declined"]];
  target.innerHTML='<div class="notice">Customer-facing responses are visible in the customer account. Staff notes remain private to admins.</div><table><thead><tr><th>Customer / request</th><th>Customer details</th><th>Status</th><th>Customer response</th><th>Private staff notes</th><th>Update</th></tr></thead><tbody>'+
- privacyRequests.map(r=>'<tr><td><strong>'+esc(r.display_name||"Customer")+'</strong><div class="small">'+esc(r.email_normalized||"")+'</div><div class="small">Request #'+Number(r.id)+' · '+esc(labels[r.request_type]||r.request_type)+'</div><div class="small">Received '+esc(r.received_at||"")+'</div></td><td style="min-width:180px;white-space:pre-wrap">'+esc(r.customer_message||"No extra details supplied.")+'</td><td><select data-privacy-status="'+r.id+'">'+statuses.map(([v,l])=>'<option value="'+v+'" '+(r.status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><textarea data-privacy-response="'+r.id+'" maxlength="2000" rows="3" placeholder="Response shown to the customer">'+esc(r.admin_response||"")+'</textarea></td><td><textarea data-privacy-notes="'+r.id+'" maxlength="2000" rows="3" placeholder="Admin-only notes">'+esc(r.restricted_staff_notes||"")+'</textarea></td><td><button class="btn primary" type="button" data-privacy-save="'+r.id+'">Save update</button></td></tr>').join("")+'</tbody></table>';
+ privacyRequests.map(r=>'<tr><td><strong>'+esc(r.display_name||"Customer")+'</strong><div class="small">'+esc(r.email_normalized||"")+'</div><div class="small">Request #'+Number(r.id)+' · '+esc(labels[r.request_type]||r.request_type)+'</div><div class="small">Received '+esc(r.received_at||"")+'</div><button class="btn" type="button" data-privacy-export="'+r.id+'">Export identity data</button></td><td style="min-width:180px;white-space:pre-wrap">'+esc(r.customer_message||"No extra details supplied.")+'</td><td><select data-privacy-status="'+r.id+'">'+statuses.map(([v,l])=>'<option value="'+v+'" '+(r.status===v?'selected':'')+'>'+l+'</option>').join("")+'</select></td><td><textarea data-privacy-response="'+r.id+'" maxlength="2000" rows="3" placeholder="Response shown to the customer">'+esc(r.admin_response||"")+'</textarea></td><td><textarea data-privacy-notes="'+r.id+'" maxlength="2000" rows="3" placeholder="Admin-only notes">'+esc(r.restricted_staff_notes||"")+'</textarea></td><td><button class="btn primary" type="button" data-privacy-save="'+r.id+'">Save update</button></td></tr>').join("")+'</tbody></table>';
 }
 function renderTestMembers(){
  const count=$("testMemberCount"),target=$("testMembersTable");
@@ -2988,6 +2988,18 @@ document.addEventListener("click",async e=>{
   walletReset.disabled=true;
   try{await api("/api/admin/test-wallets",{method:"POST",body:JSON.stringify({action:"reset",member_id:id})});await loadAll();alert("Fictional practice balance reset.");}
   catch(err){alert(err.message)}finally{walletReset.disabled=false}
+  return;
+ }
+ const privacyExport=e.target.closest("[data-privacy-export]");
+ if(privacyExport){
+  const id=Number(privacyExport.dataset.privacyExport);privacyExport.disabled=true;privacyExport.textContent="Preparing…";
+  try{
+   const response=await fetch("/api/admin/privacy-requests/"+id+"/export",{credentials:"same-origin",cache:"no-store"});
+   if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||"Could not create the data export.");}
+   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download="paws-and-prizes-customer-data-request-"+id+".json";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+  }catch(err){alert(err.message||"Could not create the data export.");}
+  finally{privacyExport.disabled=false;privacyExport.textContent="Export identity data";}
   return;
  }
  const privacySave=e.target.closest("[data-privacy-save]");
