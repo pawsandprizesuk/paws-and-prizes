@@ -107,3 +107,34 @@ No email provider/domain configuration has been selected or verified yet. Theref
 The identity journey is not complete until the UI, API, schema, email delivery, account recovery, access-control tests and privacy workflows are integrated and tested together. It is not launch-ready until independent security review, legal/privacy review and owner sign-off are recorded.
 
 The current `PLATFORM_LAUNCH_READY = false` gate must remain unchanged until every required launch gate is evidenced and approved.
+
+
+## 8. Fictional-money testing — required before live checkout
+
+The private family-testing journey must include a clearly labelled **PRACTICE MODE** with fictional funds. This is a core test capability, not an optional later enhancement.
+
+- Continue using the existing isolated practice tables: `test_members`, `test_sessions`, `test_wallet_accounts`, `test_wallet_ledger`, `test_orders`, `test_order_items` and `test_order_tickets`.
+- The current practice registration flow issues £100 of fictional opening credit. Show this as **£100.00 practice credit — no cash value** and make the practice-mode label visible anywhere the balance or checkout appears.
+- Practice users can browse eligible test competitions, add practice tickets to an order, spend fictional credit, receive randomly allocated practice ticket numbers and view their practice order history.
+- Practice purchases must exercise the same customer-facing journey and validation rules as closely as practical, while using test-only order, wallet, ticket and finance records.
+- Test credit must never be withdrawable, transferable, redeemable, refundable as cash, paid out, or represented as money held by the business.
+- Add an owner-only control to reset or top up fictional test balances, with an audit record. Never let a customer submit their own top-up request and have it automatically credited.
+- Make it possible to test insufficient funds, cancelled/failed practice orders, repeat submissions, duplicate requests, sold-out competitions, and ticket-allocation conflicts.
+- Practice transactions must not affect live customer accounts, live competitions' sold counts, live ticket pools, payment provider accounts, business revenue, prize reserves, tax calculations or Paw Fund.
+- Use explicit labels in every screen, API response and admin report: `PRACTICE`, `FICTIONAL CREDIT`, `NO CASH VALUE`.
+- Add automated isolation tests proving that a practice purchase changes only `test_*` tables and cannot create or update a live customer order, payment attempt, live wallet or live ticket.
+- The simulator's automated pretend customers and manually invited family testers must remain distinguishable in admin reporting, but both must use fictional funds and isolated test records.
+
+The live customer account journey must not silently switch into practice mode. Test and live identities use separate endpoints, cookies, tables and server-side permissions. No browser toggle may grant access to live or practice data.
+
+## 9. Test completion criteria
+
+Before the customer journey is considered rehearsed, complete end-to-end practice runs for:
+1. New invited tester registration and login.
+2. Practice balance display and owner-only credit reset/top-up.
+3. Successful purchase with fictional credit and allocated practice ticket numbers.
+4. Insufficient balance and safe failure without a partial debit.
+5. Duplicate/retried checkout without duplicate orders or charges.
+6. Competition becoming unavailable or sold out during checkout.
+7. Order history and admin practice activity reporting.
+8. Confirmation that no live customer, order, payment, ticket, revenue or prize record changed.
