@@ -198,7 +198,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
       ]);
       await sendAction(env, { customer, token, kind: "verify_email", origin });
     }
-    return response({ ok: true, message: "If registration can proceed, a verification email has been sent. Check your inbox and spam folder." }, 202);
+    return response({ ok: true, message: "If registration can proceed, we'll email a verification link. Check your inbox and spam folder; if it does not arrive, use the resend option on the sign-in page." }, 202);
   }
 
   if (path === "/api/customer/verification/resend") {
@@ -216,7 +216,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
       ]);
       await sendAction(env, { customer, token, kind: "verify_email", origin });
     }
-    return response({ ok: true, message: "If an account is waiting for verification, a new email has been sent." }, 202);
+    return response({ ok: true, message: "If an account is waiting for verification, we'll email a new link." }, 202);
   }
 
   if (path === "/api/customer/verify-email") {
