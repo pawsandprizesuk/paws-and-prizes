@@ -3751,12 +3751,13 @@ export default {
       const adminLaunch = path === "/api/admin/launch";
       const adminTestInvites = path === "/api/admin/test-invites";
       const adminTestMembers = path === "/api/admin/test-members";
+      const adminPrivacyRequests = path === "/api/admin/privacy-requests";
       const adminTestWallets = path === "/api/admin/test-wallets";
       const adminMetrics = path === "/api/admin/metrics";
       const adminCompliancePreview = path === "/api/admin/competitions/compliance-preview";
       const adminPostalEntries = path === "/api/admin/postal-entries";
       const privateAPI = adminCompetitionList || adminTransactionList ||
-        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview || adminPostalEntries ||
+        adminApplications || adminSiteContent || adminSettings || adminOrders || adminActivity || adminPotMovements || adminStaff || adminPayroll || adminWinners || adminFundPayments || adminPayouts || adminTickets || adminDraws || adminLaunch || adminPrivacyRequests || adminTestMembers || adminTestWallets || adminTestInvites || adminMetrics || adminCompliancePreview || adminPostalEntries ||
         /^\/api\/admin\/tickets\/\d+$/.test(path) ||
         /^\/api\/admin\/winners\/\d+$/.test(path) ||
         /^\/api\/admin\/staff\/\d+$/.test(path) ||
@@ -3804,6 +3805,26 @@ export default {
           if (method !== "GET") return json({error:"Method not allowed."},405,{Allow:"GET"});
           const rows=await env.DB.prepare(`SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,COALESCE(w.balance_pence,0) AS balance_pence,COALESCE(p.practice_orders,0) AS practice_orders,COALESCE(t.practice_tickets,0) AS practice_tickets,COALESCE(p.practice_spend_pence,0) AS practice_spend_pence FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id LEFT JOIN (SELECT member_id,COUNT(*) AS practice_orders,COALESCE(SUM(subtotal_pence),0) AS practice_spend_pence FROM test_orders WHERE status='completed' GROUP BY member_id) p ON p.member_id=m.id LEFT JOIN (SELECT o.member_id,COALESCE(SUM(i.quantity),0) AS practice_tickets FROM test_orders o JOIN test_order_items i ON i.order_id=o.id WHERE o.status='completed' GROUP BY o.member_id) t ON t.member_id=m.id ORDER BY m.id DESC LIMIT 250`).all();
           return json({members:rows.results||[],total:(rows.results||[]).length,mode:"private_test"});
+        }
+
+        if (adminPrivacyRequests) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT r.id,r.customer_id,c.display_name,c.email_normalized,r.request_type,r.status,r.customer_message,r.admin_response,r.restricted_staff_notes,r.received_at,r.updated_at,r.completed_at FROM customer_privacy_requests r JOIN customers c ON c.id=r.customer_id ORDER BY CASE WHEN r.status IN ('received','in_review','awaiting_customer') THEN 0 ELSE 1 END,r.received_at DESC,r.id DESC LIMIT 100").all();
+            return json({ requests: rows.results || [], total: (rows.results || []).length });
+          }
+          if (method !== "POST") return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+          const data = await body(request);
+          if (data?.action !== "update") return json({error:"Choose a valid privacy request action."},400);
+          const id = Number(data.request_id);
+          const status = String(data.status || "");
+          const allowedStatuses = new Set(["received","in_review","awaiting_customer","completed","declined"]);
+          const adminResponse = String(data.admin_response || "").trim();
+          const staffNotes = String(data.staff_notes || "").trim();
+          if (!Number.isSafeInteger(id) || id < 1 || !allowedStatuses.has(status) || adminResponse.length > 2000 || staffNotes.length > 2000) return json({error:"Check the privacy request update and try again."},400);
+          const updated = await env.DB.prepare("UPDATE customer_privacy_requests SET status=?,admin_response=?,restricted_staff_notes=?,updated_at=CURRENT_TIMESTAMP,completed_at=CASE WHEN ?='completed' THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE NULL END WHERE id=?").bind(status,adminResponse,staffNotes,status,id).run();
+          if (Number(updated?.meta?.changes || 0) !== 1) return json({error:"That privacy request could not be found."},404);
+          await logActivity(env,"Customer privacy request updated","Request #"+id+" · "+status);
+          return json({ok:true});
         }
 
         if (adminTestInvites) {
