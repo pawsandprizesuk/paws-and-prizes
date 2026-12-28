@@ -236,7 +236,10 @@ async function initializeTables(env) {
     "eligible_territories TEXT NOT NULL DEFAULT ''",
     "free_entry_method TEXT NOT NULL DEFAULT ''",
     "free_entry_instructions TEXT NOT NULL DEFAULT ''",
-    "draw_method TEXT NOT NULL DEFAULT ''"
+    "draw_method TEXT NOT NULL DEFAULT ''",
+    "legal_pack_snapshot TEXT NOT NULL DEFAULT ''",
+    "legal_pack_version TEXT NOT NULL DEFAULT ''",
+    "legal_pack_published_at TEXT"
   ]) {
     try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
   }
@@ -3505,8 +3508,11 @@ export default {
         const result = await env.DB.prepare(
           "SELECT c.*,COALESCE(e.tickets_sold,0) AS tickets_sold FROM competitions c CROSS JOIN (SELECT setting_value FROM owner_settings WHERE setting_key='site_mode') mode LEFT JOIN (SELECT competition_id,COUNT(*) AS tickets_sold FROM competition_entries WHERE entry_status='eligible' AND competition_id IN (SELECT id FROM competitions WHERE status='live') GROUP BY competition_id) e ON e.competition_id=c.id WHERE mode.setting_value='live' AND c.status='live' ORDER BY c.id DESC"
         ).all();
-        const context = await loadCompetitionComplianceContext(env.DB);
-        const safeRows = (result.results || []).map(comp => ({comp,pack:buildCompetitionCompliancePack(comp,context.operator,context.approvals)})).filter(item => item.pack.blockers.length === 0).map(item => ({...item.comp,legal_pack:item.pack.sections,legal_disclaimer:item.pack.disclaimer}));
+        const safeRows = (result.results || []).filter(comp => !!comp.legal_pack_snapshot && !!comp.legal_pack_version && !!comp.legal_pack_published_at).map(comp => {
+          let snapshot = {};
+          try { snapshot = JSON.parse(comp.legal_pack_snapshot || "{}"); } catch {}
+          return {...comp,legal_pack:Array.isArray(snapshot.sections)?snapshot.sections:[],legal_disclaimer:snapshot.disclaimer||"Read the competition terms carefully before entering.",legal_pack_version:comp.legal_pack_version,legal_pack_published_at:comp.legal_pack_published_at};
+        }).filter(comp => comp.legal_pack.length > 0);
         return json(safeRows);
       }
 
@@ -3696,8 +3702,12 @@ export default {
             if (!approvals.free_route_equal_chance || !approvals.privacy_notice_ready || !approvals.complaints_process_ready || !approvals.player_protection_ready) globalMissing.push("free-entry parity and customer-protection controls");
             if (globalMissing.length) return json({error:"Public launch blocked. Complete the following business-wide compliance records: "+globalMissing.join("; ")},409);
             const liveComps = await env.DB.prepare("SELECT * FROM competitions WHERE status='live'").all();
-            const blocked = (liveComps.results || []).map(comp => ({id:comp.id,report:buildCompetitionCompliancePack(comp,operator,approvals)})).filter(item => item.report.blockers.length);
+            const checked = (liveComps.results || []).map(comp => ({id:comp.id,report:buildCompetitionCompliancePack(comp,operator,approvals)}));
+            const blocked = checked.filter(item => item.report.blockers.length);
             if (blocked.length) return json({error:"Public launch blocked: "+blocked.length+" live competition(s) have incomplete compliance records. Review each competition's legal pack.",blocked_competitions:blocked.map(item=>({id:item.id,blockers:item.report.blockers}))},409);
+            const stamp = new Date().toISOString();
+            const snapshots = checked.map(item => env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?").bind(JSON.stringify({sections:item.report.sections,disclaimer:item.report.disclaimer}),String(complianceSettings.legal_template_version||"unversioned"),stamp,item.id));
+            if (snapshots.length) await env.DB.batch(snapshots);
             await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
             await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
             return json({ok:true,site_mode:"live"});
