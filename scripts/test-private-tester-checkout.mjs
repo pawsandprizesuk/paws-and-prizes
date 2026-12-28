@@ -140,7 +140,7 @@ try {
   const suspend=await call(env,"/api/admin/private-test/members/"+memberId+"/status",{method:"PATCH",cookie:ownerCookie,body:{status:"disabled"}});
   assert.equal(suspend.status,200,"Owner should be able to suspend a tester");
   const suspendedShop=await call(env,"/api/test/shop",{cookie});
-  assert.equal(suspendedShop.status,302,"Suspended tester must lose access to the private shop");
+  assert.equal(suspendedShop.status,401,"Suspended tester must lose access to the private shop");
   const suspendedLogin=await call(env,"/api/test/login",{method:"POST",body:{email:"tester@example.test",password:"not-used"}});
   assert.equal(suspendedLogin.status,401,"Suspended tester must not be able to sign in");
   const reactivate=await call(env,"/api/admin/private-test/members/"+memberId+"/status",{method:"PATCH",cookie:ownerCookie,body:{status:"active"}});
