@@ -47,6 +47,21 @@ assert.ok(privateCheckoutStart>=0 && privateCheckoutEnd>privateCheckoutStart && 
 assert.ok(privateCheckoutBlock.includes("idempotency_key") && privateCheckoutBlock.includes("balance_pence>=?") && privateCheckoutBlock.includes("JOIN json_each(?) j") && indexSource.includes("UNIQUE(competition_key,ticket_number)") && privateCheckoutBlock.includes("LIMIT 50"), "Practice checkout must be idempotent, balance-guarded, uniquely ticketed and bounded in its history reads.");
 assert.ok(accountSource.includes("/api/test/competitions") && accountSource.includes("/api/test/orders") && accountSource.includes("Practice orders &amp; tickets") && accountSource.includes("practiceShop"), "The private tester account must expose practice competitions, checkout and allocated ticket history.");
 assert.ok(indexSource.includes("AS practice_orders") && indexSource.includes("AS practice_tickets") && indexSource.includes("AS practice_spend_pence") && indexSource.includes("LIMIT 50"), "The owner view must report private tester activity while bounding order-history reads.");
+const testerRegisterStart=indexSource.indexOf('if (path === "/api/test/register" && method === "POST")');
+const testerRegisterEnd=indexSource.indexOf('if (path === "/api/test/login" && method === "POST")',testerRegisterStart);
+const testerRegisterBlock=indexSource.slice(testerRegisterStart,testerRegisterEnd);
+const adminInviteStart=indexSource.indexOf("if (adminTestInvites) {");
+const adminInviteEnd=indexSource.indexOf("if (adminTestWallets) {",adminInviteStart);
+const adminInviteBlock=indexSource.slice(adminInviteStart,adminInviteEnd);
+const adminWalletStart=indexSource.indexOf("if (adminTestWallets) {");
+const adminWalletEnd=indexSource.indexOf("if (adminLaunch) {",adminWalletStart);
+const adminWalletBlock=indexSource.slice(adminWalletStart,adminWalletEnd);
+assert.ok(testerRegisterBlock.includes("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)") && testerRegisterBlock.includes("opening-demo-credit:"), "Every invited practice account must receive one £100 fictional opening credit with a ledger record.");
+assert.ok(adminInviteBlock.includes("INSERT INTO test_invites") && adminInviteBlock.includes("expires") && adminInviteBlock.includes("email=?") && adminInviteBlock.includes("UPDATE test_invites SET revoked_at"), "The owner must be able to create separate email-bound invitations and revoke unused links.");
+assert.ok(adminWalletBlock.includes('data.action === "credit"') && adminWalletBlock.includes('data.action === "reset"') && adminWalletBlock.includes("test_wallet_ledger") && adminWalletBlock.includes("owner_adjustment") && adminWalletBlock.includes("await env.DB.batch") && adminWalletBlock.includes("logActivity"), "Owner practice-credit top-ups and resets must be atomic, ledger-recorded and included in admin activity.");
+assert.ok(indexSource.includes('data-test-wallet-credit="'+m.id+'"') && indexSource.includes('data-test-wallet-reset="'+m.id+'"') && indexSource.includes('data-test-invite-revoke="'+inv.id+'"'), "Admin must expose per-tester credit, reset and invitation-revocation controls.");
+assert.ok(accountSource.includes("FICTIONAL CREDIT") && accountSource.includes("NO CASH VALUE"), "The tester account must clearly label practice funds as fictional with no cash value.");
+
 assert.ok(indexSource.includes('location.replace("/account.html")') && indexSource.includes('member?"/account.html":"/login.html"') && !indexSource.includes("function testerAccountPage()"), "Invited and returning testers must land on the full account dashboard rather than a duplicate placeholder page.");
 for (const inlineScript of accountSource.split("<script>").slice(1).map(part=>part.split("</script>")[0]).filter(Boolean)) new Function(inlineScript);
 assert.ok(registerSource.includes('"/test/register"+location.search') && loginSource.includes("personal invitation link sent to you by the owner") && indexSource.includes("data?.invite_token") && indexSource.includes("await testTokenHash(inviteToken)") && indexSource.includes('if(!invite){message.textContent="A personal invitation link is required."') && indexSource.includes('location.replace("/account.html")'), "Private tester registration must use a single-use email-bound invitation link and land on the full account dashboard.");
