@@ -4,6 +4,7 @@ import { ROBOT_ROLES } from "../src/robot-registry.js";
 import { scheduledTickPlan } from "../src/demo-business.js";
 import { buildCompetitionCompliancePack } from "../src/competition-compliance.js";
 import { isOldEnough, randomIndex, allocateRandomTicketNumber } from "../src/entry-operations.js";
+import { normalizeVerifiedPaymentEvent, canTransitionPayment, paymentAmountMatches } from "../src/payment-core.js";
 
 const expected = [
   "director", "competition", "finance", "marketing", "social", "support",
@@ -209,6 +210,17 @@ assert.ok(indexSource.includes("postal_entry_submissions") && indexSource.includ
 assert.ok(indexSource.includes("trg_competition_entry_person_limit") && indexSource.includes("ENTRY_LIMIT_REACHED"),"The database must enforce a shared per-person entry limit across paid and free entries.");
 assert.ok(indexSource.includes("competition_draw_locks") && indexSource.includes("trg_competition_entries_draw_lock_v2"),"The database must lock entry allocation before a final draw begins.");
 assert.ok(indexSource.includes("env.DB.batch(drawStatements)") && indexSource.includes("Free postal entry approved"),"Draw records and winners must be committed atomically, and postal approvals must be auditable.");
+const unverifiedPayment = normalizeVerifiedPaymentEvent({verified:false,provider:"example",event_id:"evt_1",event_type:"payment_succeeded",order_reference:"PP-1",payment_reference:"pay_1",amount_pence:9900,currency:"GBP"});
+assert.equal(unverifiedPayment.ok,false,"Unverified payment events must always be rejected.");
+const verifiedPayment = normalizeVerifiedPaymentEvent({verified:true,provider:"example",event_id:"evt_2",event_type:"payment_succeeded",order_reference:"PP-2",payment_reference:"pay_2",amount_pence:9900,currency:"GBP"});
+assert.equal(verifiedPayment.ok,true,"A well-formed provider-verified payment event should normalize.");
+assert.equal(paymentAmountMatches(9900,verifiedPayment.value.amount_pence),true,"Payment amounts must match exactly in integer pence.");
+assert.equal(paymentAmountMatches(9899,verifiedPayment.value.amount_pence),false,"Any payment amount mismatch must be rejected.");
+assert.equal(canTransitionPayment("pending","succeeded"),true,"Pending payments may become succeeded after verification.");
+assert.equal(canTransitionPayment("succeeded","failed"),false,"A succeeded payment must not transition back to failed.");
+assert.equal(canTransitionPayment("succeeded","refunded"),true,"A succeeded payment may transition to refunded.");
+assert.ok(indexSource.includes("payment_attempts") && indexSource.includes("payment_webhook_events"),"Payment attempts and idempotent webhook events must have dedicated ledgers.");
+
 assert.ok(indexSource.includes("postalEntryForm") && indexSource.includes("postalEntryTable") && indexSource.includes("data-postal-approve"),"Admin must provide a postal entry intake and approval queue.");
 assert.ok(competitionsPageSource.includes("freeEntryInfo") && competitionsPageSource.includes("Free entry route") && competitionsPageSource.includes("legal_pack"),"The public competition page must display the free-entry route prominently and show the frozen terms.");
 assert.ok(!competitionsPageSource.includes("Prize raffle numbers"),"Customer-facing competition pages must use prize competition wording, not raffle wording.");
