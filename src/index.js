@@ -1351,6 +1351,11 @@ th{background:#10243d;color:#91a9c3}
   <div class="field full"><div class="notice" id="competitionPricingAdvice"><strong>Live financial forecast</strong><p>As you change ticket numbers, ticket price, cash prize tiers or costs, this forecast recalculates automatically. Nothing is saved or published until you choose to save and approve the competition.</p></div></div>
   <div class="field"><label for="cStart">Start date</label><input id="cStart" type="datetime-local"></div>
   <div class="field"><label for="cClosing">Closing date</label><input id="cClosing" type="datetime-local"></div>
+  <div class="field"><label for="cDrawDate">Planned draw date &amp; time</label><input id="cDrawDate" type="datetime-local"></div>
+  <div class="field"><label for="cMinimumAge">Minimum age</label><input id="cMinimumAge" type="number" min="18" step="1" value="18"></div>
+  <div class="field"><label for="cTerritories">Eligible territories</label><input id="cTerritories" maxlength="300" placeholder="Specify eligible countries / regions"></div>
+  <div class="field"><label for="cFreeMethod">Free-entry method</label><input id="cFreeMethod" maxlength="120" placeholder="Approved free-entry route"></div>
+  <div class="field full"><label for="cFreeInstructions">Free-entry instructions</label><textarea id="cFreeInstructions" maxlength="2000" placeholder="Enter the actual approved steps, address and deadline. Do not use a placeholder."></textarea></div>
   <div class="field"><label for="cStatus">Status</label><select id="cStatus"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="closed">Closed</option></select></div>
   <div class="field"><label>Tickets sold</label><input value="Calculated from the ticket register" disabled></div>
   <div class="field full"><label for="cImage">Main competition image URL or created artwork</label><input id="cImage" type="text" maxlength="850000" placeholder="Paste an https:// image URL or create artwork below"></div>
@@ -1359,6 +1364,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="field full"><label for="cPrizeIcons">Special prize icons — one per line</label><textarea id="cPrizeIcons" rows="4" placeholder="1 | 🐾 | Grand prize&#10;2 | 🦴 | Runner-up&#10;3 | 🐾 | Bonus prize"></textarea><p class="small">Format: prize rank | emoji | prize label. Add up to 10 markers. Example: 🐾 for the top prize and 🦴 for the next prize.</p></div>
   <div class="field full"><label for="cGallery">Gallery image URLs (comma separated)</label><textarea id="cGallery"></textarea></div>
   <div class="field full"><label for="cRules">Competition rules</label><textarea id="cRules"></textarea></div>
+  <div class="field full"><div class="notice"><strong>Legal pack and publication checks</strong><p>Prepare a completeness report using the operator details and approval evidence in Owner Settings. This is not a legal certificate.</p><button class="btn" type="button" id="checkCompetitionCompliance">Check legal pack readiness</button><div id="competitionComplianceResult" class="small" role="status"></div></div></div>
  </div>
  <div class="notice">New competitions start as <strong>Draft</strong>. Preview them first. Artwork is created locally from your chosen photo and competition details; it is not AI-generated. Prize icons label special prize ranks only — they do not allocate or randomise ticket numbers or run a draw.</div>
  <div class="actions"><button class="btn" type="button" id="previewComp">Preview competition</button><button class="btn primary" type="submit">Save competition</button><button class="btn" type="button" id="cancelComp">Cancel</button></div>
