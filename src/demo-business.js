@@ -749,7 +749,7 @@ export async function demoSnapshot(db, stateOverride=null) {
     db.prepare("SELECT * FROM pp_demo_withdrawals ORDER BY id DESC LIMIT 50").all(),
     db.prepare("SELECT COUNT(*) AS requests,COALESCE(SUM(CASE WHEN status='manual_review' THEN amount ELSE 0 END),0) AS manual_review,COALESCE(SUM(CASE WHEN status='approved' THEN amount ELSE 0 END),0) AS approved,COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS paid,SUM(CASE WHEN status IN ('auto_queue','manual_review','approved') THEN 1 ELSE 0 END) AS pending_count FROM pp_demo_withdrawals").first(),
     db.prepare("SELECT robot_id,is_paused,paused_until,note FROM pp_demo_robot_controls").all(),
-    db.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('default_comp_fee_rate','default_comp_order_fee','paw_fund_percent')").all()
+    db.prepare("SELECT setting_key,setting_value FROM owner_settings WHERE setting_key IN ('default_comp_fee_rate','default_comp_order_fee','paw_fund_percent','corporation_tax_reserve_percent')").all()
   ]);
   const activity=activityRows.results||[];
   const events={results:activity.filter(row=>row.kind==="event").map(row=>({id:row.id,event_type:row.event_type,actor:row.actor,target:row.target,message:row.message,created_at:row.created_at})).sort((a,b)=>b.id-a.id)};
@@ -769,12 +769,13 @@ export async function demoSnapshot(db, stateOverride=null) {
   const financeFeePercent=Number.isFinite(financeSettings.default_comp_fee_rate)&&financeSettings.default_comp_fee_rate>=0&&financeSettings.default_comp_fee_rate<100?financeSettings.default_comp_fee_rate:1.5;
   const financeOrderFee=Number.isFinite(financeSettings.default_comp_order_fee)&&financeSettings.default_comp_order_fee>=0?financeSettings.default_comp_order_fee:0.20;
   const financePawRate=Number.isFinite(financeSettings.paw_fund_percent)&&financeSettings.paw_fund_percent>=0&&financeSettings.paw_fund_percent<=100?financeSettings.paw_fund_percent:5;
+  const financeTaxRate=Number.isFinite(financeSettings.corporation_tax_reserve_percent)&&financeSettings.corporation_tax_reserve_percent>=0&&financeSettings.corporation_tax_reserve_percent<=100?financeSettings.corporation_tax_reserve_percent:0;
   const competitionFinance=(financeRows.results||[]).map(row=>{
     const sold=Number(row.tickets_sold||0),revenue=Number(row.revenue||0),ordersCount=Number(row.order_count||0),fees=calculateDemoPaymentFees(revenue,ordersCount,financeFeePercent,financeOrderFee);
     const totalPrize=Number(row.prize_value||0)+Number(row.instant_prize_cost||0),prizeCostRecognized=Number((Math.max(0,sold)/Math.max(1,Number(row.ticket_limit||1))*totalPrize).toFixed(2)),prizePaid=Number(row.instant_prizes_paid||0)+Number(row.main_prize_paid||0),reserve=Math.max(0,Number((prizeCostRecognized-prizePaid).toFixed(2)));
     const marketing=Number(row.marketing_spend||0),operating=allocateOperatingCost(revenue,s.sales,s.operatingCosts);
-    const beforePaw=Number((revenue-fees-marketing-operating-prizeCostRecognized).toFixed(2)),pawFund=calculateDemoPawFund(beforePaw,financePawRate);
-    return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_cost_recognized:prizeCostRecognized,prize_paid:prizePaid,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
+    const beforeTax=Number((revenue-fees-marketing-operating-prizeCostRecognized).toFixed(2)),allocation=calculateDemoTaxAndPawFund(beforeTax,financeTaxRate,financePawRate);
+    return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_cost_recognized:prizeCostRecognized,prize_paid:prizePaid,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,tax_reserve_estimate:allocation.taxReserve,paw_fund_estimate:allocation.pawFund,profit_estimate:allocation.netProfit,instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
   });
   const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
   const withdrawalRows=withdrawals.results||[];
