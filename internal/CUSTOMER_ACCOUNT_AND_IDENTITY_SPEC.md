@@ -163,7 +163,7 @@ The first isolated live-authentication API milestone is now implemented on the d
 - `POST /api/customer/verification/resend` safely replaces outstanding verification tokens and uses generic responses to reduce account enumeration.
 - `POST /api/customer/login`, `POST /api/customer/logout` and `GET /api/customer/me` use a separate customer cookie and hashed server-side session tokens.
 - `POST /api/customer/password/forgot` sends a generic-response reset message to active accounts; `POST /api/customer/password/reset` consumes a single-use one-hour token, updates the password hash and revokes all existing sessions.
-- Live passwords use a dedicated PBKDF2-HMAC-SHA-256 policy with 310,000 iterations. Authentication writes require a same-origin request and use endpoint-specific hashed-IP rate-limit buckets.
+- Live passwords use a dedicated PBKDF2-HMAC-SHA-256 policy with 310,000 iterations. Authentication writes require a same-origin request and use endpoint-specific rate-limit buckets keyed with HMAC using the existing Worker session secret; raw source IPs are not stored, and expired buckets are removed hourly.
 - Live customer routes are isolated from all `test_*` tables and do not create a wallet, order, payment, ticket or prize record.
 
 Registration is deliberately disabled unless the owner explicitly sets `CUSTOMER_REGISTRATION_ENABLED=true` **and** records `CUSTOMER_POLICIES_APPROVED=true` only after final terms/privacy review. It also fails closed unless these Cloudflare Worker settings are present and valid:
