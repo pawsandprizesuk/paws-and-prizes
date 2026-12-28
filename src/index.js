@@ -2935,7 +2935,8 @@ export default {
           await env.DB.prepare("DELETE FROM test_demo_orders WHERE order_reference=?").bind(orderReference).run();
           const refund=await env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence+?,updated_at=CURRENT_TIMESTAMP WHERE member_id=?").bind(amountPence,member.id).run();
           if(refund.meta?.changes){
-            await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_refund',?,?,?,?)").bind(member.id,amountPence,Number(account.balance_pence),"Automatic demo checkout reversal","test-order-refund-"+orderReference).run();
+            const refundedAccount=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+            await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_refund',?,?,?,?)").bind(member.id,amountPence,Number(refundedAccount?.balance_pence||0),"Automatic demo checkout reversal","test-order-refund-"+orderReference).run();
           }
           return json({error:"The demo checkout could not finish, so no tickets were kept and your fictional credits were restored. Please try again."},409);
         }
