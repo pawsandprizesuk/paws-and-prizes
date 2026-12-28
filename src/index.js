@@ -3629,6 +3629,13 @@ export default {
           if (data.action === "go_live") {
             if (!PLATFORM_LAUNCH_READY) return json({error:"The customer account, payment, email and automated protection systems are not yet complete and tested. The website cannot be made live yet."},409);
             if (!required.every(key => checklist[key] === true)) return json({error:"The launch checklist is incomplete. Save all nine confirmations before going live."},409);
+            const complianceRows = await env.DB.prepare("SELECT setting_key,setting_value FROM owner_settings").all();
+            const complianceSettings = Object.fromEntries((complianceRows.results || []).map(row => [row.setting_key,row.setting_value]));
+            const operator = {legal_name:complianceSettings.legal_operator_name||"",contact_email:complianceSettings.support_email||"",contact_address:complianceSettings.legal_contact_address||""};
+            const approvals = {legal_review_approved:complianceSettings.legal_review_approved==="true",legal_template_version:complianceSettings.legal_template_version||"",legal_review_reference:complianceSettings.legal_review_reference||"",payment_provider_approved:complianceSettings.payment_provider_approved==="true",payment_provider_name:complianceSettings.payment_provider_name||"",payment_provider_reference:complianceSettings.payment_provider_reference||"",free_route_equal_chance:complianceSettings.free_route_equal_chance==="true",privacy_notice_ready:complianceSettings.privacy_notice_ready==="true",complaints_process_ready:complianceSettings.complaints_process_ready==="true",player_protection_ready:complianceSettings.player_protection_ready==="true",prize_funding_confirmed:complianceSettings.prize_funding_confirmed==="true"};
+            const liveComps = await env.DB.prepare("SELECT * FROM competitions WHERE status='live'").all();
+            const blocked = (liveComps.results || []).map(comp => ({id:comp.id,report:buildCompetitionCompliancePack(comp,operator,approvals)})).filter(item => item.report.blockers.length);
+            if (blocked.length) return json({error:"Public launch blocked: "+blocked.length+" live competition(s) have incomplete compliance records. Review each competition's legal pack.",blocked_competitions:blocked.map(item=>({id:item.id,blockers:item.report.blockers}))},409);
             await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
             await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
             return json({ok:true,site_mode:"live"});
