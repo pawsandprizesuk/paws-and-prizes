@@ -29,4 +29,9 @@ assert.notEqual(counters, -1, "sales counters and revenue must use successfully 
 const prizeAccrual = source.indexOf("cyclePrizeAccrual+=insertedTickets*", counters);
 assert.notEqual(prizeAccrual, -1, "prize accrual must use successfully allocated tickets");
 
-console.log("Demo order reconciliation source guards passed (D1 runtime test still required).");
+assert.notEqual(source.indexOf("SET status='closed_awaiting_draw'"), -1, "sold-out competitions must close pending owner draw");
+assert.notEqual(source.indexOf('else if(action==="draw_winner")'), -1, "the owner must have an explicit main-draw control");
+assert.equal(source.includes('if(soldNow>=Number(comp.ticket_limit)){\\n      const eligible='), false,
+  "the simulator must not select a main-draw winner automatically on sell-out");
+
+console.log("Demo order reconciliation and owner-authorised draw source guards passed.");
