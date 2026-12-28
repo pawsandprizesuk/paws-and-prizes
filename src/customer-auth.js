@@ -96,7 +96,7 @@ async function sendAction(env, { customer, token, kind, origin }) {
   const message = buildCustomerActionEmail({
     kind,
     displayName: customer.display_name,
-    actionUrl: origin + (kind === "verify_email" ? "/customer-portal.html?mode=verify&token=" : "/customer-portal.html?mode=reset&token=") + encodeURIComponent(token)
+    actionUrl: origin + (kind === "verify_email" ? "/verify-email.html?token=" : "/reset-password.html?token=") + encodeURIComponent(token)
   });
   return sendCustomerEmail(env, {
     to: customer.email_normalized,
