@@ -3800,6 +3800,80 @@ export default {
           return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
         }
 
+        if (adminPostalEntries) {
+          if (method === "GET") {
+            const rows = await env.DB.prepare("SELECT * FROM postal_entry_submissions ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,received_at DESC,id DESC LIMIT 500").all();
+            return json(rows.results || []);
+          }
+          if (method === "POST") {
+            const data = await body(request);
+            const competitionId = Number(data?.competition_id);
+            const email = String(data?.email || "").trim().toLowerCase();
+            const fullName = String(data?.full_name || "").trim();
+            const dateOfBirth = String(data?.date_of_birth || "").trim();
+            const address = String(data?.postal_address || "").trim();
+            const phone = String(data?.phone || "").trim();
+            if (!Number.isInteger(competitionId) || competitionId < 1 || !fullName || fullName.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || !address || address.length > 700 || !isOldEnough(dateOfBirth,18) || phone.length > 40) return json({error:"Check the postal entrant details. The entrant must be at least 18."},400);
+            const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            if (mode?.setting_value !== "live") return json({error:"Postal entries are disabled until the approved public service is live. Do not record real postal entries in setup or demo mode."},409);
+            const competition = await env.DB.prepare("SELECT id,title,status,closing_date,minimum_age,entry_limit_per_person FROM competitions WHERE id=?").bind(competitionId).first();
+            if (!competition || competition.status !== "live") return json({error:"Postal entries can only be recorded for a live competition."},409);
+            if (!competition.closing_date || new Date(competition.closing_date).getTime() < Date.now()) return json({error:"The competition closing time has passed. This postal entry cannot be accepted."},409);
+            if (!isOldEnough(dateOfBirth,Number(competition.minimum_age||18))) return json({error:"The entrant does not meet this competition's minimum age."},400);
+            const limit = Math.max(1,Number(competition.entry_limit_per_person||10));
+            const count = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND lower(customer_email)=?) + (SELECT COUNT(*) FROM postal_entry_submissions WHERE competition_id=? AND lower(email)=? AND status='pending') AS count").bind(competitionId,email,competitionId,email).first();
+            if (Number(count?.count||0) >= limit) return json({error:"The entrant has reached the competition per-person entry limit, including pending postal entries."},409);
+            const receivedAt = new Date().toISOString();
+            const result = await env.DB.prepare("INSERT INTO postal_entry_submissions (competition_id,competition_name,full_name,date_of_birth,postal_address,email,phone,received_at) VALUES (?,?,?,?,?,?,?,?)").bind(competitionId,competition.title,fullName,dateOfBirth,address,email,phone,receivedAt).run();
+            await logActivity(env,"Free postal entry received","Competition #"+competitionId+" · Submission #"+result.meta?.last_row_id+" · "+fullName);
+            return json({ok:true,id:result.meta?.last_row_id,status:"pending",notice:"Recorded for manual validation. No ticket has been allocated yet."},201);
+          }
+          return json({error:"Method not allowed."},405,{Allow:"GET, POST"});
+        }
+
+        if (path.startsWith("/api/admin/postal-entries/") && method === "PATCH") {
+          const id = Number(path.slice("/api/admin/postal-entries/".length));
+          const data = await body(request);
+          if (!Number.isSafeInteger(id) || id < 1) return json({error:"Invalid postal submission."},400);
+          if (data?.action === "reject") {
+            const reason = String(data.reason || "").trim();
+            if (!reason || reason.length > 500) return json({error:"Enter a clear rejection reason."},400);
+            const result = await env.DB.prepare("UPDATE postal_entry_submissions SET status='rejected',rejection_reason=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(reason,id).run();
+            if (!result.meta?.changes) return json({error:"This postal submission is no longer pending."},409);
+            await logActivity(env,"Free postal entry rejected","Submission #"+id+" · "+reason.slice(0,180));
+            return json({ok:true,status:"rejected"});
+          }
+          if (data?.action !== "approve") return json({error:"Choose approve or reject."},400);
+          const submission = await env.DB.prepare("SELECT p.*,c.status AS competition_status,c.ticket_quantity,c.closing_date,c.minimum_age,c.entry_limit_per_person,EXISTS(SELECT 1 FROM competition_draws d WHERE d.competition_id=c.id) AS draw_complete FROM postal_entry_submissions p JOIN competitions c ON c.id=p.competition_id WHERE p.id=? AND p.status='pending'").bind(id).first();
+          if (!submission) return json({error:"Pending postal submission not found."},404);
+          const mode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+          if (mode?.setting_value !== "live") return json({error:"Postal processing is disabled outside approved public live mode."},409);
+          if (!["live","closed"].includes(submission.competition_status) || submission.draw_complete) return json({error:"This competition is no longer accepting eligible entries or its draw is already locked."},409);
+          if (new Date(submission.received_at).getTime() > new Date(submission.closing_date).getTime()) return json({error:"The postal entry was received after the published closing time."},409);
+          if (!isOldEnough(submission.date_of_birth,Number(submission.minimum_age||18))) return json({error:"The entrant does not meet the minimum age."},409);
+          for (let attempt=0;attempt<4;attempt++) {
+            let ticketNumber;
+            try { ticketNumber = await allocateRandomTicketNumber(env.DB,submission.competition_id,Number(submission.ticket_quantity)); }
+            catch (error) { return json({error:error.message||"No ticket numbers remain."},409); }
+            try {
+              const results = await env.DB.batch([
+                env.DB.prepare("UPDATE postal_entry_submissions SET status='approved',ticket_number=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(ticketNumber,id),
+                env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference,entry_source,postal_entry_id) SELECT ?,?,?,?,'','','postal_free',? WHERE EXISTS (SELECT 1 FROM postal_entry_submissions WHERE id=? AND status='approved' AND ticket_number=?)").bind(submission.competition_id,ticketNumber,submission.full_name,submission.email,id,id,ticketNumber),
+                env.DB.prepare("UPDATE competitions SET tickets_sold=(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible') WHERE id=?").bind(submission.competition_id,submission.competition_id)
+              ]);
+              if (Number(results?.[0]?.meta?.changes||0)!==1) return json({error:"This postal submission has already been processed."},409);
+              await logActivity(env,"Free postal entry approved","Competition #"+submission.competition_id+" · Submission #"+id+" · Ticket #"+ticketNumber);
+              return json({ok:true,status:"approved",ticket_number:ticketNumber},200);
+            } catch (error) {
+              const message=String(error?.message||error);
+              if (message.includes("ENTRY_LIMIT_REACHED")) return json({error:"The entrant has reached the per-person entry limit."},409);
+              if (message.includes("UNIQUE constraint failed") && attempt<3) continue;
+              return json({error:"The postal entry could not be allocated safely. No ticket was issued; please retry or investigate."},409);
+            }
+          }
+          return json({error:"A unique ticket number could not be allocated. No ticket was issued."},409);
+        }
+
         if(adminTickets){
           if(method==="GET"){const rows=await env.DB.prepare("SELECT * FROM competition_entries ORDER BY competition_id DESC,ticket_number ASC LIMIT 5000").all();return json(rows.results||[])}
           if(method==="POST"){
