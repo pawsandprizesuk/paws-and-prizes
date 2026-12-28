@@ -198,7 +198,8 @@ async function initializeTables(env) {
   `).run();
 
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS owner_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
-  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}')").run();
+  await env.DB.prepare("INSERT OR IGNORE INTO owner_settings (setting_key,setting_value) VALUES ('site_mode','setup'),('launch_checklist','{}'),('paw_fund_open','false')").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS paw_fund_submission_limits (request_hash TEXT PRIMARY KEY,last_submitted_at INTEGER NOT NULL)").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS site_metrics (
@@ -956,7 +957,11 @@ async function publicCompetitionComplianceReport(env, competition) {
   return report;
 }
 
-function testerRegisterPage() {
+function pawFundApplicationPage(isOpen){
+ const shell='<style>*{box-sizing:border-box}body{margin:0;background:#fbf8ef;color:#171b18;font:16px/1.55 system-ui,Arial,sans-serif;padding:20px}.wrap{max-width:760px;margin:30px auto;background:#fffefa;border:1px solid #e9e2d2;border-radius:22px;padding:clamp(20px,5vw,40px)}h1{line-height:1.1}p{color:#687168}.field{margin:15px 0}.field label{display:block;font-weight:700;margin-bottom:6px}input,textarea,select{width:100%;padding:12px;border:1px solid #d7d1c4;border-radius:9px;font:inherit}textarea{min-height:120px}button,.button{display:inline-block;border:0;border-radius:999px;background:#f4c84b;color:#171b18;padding:13px 20px;font-weight:850;cursor:pointer}button:disabled{opacity:.6}.notice{background:#fff2c2;border-radius:12px;padding:14px;color:#65521c}.muted{font-size:13px;color:#687168}#message{margin-top:15px;font-weight:700}</style><main class="wrap"><p>🐾 PAWS &amp; PRIZES · MISSION PAW FUND</p>';
+ if(!isOpen)return shell+'<h1>Applications are currently closed</h1><p>Thank you for thinking of the Paw Fund. We are not accepting applications at the moment. Please check back here for updates.</p><a class="button" href="/paw-fund.html">Back to the Paw Fund</a></main>';
+ return shell+'<h1>Apply for Paw Fund support</h1><p>Tell us about your pet and the help you are requesting. Every application is reviewed by the owner; submitting this form does not guarantee support.</p><div class="notice">If you are dealing with an emergency, contact your veterinary practice directly. This form is not an emergency service and may not be reviewed immediately.</div><form id="pawApply"><div class="field"><label for="name">Your full name *</label><input id="name" name="name" maxlength="120" autocomplete="name" required></div><div class="field"><label for="email">Email address *</label><input id="email" name="email" type="email" maxlength="200" autocomplete="email" required></div><div class="field"><label for="phone">Your phone number *</label><input id="phone" name="phone" type="tel" maxlength="40" autocomplete="tel" required></div><div class="field"><label for="pet">Pet name *</label><input id="pet" name="pet" maxlength="80" required></div><div class="field"><label for="species">Animal type / species *</label><input id="species" name="species" maxlength="80" placeholder="For example, dog, cat, rabbit" required></div><div class="field"><label for="age">Pet age (if known)</label><input id="age" name="age" maxlength="40"></div><div class="field"><label for="vet">Veterinary practice name *</label><input id="vet" name="vet" maxlength="180" required></div><div class="field"><label for="vetphone">Veterinary practice phone number *</label><input id="vetphone" name="vetphone" type="tel" maxlength="40" required></div><div class="field"><label for="vetemail">Veterinary practice email (if known)</label><input id="vetemail" name="vetemail" type="email" maxlength="200"></div><div class="field"><label for="amount">Amount of help requested (£) *</label><input id="amount" name="amount" type="number" min="1" max="100000" step=".01" required></div><div class="field"><label for="reason">What help does your pet need, and why? *</label><textarea id="reason" name="reason" maxlength="5000" required></textarea></div><div class="field"><label><input id="vetConsent" type="checkbox" required style="width:auto"> I give Paws &amp; Prizes permission to contact the veterinary practice named above to verify the estimate and discuss direct payment if my application is approved.</label></div><div class="field"><label><input id="privacy" type="checkbox" required style="width:auto"> I have read the <a href="/privacy.html">Privacy Notice</a> and understand my information will be used to assess this application.</label></div><p class="muted">Please do not enter bank card details, passwords or unnecessary sensitive medical information. We may ask for a written veterinary estimate separately. Your information is private and is not displayed publicly.</p><button id="submit" type="submit">Submit application</button><div id="message" role="status" aria-live="polite"></div></form><p><a href="/paw-fund.html">← Back to the Paw Fund</a></p></main><script>(function(){var form=document.getElementById("pawApply");if(!form)return;form.addEventListener("submit",async function(e){e.preventDefault();var button=document.getElementById("submit"),msg=document.getElementById("message");button.disabled=true;msg.textContent="Sending your application…";var data={name:form.elements.name.value,email:form.elements.email.value,phone:form.elements.phone.value,pet:form.elements.pet.value,species:form.elements.species.value,age:form.elements.age.value,vet:form.elements.vet.value,vetphone:form.elements.vetphone.value,vetemail:form.elements.vetemail.value,amount:form.elements.amount.value,reason:form.elements.reason.value,vet_consent:document.getElementById("vetConsent").checked,privacy_consent:document.getElementById("privacy").checked};try{var response=await fetch("/api/paw-fund/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});var result=await response.json();if(!response.ok)throw new Error(result.error||"Your application could not be sent.");form.reset();msg.textContent="Thank you. Your application has been received. Reference: "+result.reference;}catch(err){msg.textContent=err.message||"Please try again later.";}finally{button.disabled=false;}});})();</script>';
+}function testerRegisterPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Registration</title>
   <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif}main{width:100%;max-width:460px;background:#fff;border:1px solid #ead99f;border-radius:20px;padding:30px;box-shadow:0 12px 35px #3327000c}.logo{font-size:25px;font-weight:800}.paw{color:#b58a19}p{color:#666}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px}button{width:100%;margin-top:20px;padding:14px;background:#f2cf58;border:0;border-radius:8px;font-weight:800;font-size:16px;cursor:pointer}button:disabled{opacity:.6}#message{overflow-wrap:anywhere;color:#a12727}.demo{padding:10px;background:#fff8dd;border-radius:8px;font-size:13px}</style></head><body><main>
   <div class="logo"><span class="paw">🐾</span> PAWS &amp; PRIZES</div><h1>Join our private practice</h1><p>This is a private pre-launch testing account. It uses fictional demo credit only and cannot take real payments.</p>
@@ -1953,6 +1958,7 @@ th{background:#10243d;color:#91a9c3}
    <div class="field"><label for="sBusiness">Business name</label><input id="sBusiness" maxlength="120" placeholder="Paws &amp; Prizes UK"></div>
    <div class="field"><label for="sEmail">Customer support email</label><input id="sEmail" type="email" maxlength="200" placeholder="pawsandprizesuk@gmail.com"></div>
    <div class="field"><label for="sFund">Paw Fund allocation (%) of after-tax profit</label><input id="sFund" type="number" min="0" max="100" step="0.1" value="5"></div>
+   <div class="field"><label><input id="sPawFundOpen" type="checkbox" style="width:auto;margin-right:8px"> Open Paw Fund applications to the public</label><p class="small">Leave off until your eligibility rules, privacy notice and application review process are ready. You choose when to open and close applications.</p></div>
    <div class="field"><label for="sVatReserve">VAT reserve (%) of recorded income</label><input id="sVatReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sOpsReserve">Operating reserve (%) of recorded income</label><input id="sOpsReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
    <div class="field"><label for="sPayrollReserve">Staff &amp; payroll reserve (%) of recorded income</label><input id="sPayrollReserve" type="number" min="0" max="100" step="0.1" value="0"></div>
@@ -2148,9 +2154,9 @@ function renderFundPayments(){
  $("fundPaymentTable").innerHTML=fundPayments.length?'<table><thead><tr><th>Date</th><th>Applicant / application</th><th>Paid</th><th>Reference</th><th>Notes</th></tr></thead><tbody>'+fundPayments.map(p=>'<tr><td>'+esc(p.payment_date)+'</td><td>'+esc(applications.find(a=>String(a.id)===String(p.application_id))?.applicant_name||("Application #"+p.application_id))+'<div class="small">Application #'+p.application_id+'</div></td><td>'+money(p.amount)+'</td><td>'+esc(p.payment_reference||"—")+'</td><td>'+esc(p.notes||"—")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No award payments recorded yet.</div>';
 }
 function applicationTable(items){
- if(!items.length)return '<div class="empty">No applications recorded. Applications are currently closed.</div>';
- return '<table><thead><tr><th>Applicant</th><th>Requested</th><th>Status</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
- items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">ID '+a.id+'</div></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
+ if(!items.length)return '<div class="empty">No applications recorded. The public form is closed until you open it in Owner settings.</div>';
+ return '<table><thead><tr><th>Applicant &amp; details</th><th>Requested</th><th>Status &amp; award</th><th>Admin notes</th><th>Save</th></tr></thead><tbody>'+
+ items.map(a=>'<tr><td><strong>'+esc(a.applicant_name)+'</strong><div class="small">'+esc(a.contact_email||"")+'</div><div class="small">Application #'+a.id+' · '+esc(a.created_at||"")+'</div><details style="margin-top:8px"><summary>Pet, vet and request details</summary><div class="small" style="white-space:pre-wrap;max-width:420px;margin-top:8px"><strong>Pet details</strong>\n'+esc(a.animal_details||"Not supplied")+'\n\n<strong>Request and veterinary practice</strong>\n'+esc(a.application_details||"Not supplied")+'</div></details></td><td>'+money(a.requested_amount)+'</td><td><select data-appstatus="'+a.id+'">'+["new","under_review","awaiting_information","approved","declined","paid"].map(s=>'<option value="'+s+'" '+(s===a.status?'selected':'')+'>'+s.replace("_"," ")+'</option>').join("")+'</select><label> Award amount (£)</label><input data-appaward="'+a.id+'" type="number" min="0" step=".01" value="'+num(a.award_amount)+'"></td><td><textarea data-appnotes="'+a.id+'">'+esc(a.admin_notes||"")+'</textarea></td><td><button class="btn" data-appsave="'+a.id+'">Save</button></td></tr>').join("")+'</tbody></table>';
 }
 function renderHealth(){
  const issues=[];
@@ -2414,7 +2420,7 @@ function renderSocialMetrics(){
 function renderSettingsForm(){
  $("sBusiness").value=ownerSettings.business_name||"Paws & Prizes UK";
  $("sEmail").value=ownerSettings.support_email||"pawsandprizesuk@gmail.com";
- $("sFund").value=ownerSettings.paw_fund_percent??"5";
+ $("sFund").value=ownerSettings.paw_fund_percent??"5";$("sPawFundOpen").checked=ownerSettings.paw_fund_open==="true";
 $("sVatReserve").value=ownerSettings.vat_reserve_percent??"0";
  $("sOpsReserve").value=ownerSettings.operating_reserve_percent??"0";$("sPayrollReserve").value=ownerSettings.payroll_reserve_percent??"0";$("sCorpTaxReserve").value=ownerSettings.corporation_tax_reserve_percent??"0";
  $("sTicketPrice").value=ownerSettings.default_ticket_price??"1.99";
@@ -3131,7 +3137,7 @@ $("socialMetricsForm").addEventListener("submit",async e=>{
 });
 $("settingsForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),
+ const data={business_name:value("sBusiness").trim(),support_email:value("sEmail").trim(),paw_fund_percent:value("sFund"),paw_fund_open:String($("sPawFundOpen").checked),vat_reserve_percent:value("sVatReserve"),operating_reserve_percent:value("sOpsReserve"),payroll_reserve_percent:value("sPayrollReserve"),corporation_tax_reserve_percent:value("sCorpTaxReserve"),default_ticket_price:value("sTicketPrice"),default_ticket_quantity:value("sTicketQuantity"),internal_notes:value("sNotes"),
   legal_operator_name:value("sLegalName").trim(),legal_contact_address:value("sLegalAddress").trim(),legal_review_approved:String($("sLegalApproved").checked),legal_template_version:value("sLegalVersion").trim(),legal_review_reference:value("sLegalReference").trim(),payment_provider_approved:String($("sProviderApproved").checked),payment_provider_name:value("sProviderName").trim(),payment_provider_reference:value("sProviderReference").trim(),free_route_equal_chance:String($("sFreeParity").checked),privacy_notice_ready:String($("sPrivacyReady").checked),complaints_process_ready:String($("sComplaintsReady").checked),player_protection_ready:String($("sProtectionReady").checked),prize_funding_confirmed:String($("sPrizeFunding").checked),winner_terms:value("sWinnerTerms").trim(),refund_policy:value("sRefundPolicy").trim(),cancellation_policy:value("sCancellationPolicy").trim(),complaints_process:value("sComplaintsProcess").trim(),privacy_policy_url:value("sPrivacyUrl").trim()};
  const button=$("saveSettings");button.disabled=true;
  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify(data)});ownerSettings={...ownerSettings,...data};render();renderMoneyPots();setMessage("settingsMessage","Owner settings saved.",true)}
@@ -3761,6 +3767,40 @@ export default {
         return adminPage(dashboardPage());
       }
 
+      if(path==="/paw-fund/apply"&&method==="GET"){
+        if(!env.DB)return page(pawFundApplicationPage(false),503);
+        await ensureTables(env);
+        const open=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='paw_fund_open'").first();
+        return page(pawFundApplicationPage(open?.setting_value==="true"));
+      }
+      if(path==="/api/paw-fund/apply"&&method==="POST"){
+        if(!env.DB)return json({error:"The Paw Fund application service is unavailable."},503);
+        await ensureTables(env);
+        const open=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='paw_fund_open'").first();
+        if(open?.setting_value!=="true")return json({error:"Paw Fund applications are currently closed."},403);
+        const data=await body(request);
+        const name=String(data?.name||"").trim(),email=String(data?.email||"").trim().toLowerCase(),phone=String(data?.phone||"").trim();
+        const pet=String(data?.pet||"").trim(),species=String(data?.species||"").trim(),age=String(data?.age||"").trim();
+        const vet=String(data?.vet||"").trim(),vetPhone=String(data?.vetphone||"").trim(),vetEmail=String(data?.vetemail||"").trim();
+        const amount=Number(data?.amount),reason=String(data?.reason||"").trim();
+        if(name.length<2||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||phone.length<5||phone.length>40||pet.length<1||pet.length>80||species.length<2||species.length>80||age.length>40||vet.length<2||vet.length>180||vetPhone.length<5||vetPhone.length>40||(vetEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vetEmail))||vetEmail.length>200||!Number.isFinite(amount)||amount<=0||amount>100000||reason.length<20||reason.length>5000||data?.vet_consent!==true||data?.privacy_consent!==true)return json({error:"Please complete every required field, check the contact and consent details, and explain the help your pet needs."},400);
+        const ip=request.headers.get("CF-Connecting-IP")||"";
+        if(ip&&env.SESSION_SECRET){
+          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ip+"|"+env.SESSION_SECRET));
+          const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+          const prior=await env.DB.prepare("SELECT last_submitted_at FROM paw_fund_submission_limits WHERE request_hash=?").bind(hash).first();
+          const now=Math.floor(Date.now()/1000);
+          if(prior&&now-Number(prior.last_submitted_at)<900)return json({error:"Please wait a little before sending another application."},429);
+          await env.DB.prepare("INSERT INTO paw_fund_submission_limits(request_hash,last_submitted_at) VALUES(?,?) ON CONFLICT(request_hash) DO UPDATE SET last_submitted_at=excluded.last_submitted_at").bind(hash,now).run();
+        }
+        const animal="Pet: "+pet+"\nAnimal type: "+species+"\nAge: "+(age||"Not supplied");
+        const details="Applicant phone: "+phone+"\nVeterinary practice: "+vet+"\nVet phone: "+vetPhone+"\nVet email: "+(vetEmail||"Not supplied")+"\nRequested help: £"+amount.toFixed(2)+"\nReason: "+reason+"\nPermission to contact vet: Yes\nPrivacy notice accepted: Yes";
+        const saved=await env.DB.prepare("INSERT INTO fund_applications(applicant_name,contact_email,animal_details,application_details,requested_amount,status) VALUES(?,?,?,?,?,'new')").bind(name,email,animal,details,amount).run();
+        const id=Number(saved?.meta?.last_row_id||0);
+        await logActivity(env,"Paw Fund application received","Application #"+id+" · "+name+" · £"+amount.toFixed(2));
+        return json({ok:true,reference:"PF-"+String(id).padStart(6,"0")},201);
+      }
+
       // Public pages stay hidden until the owner deliberately launches the website.
       if (path === "/competition.html") {
         await ensureTables(env);
@@ -4351,7 +4391,7 @@ export default {
         }
 
         if (adminSettings) {
-          const allowed = new Set(["business_name","support_email","paw_fund_percent","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed","winner_terms","refund_policy","cancellation_policy","complaints_process","privacy_policy_url"]);
+          const allowed = new Set(["business_name","support_email","paw_fund_percent","paw_fund_open","vat_reserve_percent","operating_reserve_percent","payroll_reserve_percent","corporation_tax_reserve_percent","default_ticket_price","default_ticket_quantity","internal_notes","plan_progress","plan_progress_v3","social_audience","social_message","social_pillars","social_calendar","social_launch","social_budget","social_facebook_url","social_facebook_followers","social_instagram_url","social_instagram_followers","social_tiktok_url","social_tiktok_followers","social_youtube_url","social_youtube_followers","legal_operator_name","legal_contact_address","legal_review_approved","legal_template_version","legal_review_reference","payment_provider_approved","payment_provider_name","payment_provider_reference","free_route_equal_chance","privacy_notice_ready","complaints_process_ready","player_protection_ready","prize_funding_confirmed","winner_terms","refund_policy","cancellation_policy","complaints_process","privacy_policy_url"]);
           if (method === "GET") {
             const result = await env.DB.prepare("SELECT setting_key, setting_value FROM owner_settings").all();
             return json(Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value])));
