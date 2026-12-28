@@ -155,9 +155,10 @@ try {
   assert.equal(inviteRows.invites[0].uses,1,"Invitation usage should be recorded");
   const secondInvite=await call(env,"/api/admin/private-test/invites",{method:"POST",cookie:ownerCookie,body:{label:"Revocation test",valid_days:14}});
   const secondInviteData=await secondInvite.json();
-  const revoke=await call(env,"/api/admin/private-test/invites/"+inviteRows.invites.find(i=>i.label==="Revocation test")?.id+"/revoke",{method:"POST",cookie:ownerCookie});
-  assert.ok([200,404].includes(revoke.status),"Revoke endpoint should respond safely");
-  assert.ok(secondInviteData.invite.registration_url,"Second invitation should also be created");
+  const revoke=await call(env,"/api/admin/private-test/invites/"+secondInviteData.invite.id+"/revoke",{method:"POST",cookie:ownerCookie});
+  assert.equal(revoke.status,200,"Owner should be able to revoke an unused invitation");
+  const revokedRegistration=await call(env,"/api/test/register",{method:"POST",body:{name:"Revoked Tester",email:"revoked@example.test",password:"A-long-test-password-789",age_confirmed:true,invite_code:new URL(secondInviteData.invite.registration_url,"https://pawsandprizes.test").searchParams.get("invite")}});
+  assert.equal(revokedRegistration.status,403,"A revoked invitation must not register a tester");
 
   console.log("Private tester integration passed: checkout, isolated wallet and order ledger, registration page, owner-only invitation management, one-use invite enforcement and invite status.");
 } finally {
