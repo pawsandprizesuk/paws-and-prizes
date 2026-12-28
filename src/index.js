@@ -2299,7 +2299,7 @@ function openComp(c,duplicate=false){
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
- $("compMessage").textContent="";updateCashPrizeTierTotal();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
+ $("compMessage").textContent="";updateCashPrizeTierTotal();if(!c)generateCashPrizeTiers();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 window.openCompetitionForm = function(){ openComp(null); };
