@@ -96,7 +96,7 @@ async function sendAction(env, { customer, token, kind, origin }) {
   const message = buildCustomerActionEmail({
     kind,
     displayName: customer.display_name,
-    actionUrl: origin + (kind === "verify_email" ? "/verify-email.html?token=" : "/reset-password.html?token=") + encodeURIComponent(token)
+    actionUrl: origin + (kind === "verify_email" ? "/customer-portal.html?mode=verify&token=" : "/customer-portal.html?mode=reset&token=") + encodeURIComponent(token)
   });
   return sendCustomerEmail(env, {
     to: customer.email_normalized,
@@ -175,6 +175,7 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
       return response({ error: "The customer terms have changed. Refresh the page and review them before registering." }, 409);
     }
     const existing = await env.DB.prepare("SELECT id,status FROM customers WHERE email_normalized=?").bind(email).first();
+    let customer = null;
     if (!existing) {
       const salt = randomToken();
       const hash = await passwordHash(password, salt);
@@ -182,10 +183,18 @@ export async function handleCustomerAuth(request, env, path, method, ensureTable
         INSERT INTO customers(email_normalized,display_name,password_hash,password_salt,status,age_confirmed_at,age_statement_version,terms_version,privacy_version)
         VALUES(?,?,?,?,'pending_email',CURRENT_TIMESTAMP,'18+ confirmation v1',?,?)
       `).bind(email, name, hash, salt, env.CUSTOMER_TERMS_VERSION, env.CUSTOMER_PRIVACY_VERSION).run();
+      customer = { id: insert.meta.last_row_id, email_normalized: email, display_name: name };
+    } else if (existing.status === "pending_email") {
+      customer = await env.DB.prepare("SELECT id,email_normalized,display_name FROM customers WHERE id=?").bind(existing.id).first();
+    }
+    if (customer) {
       const token = randomToken();
-      await env.DB.prepare("INSERT INTO customer_email_tokens(token_hash,customer_id,expires_at) VALUES(?,?,?)")
-        .bind(await digest(token), insert.meta.last_row_id, Math.floor(Date.now() / 1000) + 86400).run();
-      const sent = await sendAction(env, { customer: { id: insert.meta.last_row_id, email_normalized: email, display_name: name }, token, kind: "verify_email", origin });
+      const expiry = Math.floor(Date.now() / 1000) + 86400;
+      await env.DB.batch([
+        env.DB.prepare("UPDATE customer_email_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE customer_id=? AND used_at IS NULL AND revoked_at IS NULL").bind(customer.id),
+        env.DB.prepare("INSERT INTO customer_email_tokens(token_hash,customer_id,expires_at) VALUES(?,?,?)").bind(await digest(token), customer.id, expiry)
+      ]);
+      const sent = await sendAction(env, { customer, token, kind: "verify_email", origin });
       if (!sent.ok) return response({ error: "Your account is safely waiting for email verification, but we could not send the message yet. Please try again later or contact support." }, 503);
     }
     return response({ ok: true, message: "If registration can proceed, a verification email has been sent. Check your inbox and spam folder." }, 202);
