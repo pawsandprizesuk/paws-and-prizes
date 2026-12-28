@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - fix/demo-order-reconciliation
+      - test/demo-reconciliation-guards
+      - fix/demo-owner-authorised-main-draw
   push:
     branches:
       - main
