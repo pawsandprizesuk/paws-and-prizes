@@ -37,6 +37,7 @@ const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.u
 const registerSource = readFileSync(new URL("../register.html", import.meta.url), "utf8");
 const loginSource = readFileSync(new URL("../login.html", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+const competitionsPageSource = readFileSync(new URL("../competitions.html", import.meta.url), "utf8");
 const accountSource = readFileSync(new URL("../account.html", import.meta.url), "utf8");
 const privateCheckoutStart = indexSource.indexOf('if(path==="/api/test/competitions"');
 const privateCheckoutEnd = indexSource.indexOf('if(path==="/api/test/pets"', privateCheckoutStart);
@@ -206,6 +207,8 @@ assert.ok(indexSource.includes("postal_entry_submissions") && indexSource.includ
 assert.ok(indexSource.includes("trg_competition_entry_person_limit") && indexSource.includes("ENTRY_LIMIT_REACHED"),"The database must enforce a shared per-person entry limit across paid and free entries.");
 assert.ok(indexSource.includes("competition_draw_locks") && indexSource.includes("trg_competition_entries_draw_lock_v2"),"The database must lock entry allocation before a final draw begins.");
 assert.ok(indexSource.includes("env.DB.batch(drawStatements)") && indexSource.includes("Free postal entry approved"),"Draw records and winners must be committed atomically, and postal approvals must be auditable.");
+assert.ok(indexSource.includes("postalEntryForm") && indexSource.includes("postalEntryTable") && indexSource.includes("data-postal-approve"),"Admin must provide a postal entry intake and approval queue.");
+assert.ok(competitionsPageSource.includes("freeEntryInfo") && competitionsPageSource.includes("Free entry route") && competitionsPageSource.includes("legal_pack"),"The public competition page must display the free-entry route prominently and show the frozen terms.");
 assert.ok(indexSource.includes("/api/admin/competitions/compliance-preview") && indexSource.includes("buildCompetitionCompliancePack"),"Admin must use the server-side compliance preflight.");
 assert.ok(indexSource.includes("free_entry_instructions") && indexSource.includes("cFreeInstructions") && indexSource.includes("sLegalApproved") && indexSource.includes("sProviderApproved"),"Admin must collect competition free-entry details and owner approval evidence.");
 assert.ok(indexSource.includes("blocked_competitions") && indexSource.includes("Public launch blocked"),"Public launch must be blocked when a live competition's compliance record is incomplete.");
