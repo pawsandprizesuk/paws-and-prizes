@@ -771,6 +771,33 @@ export async function demoControl(db,action,value,requestId) {
     const robot=ROBOTS.find(row=>row[0]===robotId);
     await event(db,"robot-control:"+robotId+":"+mode+":"+Date.now(),"robot_manual_control","Owner",robot[2],mode==="resume"?"Owner resumed this robot.":mode==="pause_1m"?"Owner paused this robot for one minute.":"Owner paused this robot until resumed.",{robotId,mode,pausedUntil:until,demoOnly:true});
   }
+  else if(action==="draw_winner") {
+    const competitionKey=String(value?.competition_key||"").trim();
+    if(!competitionKey) throw new Error("Choose a sold-out demo competition.");
+    const comp=await db.prepare("SELECT competition_key,title,prize,prize_value,ticket_limit,status FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
+    if(!comp||comp.status!=="closed_awaiting_draw") throw new Error("This competition is not waiting for an owner-authorised draw.");
+    const counts=await db.prepare("SELECT COUNT(*) AS sold FROM pp_demo_entries WHERE competition_key=?").bind(competitionKey).first();
+    if(Number(counts?.sold||0)<Number(comp.ticket_limit||0)) throw new Error("The competition is not fully sold out; the draw is unavailable.");
+    const claim=await db.prepare("UPDATE pp_demo_competitions SET status='draw_in_progress' WHERE competition_key=? AND status='closed_awaiting_draw'").bind(competitionKey).run();
+    if(Number(claim.meta?.changes||0)!==1) throw new Error("The draw has already been started or this competition has changed. Refresh the dashboard.");
+    const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(competitionKey).all();
+    const pool=eligible.results||[];
+    if(!pool.length) {
+      await db.prepare("UPDATE pp_demo_competitions SET status='closed_awaiting_draw' WHERE competition_key=? AND status='draw_in_progress'").bind(competitionKey).run();
+      throw new Error("There are no eligible main-draw entries after excluding instant-win tickets.");
+    }
+    const random=new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const picked=pool[random[0]%pool.length];
+    const drawnAt=nowIso();
+    const inserted=await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",drawnAt,"winner_selected",Number(s.simulatedHours||0)).run();
+    if(Number(inserted.meta?.changes||0)!==1) {
+      await db.prepare("UPDATE pp_demo_competitions SET status='closed_awaiting_draw' WHERE competition_key=? AND status='draw_in_progress'").bind(competitionKey).run();
+      throw new Error("A winner record already exists; the competition was not drawn again.");
+    }
+    await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=? AND status='draw_in_progress'").bind(competitionKey).run();
+    await event(db,"winner-drawn:"+competitionKey,"demo_winner_drawn","Owner","Customer Support & Prize Fulfilment","Owner authorised the fictional main draw for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"), prize "+comp.prize+" (£"+Number(comp.prize_value||0).toFixed(2)+").",{competitionKey,ticketNumber:picked.ticket_number,customerName:picked.customer_name,prize:comp.prize,prizeValue:Number(comp.prize_value||0),eligibleEntries:pool.length,authorisedByOwner:true,demoOnly:true});
+  }
   else if(action==="withdrawal_request") {
     const winnerId=Number(value?.winner_id||0),isTest=value?.test===true;
     if(!winnerId&&!isTest) throw new Error("Choose a winner or create the clearly marked test withdrawal.");
