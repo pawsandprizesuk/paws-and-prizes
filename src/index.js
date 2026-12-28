@@ -4011,9 +4011,10 @@ export default {
           if (method === "POST") {
             const data = cleanCompetition(await body(request));
             if (!data) return json({ error: "Please check the competition details." }, 400);
+            let publicationReport = null;
             if (data.status === "live") {
-              const report = await publicCompetitionComplianceReport(env,data);
-              if (report?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:report.blockers},409);
+              publicationReport = await publicCompetitionComplianceReport(env,data);
+              if (publicationReport?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:publicationReport.blockers},409);
             }
 
             const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
@@ -4022,6 +4023,10 @@ export default {
               fields.map(() => "?").join(",") + ")"
             ).bind(...fields.map(f => data[f])).run();
 
+            if (publicationReport) {
+              await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
+                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),"owner-approved-template",new Date().toISOString(),Number(result.meta?.last_row_id)).run();
+            }
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
             let followOnDraftId = null;
             if (data.status === "live") {
@@ -4051,10 +4056,13 @@ export default {
 
             const previous = await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(id).first();
             if (!previous) return json({ error: "Competition not found." }, 404);
+            const currentMode = await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+            if (currentMode?.setting_value === "live" && previous.status === "live") return json({error:"Published competition details are locked. Duplicate the competition to prepare a new draft and keep the published terms unchanged."},409);
+            let publicationReport = null;
             if (data.status === "live") {
               const candidate = {...previous,...data};
-              const report = await publicCompetitionComplianceReport(env,candidate);
-              if (report?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:report.blockers},409);
+              publicationReport = await publicCompetitionComplianceReport(env,candidate);
+              if (publicationReport?.blockers?.length) return json({error:"This competition cannot be published while its compliance record is incomplete.",blockers:publicationReport.blockers},409);
             }
             const result = await env.DB.prepare(
               "UPDATE competitions SET " + fields.map(f => f + " = ?").join(", ") +
@@ -4062,6 +4070,10 @@ export default {
             ).bind(...fields.map(f => data[f]), id).run();
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            if (publicationReport) {
+              await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
+                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),"owner-approved-template",new Date().toISOString(),id).run();
+            }
             await logActivity(env,"Competition updated","Competition #"+id+" · "+(data.title||"details changed"));
             let followOnDraftId = null;
             if (data.status === "live" && previous.status !== "live") {
