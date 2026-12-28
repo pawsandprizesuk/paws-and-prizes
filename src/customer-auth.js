@@ -69,8 +69,8 @@ async function rateLimit(env, request, path, limit, windowSeconds) {
     INSERT INTO customer_auth_rate_limits(bucket_hash,window_start,request_count)
     VALUES(?,?,1)
     ON CONFLICT(bucket_hash) DO UPDATE SET
-      request_count=CASE WHEN customer_auth_rate_limits.window_start<=? THEN 1 ELSE customer_auth_rate_limits.request_count+1 END,
-      window_start=CASE WHEN customer_auth_rate_limits.window_start<=? THEN excluded.window_start ELSE customer_auth_rate_limits.window_start END
+      request_count=CASE WHEN customer_auth_rate_limits.window_start<? THEN 1 ELSE customer_auth_rate_limits.request_count+1 END,
+      window_start=CASE WHEN customer_auth_rate_limits.window_start<? THEN excluded.window_start ELSE customer_auth_rate_limits.window_start END
   `).bind(bucket, windowStart, windowStart, windowStart).run();
   const row = await env.DB.prepare("SELECT request_count FROM customer_auth_rate_limits WHERE bucket_hash=?").bind(bucket).first();
   return Number(row?.request_count || 0) <= limit;
@@ -100,7 +100,7 @@ async function sendAction(env, { customer, token, kind, origin }) {
   return sendCustomerEmail(env, {
     to: customer.email_normalized,
     ...message,
-    idempotencyKey: "customer-" + kind + "-" + customer.id + "-" + await digest(token)
+    idempotencyKey: "customer-" + kind + "-" + customer.id + "-" + (await digest(token)).replace(/[-_]/g, "")
   });
 }
 
