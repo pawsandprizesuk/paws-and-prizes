@@ -4466,7 +4466,8 @@ export default {
             if(!["draft","scheduled","live"].includes(comp.status))return json({error:"Only a draft, scheduled or live competition can have a promotion draft."},409);
             const url=new URL("/competition.html?id="+competitionId,request.url).toString();
             const prize=String(comp.prize||"Cash prizes").replace(/\nCash prizes:/i," · Cash prizes: ").slice(0,900);
-            const caption="🐾 "+comp.title+"\n"+prize+"\nTickets: £"+Number(comp.ticket_price||0).toFixed(2)+" each.\nSee the competition details and full rules: "+url+"\n18+ only. Please read the full rules and any free-entry information before entering.";
+            const closing=comp.closing_date?new Date(comp.closing_date).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/London"}):"See competition page";
+            const caption="🐾 "+comp.title+"\n"+prize+"\nTicket price: £"+Number(comp.ticket_price||0).toFixed(2)+" · Ticket limit: "+Number(comp.ticket_quantity||0).toLocaleString("en-GB")+"\nClosing: "+closing+"\nSee the competition details and full rules: "+url+"\n18+ only. Please read the full rules and any free-entry information before entering.";
             const statements=[];
             for(const platform of ["facebook","instagram"]){
               const exists=await env.DB.prepare("SELECT id FROM social_post_queue WHERE competition_id=? AND platform=? AND status!='cancelled' LIMIT 1").bind(competitionId,platform).first();
