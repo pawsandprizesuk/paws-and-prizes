@@ -205,7 +205,8 @@ A read-only customer order-history foundation is now implemented on the developm
 - Existing manually entered admin order records remain unlinked. The system does **not** attach an order to an account by matching email addresses.
 - `GET /api/customer/orders` requires a valid live customer session and returns at most 50 rows filtered by that authenticated customer's ID.
 - The response deliberately excludes payment references and private admin notes. It returns only the order reference, competition ID, amount in pence, currency, ticket quantity, safe order/payment statuses and timestamps.
-- `customer-account.html` displays those linked records and provides a clear empty state. Practice orders remain in the separate practice account and never appear in live customer order history.
+- `customer-account.html` displays those linked records and provides a clear empty state. It explicitly says ticket numbers are not available yet. Practice orders remain in the separate practice account and never appear in live customer order history.
+- The existing `competition_entries` register is not yet linked to live customer IDs or normalized order items, so this milestone does not expose actual allocated ticket numbers.
 - The customer authentication module is read-only for orders. It cannot create, update, cancel, refund or mark an order as paid.
 
 **Critical next dependency:** no live checkout or signed payment-webhook finalisation currently creates customer-linked orders. The history will therefore remain empty. In a later checkout build, the customer ID must be taken from the authenticated server-side order creation/session and carried through trusted payment reconciliation. Never accept a customer ID from browser-supplied payment data, infer ownership from email, or link practice orders to live accounts. Order/payment status must continue to be changed only by trusted server-side reconciliation.
