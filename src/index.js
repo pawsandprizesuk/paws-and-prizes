@@ -379,6 +379,73 @@ async function initializeTables(env) {
   ]) {
     try { await env.DB.prepare("ALTER TABLE customer_orders ADD COLUMN " + column).run(); } catch {}
   }
+  // Live customer identity storage is separate from test_members and admin_users.
+  // No registration/login routes are enabled until verification email and access tests exist.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email_normalized TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_email' CHECK(status IN ('pending_email','active','suspended','closed')),
+      email_verified_at TEXT,
+      age_confirmed_at TEXT,
+      age_statement_version TEXT NOT NULL DEFAULT '',
+      terms_version TEXT NOT NULL DEFAULT '',
+      privacy_version TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_login_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_sessions (
+      token_hash TEXT PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_used_at TEXT,
+      revoked_at TEXT,
+      revoke_reason TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_email_tokens (
+      token_hash TEXT PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at TEXT,
+      revoked_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_password_reset_tokens (
+      token_hash TEXT PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at TEXT,
+      revoked_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_privacy_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+      request_type TEXT NOT NULL CHECK(request_type IN ('access','rectification','erasure','restriction','portability','objection')),
+      status TEXT NOT NULL DEFAULT 'received' CHECK(status IN ('received','in_review','awaiting_customer','completed','declined')),
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TEXT,
+      restricted_staff_notes TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_sessions_customer_expiry ON customer_sessions(customer_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_email_tokens_customer_expiry ON customer_email_tokens(customer_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_reset_tokens_customer_expiry ON customer_password_reset_tokens(customer_id,expires_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_privacy_requests_customer_created ON customer_privacy_requests(customer_id,received_at DESC,id DESC)").run();
+
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS payment_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
