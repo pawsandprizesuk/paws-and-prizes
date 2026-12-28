@@ -3106,9 +3106,7 @@ export default {
         ];
         for(const comp of competitions){
           statements.push(env.DB.prepare("INSERT INTO test_order_items(order_id,competition_key,competition_title,ticket_price_pence,quantity,line_total_pence) SELECT id,?,?,?,?,? FROM test_orders WHERE order_key=?").bind(comp.key,comp.title,comp.pricePence,comp.quantity,comp.pricePence*comp.quantity,orderKey));
-          for(const ticket of comp.tickets){
-            statements.push(env.DB.prepare("INSERT INTO test_order_tickets(order_id,item_id,competition_key,ticket_number,member_id) SELECT o.id,i.id,?,?,? FROM test_orders o JOIN test_order_items i ON i.order_id=o.id AND i.competition_key=? WHERE o.order_key=?").bind(comp.key,ticket,member.id,comp.key,orderKey));
-          }
+          statements.push(env.DB.prepare("INSERT INTO test_order_tickets(order_id,item_id,competition_key,ticket_number,member_id) SELECT o.id,i.id,?,CAST(j.value AS INTEGER),? FROM test_orders o JOIN test_order_items i ON i.order_id=o.id AND i.competition_key=? JOIN json_each(?) j WHERE o.order_key=?").bind(comp.key,member.id,comp.key,JSON.stringify(comp.tickets),orderKey));
         }
         try{await env.DB.batch(statements);}catch(error){
           const replay=await env.DB.prepare("SELECT id,member_id,subtotal_pence,status FROM test_orders WHERE idempotency_key=?").bind(idempotencyKey).first();
