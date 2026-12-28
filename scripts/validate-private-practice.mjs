@@ -53,8 +53,9 @@ assert.ok(practiceShop.includes('mode?.setting_value==="live"') &&
   practiceShop.includes("Private practice checkout is disabled while the public site is live.") &&
   practiceShop.includes("test_order_tickets"),
   "The private practice shop must be blocked in live mode and count only private practice tickets.");
-assert.ok(!checkout.includes("INSERT INTO competition_entries") && !checkout.includes("INSERT INTO orders") &&
-  !checkout.includes("finance_transactions"),
+const checkoutIsolation = worker.slice(worker.indexOf('if(path==="/api/test/orders"'), worker.indexOf('if(path==="/api/test/pets"'));
+assert.ok(!checkoutIsolation.includes("INSERT INTO competition_entries") && !checkoutIsolation.includes("INSERT INTO orders") &&
+  !checkoutIsolation.includes("finance_transactions"),
   "Private practice checkout must never write into live customer orders, entries or business finance.");
 
 const checkout = worker.slice(worker.indexOf('if(path==="/api/test/orders"'), worker.indexOf('if(path==="/api/test/pets"'));
