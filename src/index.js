@@ -1,6 +1,7 @@
 import { workforceDemoPage } from "./workforce-demo.js";
 import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
+import { buildCompetitionCompliancePack } from "./competition-compliance.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 // Private Launch HQ target: 3–4 weeks, subject to external approvals and end-to-end checks.
@@ -11,7 +12,7 @@ const FIELDS = [
   "title", "theme", "description", "prize", "prize_value",
   "ticket_quantity", "ticket_price", "start_date", "closing_date",
   "status", "tickets_sold", "image_url", "gallery_images", "rules", "prize_icons",
-  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent"
+  "extra_prize_cost", "operating_cost", "payment_fee_percent", "order_fee", "average_tickets_per_order", "paw_fund_percent", "draw_date", "minimum_age", "eligible_territories", "free_entry_method", "free_entry_instructions"
 ];
 
 const HEADERS = {
@@ -225,6 +226,16 @@ async function initializeTables(env) {
     "order_fee REAL NOT NULL DEFAULT 0.20",
     "average_tickets_per_order REAL NOT NULL DEFAULT 3.25",
     "paw_fund_percent REAL NOT NULL DEFAULT 5"
+  ]) {
+    try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
+  }
+
+  for (const column of [
+    "draw_date TEXT NOT NULL DEFAULT ''",
+    "minimum_age INTEGER NOT NULL DEFAULT 18",
+    "eligible_territories TEXT NOT NULL DEFAULT ''",
+    "free_entry_method TEXT NOT NULL DEFAULT ''",
+    "free_entry_instructions TEXT NOT NULL DEFAULT ''"
   ]) {
     try { await env.DB.prepare("ALTER TABLE competitions ADD COLUMN " + column).run(); } catch {}
   }
@@ -664,7 +675,8 @@ function cleanCompetition(input) {
       !out.title.trim() || out.title.length > 200) return null;
 
   for (const field of ["theme", "description", "prize", "rules",
-                       "image_url", "gallery_images", "prize_icons"]) {
+                       "image_url", "gallery_images", "prize_icons", "draw_date",
+                       "eligible_territories", "free_entry_method", "free_entry_instructions"]) {
     if (field in out && out[field] != null &&
         typeof out[field] !== "string") return null;
   }
