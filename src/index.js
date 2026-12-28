@@ -2368,15 +2368,18 @@ function generateSuggestedCashPrizes(){
  const targetSales=Math.min(1,Math.max(.01,Number(value("cTargetSales")||50)/100)),targetMargin=Math.min(.90,Math.max(0,Number(value("cTargetMargin")||0)/100));
  const sold=Math.floor(quantity*targetSales),revenue=sold*price,fees=revenue*feeRate+Math.ceil(sold/average)*orderFee;
  const extraPrizeCost=Math.max(0,Number(value("cExtraPrizeCost")||0)),available=Math.floor(Math.max(0,(revenue-fees-operating-extraPrizeCost)*(1-pawRate)-revenue*targetMargin));
- const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor((requested>0?requested:available)/10)*10,panel=$("competitionPricingAdvice");
+ const requested=Math.max(0,Number(value("cPrizeBudget")||0)),budget=Math.floor(requested>0?requested:available),panel=$("competitionPricingAdvice");
  if(quantity<10||price<=0||budget<100){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>There isn't enough estimated prize budget to create a meaningful prize structure. Increase ticket revenue, reduce costs or lower the requested prize budget.</p>";return;}
- if(requested>available){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>The requested prize budget of £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+Math.floor(available/10)*10+". Reduce the override or change the competition figures. No prizes have been changed.</p>";return;}
- const top=Math.floor((budget*.5)/50)*50,second=Math.floor((budget*.2/2)/10)*10,third=Math.floor((budget*.15/3)/5)*5;
- let tiers=[];if(top>=10)tiers.push("1 x £"+top);if(second>=10)tiers.push("2 x £"+second);if(third>=5)tiers.push("3 x £"+third);
- const used=tiers.reduce((sum,line)=>{const m=line.match(/^(\d+) x £(\d+)$/);return sum+Number(m[1])*Number(m[2]);},0),remainder=Math.floor((budget-used)/10)*10;
- if(remainder>=10)tiers.push(Math.max(1,Math.floor(remainder/10))+" x £10");
+ if(requested>available){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>The requested prize budget of £"+requested.toLocaleString("en-GB")+" is above the estimated affordable limit of £"+available.toLocaleString("en-GB")+". Reduce the override or change the competition figures. No prizes have been changed.</p>";return;}
+ // A clear headline prize, meaningful supporting tiers and a capped group of smaller prizes.
+ const top=Math.floor((budget*.5)/10)*10,second=Math.floor((budget*.2/2)/5)*5,third=Math.floor((budget*.15/3)/5)*5;
+ let tiers=[];if(top>=10)tiers.push("1 x £"+top);if(second>=5)tiers.push("2 x £"+second);if(third>=5)tiers.push("3 x £"+third);
+ const used=tiers.reduce((sum,line)=>{const m=line.match(/^(\d+) x £(\d+)$/);return sum+Number(m[1])*Number(m[2]);},0);
+ const smallPool=Math.max(0,budget-used),smallCount=Math.min(10,Math.floor(smallPool/10));
+ if(smallCount>0){const smallPrize=Math.floor((smallPool/smallCount)/5)*5;if(smallPrize>=5)tiers.push(smallCount+" x £"+smallPrize);}
  const totalWinners=tiers.reduce((sum,line)=>sum+Number(line.match(/^(\d+)/)[1]),0);
- if(totalWinners>quantity){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>The suggested number of winning positions exceeds the ticket quantity. Increase ticket quantity or reduce the prize budget.</p>";return;}
+ const totalPrize=tiers.reduce((sum,line)=>{const m=line.match(/^(\d+) x £(\d+)$/);return sum+Number(m[1])*Number(m[2]);},0);
+ if(totalWinners>quantity||totalPrize>budget||totalPrize<100){panel.innerHTML="<strong>Competition safety check · estimate only</strong><p class='error'>A safe prize structure could not be created within these limits. Review the ticket quantity and prize budget.</p>";return;}
  $("cCashTiers").value=tiers.join("\n");cashPrizeManualOverride=false;updateCashPrizeTierTotal();
  $("cPrize").value="£"+top.toLocaleString("en-GB")+" cash headline prize";
 }
