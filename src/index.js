@@ -3579,7 +3579,7 @@ export default {
         const safeRows = (result.results || []).filter(comp => !!comp.legal_pack_snapshot && !!comp.legal_pack_version && !!comp.legal_pack_published_at).map(comp => {
           let snapshot = {};
           try { snapshot = JSON.parse(comp.legal_pack_snapshot || "{}"); } catch {}
-          return {...comp,legal_pack:Array.isArray(snapshot.sections)?snapshot.sections:[],legal_disclaimer:snapshot.disclaimer||"Read the competition terms carefully before entering.",legal_pack_version:comp.legal_pack_version,legal_pack_published_at:comp.legal_pack_published_at};
+          return {...comp,legal_pack:Array.isArray(snapshot.sections)?snapshot.sections:[],legal_disclaimer:snapshot.public_disclaimer||"Read the competition terms carefully before entering.",legal_pack_version:comp.legal_pack_version,legal_pack_published_at:comp.legal_pack_published_at};
         }).filter(comp => comp.legal_pack.length > 0);
         return json(safeRows);
       }
@@ -3776,7 +3776,7 @@ export default {
             const blocked = checked.filter(item => item.report.blockers.length);
             if (blocked.length) return json({error:"Public launch blocked: "+blocked.length+" live competition(s) have incomplete compliance records. Review each competition's legal pack.",blocked_competitions:blocked.map(item=>({id:item.id,blockers:item.report.blockers}))},409);
             const stamp = new Date().toISOString();
-            const snapshots = checked.map(item => env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?").bind(JSON.stringify({sections:item.report.sections,disclaimer:item.report.disclaimer}),String(complianceSettings.legal_template_version||"unversioned"),stamp,item.id));
+            const snapshots = checked.map(item => env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?").bind(JSON.stringify({sections:item.report.sections,public_disclaimer:item.report.public_disclaimer}),String(complianceSettings.legal_template_version||"unversioned"),stamp,item.id));
             if (snapshots.length) await env.DB.batch(snapshots);
             await env.DB.prepare("UPDATE owner_settings SET setting_value='live',updated_at=CURRENT_TIMESTAMP WHERE setting_key='site_mode'").run();
             await logActivity(env,"Website made live","Owner confirmed all launch checklist items");
@@ -4180,7 +4180,7 @@ export default {
 
             if (publicationReport) {
               await env.DB.prepare("UPDATE competitions SET legal_pack_snapshot=?,legal_pack_version=?,legal_pack_published_at=? WHERE id=?")
-                .bind(JSON.stringify({sections:publicationReport.sections,disclaimer:publicationReport.disclaimer}),publicationReport.template_version,new Date().toISOString(),Number(result.meta?.last_row_id)).run();
+                .bind(JSON.stringify({sections:publicationReport.sections,public_disclaimer:publicationReport.public_disclaimer}),publicationReport.template_version,new Date().toISOString(),Number(result.meta?.last_row_id)).run();
             }
             await logActivity(env,"Competition created","Competition #"+result.meta?.last_row_id+" · "+data.title);
             let followOnDraftId = null;
