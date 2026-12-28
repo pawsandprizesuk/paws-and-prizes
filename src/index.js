@@ -2,6 +2,7 @@ import { workforceDemoPage } from "./workforce-demo.js";
 import { demoBusinessPage, demoSnapshot, demoControl, demoPublicCompetitions, demoScheduledTick } from "./demo-business.js";
 import { creativeStudioPage } from "./creative-studio.js";
 import { buildCompetitionCompliancePack } from "./competition-compliance.js";
+import { handleCustomerAuth } from "./customer-auth.js";
 import { allocateRandomTicketNumber, isOldEnough } from "./entry-operations.js";
 const COOKIE = "pp_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -439,6 +440,13 @@ async function initializeTables(env) {
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       completed_at TEXT,
       restricted_staff_notes TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_auth_rate_limits (
+      bucket_hash TEXT PRIMARY KEY,
+      window_start INTEGER NOT NULL,
+      request_count INTEGER NOT NULL DEFAULT 0
     )
   `).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_sessions_customer_expiry ON customer_sessions(customer_id,expires_at)").run();
@@ -3246,6 +3254,8 @@ export default {
     const method = request.method.toUpperCase();
 
     try {
+      const customerAuthResponse = await handleCustomerAuth(request, env, path, method, ensureTables);
+      if (customerAuthResponse) return customerAuthResponse;
 
       if (path === "/api/test/register" && method === "POST") {
         if (!env.DB) return json({error:"Private testing registration is not configured yet."},503);
