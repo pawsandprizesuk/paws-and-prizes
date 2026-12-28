@@ -1198,7 +1198,9 @@ th{background:#10243d;color:#91a9c3}
   <div class="field full"><label for="cDescription">Description</label><textarea id="cDescription"></textarea></div>
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
   <div class="field"><label for="cPrizeValue">Total cash prize budget (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0" readonly><p class="small">Calculated automatically from the cash prize tiers below.</p></div>
-  <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="3 x £750&#10;3 x £500&#10;5 x £250&#10;25 x £100"></textarea><p class="small">One tier per line: number of winners x cash amount. Cash prizes only. Change any line and the total updates automatically.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p></div>
+  <div class="field"><label for="cPrizeBudget">Cash prize budget to split (£)</label><input id="cPrizeBudget" type="number" min="1" step="1" value="1000"><p class="small">Enter a whole-pound prize budget. The generator never allocates more than this amount.</p></div>
+  <div class="field full"><button class="btn" type="button" id="generateCashTiers">Generate prize breakdown</button> <label style="display:inline-flex;gap:8px;align-items:center"><input id="cAutoPrizeSplit" type="checkbox" checked> Refresh automatically when budget or ticket quantity changes</label></div>
+  <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="1 x £100&#10;4 x £50&#10;10 x £20&#10;20 x £10&#10;60 x £5"></textarea><p class="small">One tier per line: number of winners x whole-pound cash amount. Cash prizes only. Edit any line to customise the breakdown.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p><p class="small" id="cashTierGeneratorMessage" role="status"></p></div>
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
@@ -2291,7 +2293,7 @@ function openComp(c,duplicate=false){
  $("compFormTitle").textContent=duplicate?"Duplicate competition — new draft":c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
- const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cPrizeBudget").value=Math.floor(num(c?.prize_value)||1000);$("cAutoPrizeSplit").checked=!c;$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
@@ -2428,7 +2430,24 @@ function updateCompetitionPricingAdvice(){
  panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
-$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
+$("cCashTiers").addEventListener("input",()=>{$("cAutoPrizeSplit").checked=false;$("cashTierGeneratorMessage").textContent="Custom prize breakdown — automatic refresh is off.";updateCashPrizeTierTotal();});
+function generateCashPrizeTiers(){
+ const budget=Math.floor(Number(value("cPrizeBudget")||0)),quantity=Math.floor(Number(value("cQuantity")||0));
+ const message=$("cashTierGeneratorMessage");
+ if(!Number.isSafeInteger(budget)||budget<1||!Number.isSafeInteger(quantity)||quantity<1){message.textContent="Enter a whole-pound prize budget and a ticket quantity above zero.";return false;}
+ let remaining=budget,slots=quantity;const tiers=[];
+ const grand=Math.floor(budget/10);
+ const plan=[{count:1,amount:grand},{count:4,amount:Math.floor(grand/2)},{count:10,amount:Math.floor(grand/5)},{count:20,amount:Math.floor(grand/10)},{count:60,amount:Math.floor(grand/20)}];
+ for(const tier of plan){if(slots<=0||tier.amount<1)continue;const count=Math.min(tier.count,slots,Math.floor(remaining/tier.amount));if(count>0){tiers.push({count,amount:tier.amount});remaining-=count*tier.amount;slots-=count;}}
+ if(remaining>=1&&slots>0){const count=Math.min(slots,remaining);tiers.push({count,amount:1});remaining-=count;slots-=count;}
+ $("cCashTiers").value=tiers.map(t=>t.count+" x £"+t.amount).join("\\n");
+ $("cAutoPrizeSplit").checked=true;
+ updateCashPrizeTierTotal();
+ message.textContent=remaining>0?"Generated whole-pound prizes. "+money(remaining)+" of the budget remains unallocated because the ticket quantity limits the number of prize positions.":"Generated a whole-pound cash prize breakdown using the full budget.";
+ return true;
+}
+$("generateCashTiers").addEventListener("click",generateCashPrizeTiers);
+["cPrizeBudget","cQuantity"].forEach(id=>$(id).addEventListener("input",()=>{if($("cAutoPrizeSplit").checked)generateCashPrizeTiers();else updateCompetitionPricingAdvice();}));
 ["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
