@@ -32,6 +32,12 @@ assert.ok(socialRole.duties.some(duty => /paid-social ad creative/i.test(duty)),
 assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real paid advertising must remain owner-approved.");
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
+assert.ok(demoSource.includes('const ads=0; // Organic robot promotion has no advertising spend.'), "Organic robot promotion must not create paid advertising spend by default.");
+assert.ok(!demoSource.includes("proposalMarketing"), "The competition forecast must not show a separate marketing or advertising cost line.");
+assert.ok(!demoSource.includes("targetProfitMarginPercent=80"), "Competition viability must not depend on an arbitrary 80% profit-margin target.");
+assert.ok(demoSource.includes('operating:Number(value?.operating_cost??0)'), "Unverified operating costs must default to zero until the owner enters real costs.");
+assert.ok(demoSource.includes('const viability=forecasts[1].profit<=0?"RED":forecasts[0].profit<=0?"AMBER":"GREEN";'), "Competition viability must use break-even at 70% and downside at 50%, not an arbitrary margin target.");
+assert.ok(demoSource.includes("breakEvenTickets=(ticketPrice*(1-assumptions.paymentFeePercent/100)-assumptions.perOrderFee/assumptions.averageTicketsPerOrder)>0?Math.ceil((totalPrizeCost+assumptions.marketing+assumptions.operating)"), "Break-even must use actual editable costs and net ticket contribution.");
 const taskBlock = demoSource.match(/const work = \[([\s\S]*?)\n  \];/);
 assert.ok(taskBlock, "The demo must define a role-specific task cycle.");
 const taskIds = Array.from(taskBlock[1].matchAll(/\["([a-z_]+)"/g), match => match[1]);
@@ -92,6 +98,15 @@ for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfi
   assert.ok(demoSource.includes(indexName), "The demo schema must create supporting index " + indexName + ".");
 }
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+assert.ok(workerSource.includes("function ownerFinanceSummary()"), "The owner dashboard must use one shared finance calculation.");
+assert.ok(workerSource.includes("const prizeOutstanding=commitment?.outstanding||0"), "Competition profit must deduct only the unpaid prize balance after recorded prize payments.");
+assert.ok(workerSource.includes("net:gross-costs-prizeOutstanding"), "Competition profit must not deduct the full prize again after recorded prize costs.");
+assert.ok(workerSource.includes("Positive recorded movement today"), "Daily cash activity must not be mislabeled as accounting profit.");
+assert.ok(workerSource.includes("const prizeOutstanding=prizeCommitmentData().reduce"), "Unpaid prize commitments must be deducted before profit is shown as available.");
+assert.ok(workerSource.includes('category(t)!=="vat collected"'), "VAT collected must not be counted as business income.");
+assert.ok(workerSource.includes('"vat payment","corporation tax payment","tax provision","paw fund payment","prize reserve"'), "Tax, VAT and fund transfers must not be double-counted as operating expenses.");
+assert.ok(workerSource.includes("const pawFund=profitAfterTax*rate(\"paw_fund_percent\")"), "The Paw Fund allocation must be based on positive profit after the provisional tax reserve.");
+assert.ok(workerSource.includes("finance.retained-vat-ops-payroll"), "Cash remaining must be shown after tax, Paw Fund and separately reserved operating pots.");
 for (const indexName of [
   "idx_finance_transactions_date_id",
   "idx_finance_pot_movements_date_id",

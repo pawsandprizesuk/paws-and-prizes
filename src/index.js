@@ -1073,7 +1073,7 @@ th{background:#10243d;color:#91a9c3}
   <div class="card"><div class="metric-label">Estimated ticket turnover</div><div class="metric" id="mTurnover">£0.00</div><div class="small">Ticket price × recorded tickets sold</div></div>
   <div class="card"><div class="metric-label">Recorded income</div><div class="metric" id="mIncome">£0.00</div><div class="small">Finance ledger entries</div></div>
   <div class="card"><div class="metric-label">Recorded expenses</div><div class="metric" id="mExpenses">£0.00</div><div class="small">Includes costs entered by you</div></div>
-  <div class="card"><div class="metric-label">Ledger profit estimate</div><div class="metric" id="mProfit">£0.00</div><div class="small">Recorded income minus expenses</div></div>
+  <div class="card"><div class="metric-label">Profit after prize commitments</div><div class="metric" id="mProfit">£0.00</div><div class="small">Recorded income minus expenses</div></div>
   <div class="card"><div class="metric-label">Tickets recorded sold</div><div class="metric" id="mTickets">0</div><div class="small">Across all competitions</div></div>
   <div class="card"><div class="metric-label">Competitions live</div><div class="metric" id="mLive">0</div><div class="small">Status marked live</div></div>
   <div class="card"><div class="metric-label">Prize value recorded</div><div class="metric" id="mPrize">£0.00</div><div class="small">Prize values entered</div></div>
@@ -1281,10 +1281,10 @@ th{background:#10243d;color:#91a9c3}
 </section>
 
 <section id="view-finances" class="hidden">
- <h1>Finances</h1><p class="sub">Record business income and costs. These records help estimate profit.</p>
+ <h1>Finances</h1><p class="sub">One place to see recorded income, actual costs, prize commitments and estimated money available.</p>
  <div class="notice"><strong>Important:</strong> these are manual ledger records for now. They are not connected to your bank or payment provider.</div>
  <div class="panel"><h2>🤖 Bot HQ finance mirror · DEMO ONLY</h2><p class="small">This panel reads the same simulated competition and order records as Bot HQ. It is kept separate from your real/manual ledger below. Fictional sales are never added to real recorded income.</p><div id="demoFinanceMirror"><div class="empty">Loading Bot HQ finance mirror…</div></div></div>
- <div class="panel"><h2>Money allocation centre</h2><p class="small">Planning view only. These are virtual pots calculated from your manual ledger and settings; no bank transfers or tax calculations happen automatically.</p><div class="grid"><div class="card"><div class="metric-label">Prize commitments outstanding</div><div class="metric" id="potPrize">£0.00</div><div class="small">Prize values less recorded prize-cost payments</div></div><div class="card"><div class="metric-label">VAT reserve estimate</div><div class="metric" id="potVat">£0.00</div><div class="small">Only if applicable; confirm VAT treatment</div></div><div class="card"><div class="metric-label">Operating reserve</div><div class="metric" id="potOps">£0.00</div><div class="small">For running costs</div></div><div class="card"><div class="metric-label">Staff &amp; payroll reserve</div><div class="metric" id="potPayroll">£0.00</div><div class="small">Wages and employer costs</div></div><div class="card"><div class="metric-label">Corporation tax estimate</div><div class="metric" id="potTax">£0.00</div><div class="small">Planning estimate only</div></div><div class="card"><div class="metric-label">Paw Fund allocation</div><div class="metric" id="potFund">£0.00</div><div class="small">5% of estimated after-tax profit</div></div><div class="card"><div class="metric-label">Remaining after allocations</div><div class="metric" id="potRemaining">£0.00</div><div class="small">Not automatically personal income</div></div></div><div class="notice">Set reserve percentages in Owner Settings. Start with zero until your accountant confirms the correct figures. Avoid counting a cost twice: a reserve is not an expense, and actual payments should be recorded separately.</div></div>
+ <div class="panel"><h2>Money allocation centre</h2><p class="small">Planning view only. These are planning estimates from your manual ledger. Unpaid prizes are deducted before profit is shown as available. No bank transfers or tax calculations happen automatically.</p><div class="grid"><div class="card"><div class="metric-label">Prize commitments outstanding</div><div class="metric" id="potPrize">£0.00</div><div class="small">Prize values less recorded prize-cost payments</div></div><div class="card"><div class="metric-label">VAT reserve estimate</div><div class="metric" id="potVat">£0.00</div><div class="small">Only if applicable; confirm VAT treatment</div></div><div class="card"><div class="metric-label">Operating reserve</div><div class="metric" id="potOps">£0.00</div><div class="small">For running costs</div></div><div class="card"><div class="metric-label">Staff &amp; payroll reserve</div><div class="metric" id="potPayroll">£0.00</div><div class="small">Wages and employer costs</div></div><div class="card"><div class="metric-label">Corporation tax estimate</div><div class="metric" id="potTax">£0.00</div><div class="small">Planning estimate only</div></div><div class="card"><div class="metric-label">Paw Fund allocation</div><div class="metric" id="potFund">£0.00</div><div class="small">5% of positive estimated after-tax profit</div></div><div class="card"><div class="metric-label">Remaining after allocations</div><div class="metric" id="potRemaining">£0.00</div><div class="small">Not automatically personal income</div></div></div><div class="notice">Set reserve percentages in Owner Settings. Start with zero until your accountant confirms the correct figures. Avoid counting a cost twice: a reserve is not an expense, and actual payments should be recorded separately.</div></div>
  <div class="panel"><h2>Add a transaction</h2>
  <form id="financeForm"><div class="form-grid">
  <div class="field"><label for="fType">Type</label><select id="fType"><option value="income">Income</option><option value="expense">Expense</option></select></div>
@@ -1688,11 +1688,7 @@ function renderHealth(){
  });
  const awaiting=orders.filter(o=>["awaiting_payment","manual_check"].includes(o.status));
  if(awaiting.length)issues.push(["warning","Customer orders",awaiting.length+" order record(s) still need payment review or a status update."]);
- const fundPercent=num(ownerSettings.paw_fund_percent??5);
- const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
- const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const afterTax=Math.max(0,income-expenses)*(1-num(ownerSettings.corporation_tax_reserve_percent??0)/100);
- const estimated=afterTax*fundPercent/100;
+ const estimated=ownerFinanceSummary().pawFund;
  const fundPaid=transactions.filter(t=>t.type==="expense"&&String(t.category).toLowerCase()==="paw fund payment").reduce((n,t)=>n+num(t.amount),0);
  if(estimated>fundPaid)issues.push(["info","Paw Fund", "Estimated allocation is "+money(estimated)+". Recorded Paw Fund payments are "+money(fundPaid)+". Check whether a transfer is due and record it only once made."]);
  if(!transactions.length)issues.push(["warning","Finances","No finance transactions are recorded. Enter costs and income, then reconcile against actual provider and bank records."]);
@@ -1790,6 +1786,18 @@ function prizeCommitmentData(){
   return {competition:c,planned,paid,outstanding:isDraft?0:Math.max(0,planned-paid),isDraft};
  });
 }
+function ownerFinanceSummary(){
+ const category=t=>String(t.category||"").trim().toLowerCase();
+ const income=transactions.filter(t=>t.type==="income"&&category(t)!=="vat collected").reduce((n,t)=>n+num(t.amount),0);
+ const expenses=transactions.filter(t=>t.type==="expense"&&!["vat payment","corporation tax payment","tax provision","paw fund payment","prize reserve"].includes(category(t))).reduce((n,t)=>n+num(t.amount),0);
+ const prizeOutstanding=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0);
+ const profitBeforeTax=income-expenses-prizeOutstanding;
+ const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const taxProvision=Math.max(0,profitBeforeTax)*rate("corporation_tax_reserve_percent");
+ const profitAfterTax=Math.max(0,profitBeforeTax-taxProvision);
+ const pawFund=profitAfterTax*rate("paw_fund_percent");
+ return {income,expenses,prizeOutstanding,profitBeforeTax,taxProvision,profitAfterTax,pawFund,retained:profitAfterTax-pawFund};
+}
 const POT_NAMES={prize:"Prize reserve",vat:"VAT reserve",operating:"Operating expenses",payroll:"Staff and payroll",corporation_tax:"Corporation tax",paw_fund:"Paw Fund",retained_profit:"Remaining company funds"};
 function renderPotLedger(){
  const keys=Object.keys(POT_NAMES);
@@ -1862,25 +1870,26 @@ function renderDailyProfit(){
  const expenses=todays.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
  const net=income-expenses;
  $("dailyIncome").textContent=money(income);$("dailyExpenses").textContent=money(expenses);$("dailyNet").textContent=money(net);
- $("dailyNetLabel").textContent=net>0?"Profit recorded today":net<0?"Loss recorded today":"Currently breaking even";
+ $("dailyNetLabel").textContent=net>0?"Positive recorded movement today":net<0?"Negative recorded movement today":"No net movement recorded today";
  $("dailyNet").style.color=net>0?"#237a45":net<0?"#b42318":"";
+ const commitments=prizeCommitmentData();
  const rows=competitions.map(c=>{
-  const sold=num(c.tickets_sold),gross=sold*num(c.ticket_price),prize=num(c.prize_value);
+  const sold=num(c.tickets_sold),gross=sold*num(c.ticket_price);
+  const commitment=commitments.find(r=>String(r.competition.id)===String(c.id));
+  const prizeOutstanding=commitment?.outstanding||0;
+  const prizeLabel=commitment?.isDraft?"Draft · "+money(commitment.planned):money(prizeOutstanding);
   const costs=transactions.filter(t=>t.type==="expense"&&String(t.competition_id)===String(c.id)).reduce((n,t)=>n+num(t.amount),0);
-  return {c,sold,gross,prize,costs,net:gross-prize-costs};
+  return {c,sold,gross,prizeLabel,costs,net:gross-costs-prizeOutstanding};
  });
- $("competitionProfitTable").innerHTML='<h3>Competition-by-competition estimate</h3><table><thead><tr><th>Competition</th><th>Sold</th><th>Ticket turnover*</th><th>Prize</th><th>Recorded costs</th><th>Estimated balance</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.c.title)+'</td><td>'+r.sold.toLocaleString("en-GB")+'</td><td>'+money(r.gross)+'</td><td>'+money(r.prize)+'</td><td>'+money(r.costs)+'</td><td><strong>'+money(r.net)+'</strong></td></tr>').join("")+'</tbody></table><p class="small">*Turnover is ticket price × tickets marked sold, not verified receipts. Estimate subtracts the full prize value and recorded competition expenses, but excludes payment fees, tax/VAT and unentered overheads. Treat drafts as planning only.</p>';
+ $("competitionProfitTable").innerHTML='<h3>Competition-by-competition estimate</h3><table><thead><tr><th>Competition</th><th>Sold</th><th>Ticket turnover*</th><th>Prize still owed</th><th>Recorded costs</th><th>Estimated balance</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.c.title)+'</td><td>'+r.sold.toLocaleString("en-GB")+'</td><td>'+money(r.gross)+'</td><td>'+r.prizeLabel+'</td><td>'+money(r.costs)+'</td><td><strong>'+money(r.net)+'</strong></td></tr>').join("")+'</tbody></table><p class="small">*Turnover is ticket price × tickets marked sold, not verified receipts. The estimate subtracts recorded expenses (including prize payments already made) and only the remaining unpaid prize commitment, so the same prize is not counted twice. Payment fees and unentered overheads are excluded unless recorded. Treat drafts as planning only.</p>';
 }
 function renderMoneyPots(){
  renderDailyProfit();
- const income=transactions.filter(t=>t.type==="income").reduce((n,t)=>n+num(t.amount),0);
- const expenses=transactions.filter(t=>t.type==="expense").reduce((n,t)=>n+num(t.amount),0);
- const rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
- const prize=prizeCommitmentData().reduce((n,r)=>n+r.outstanding,0),vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
- const taxableEstimate=Math.max(0,income-expenses);
- const tax=taxableEstimate*rate("corporation_tax_reserve_percent");
- const afterTax=Math.max(0,taxableEstimate-tax),fund=afterTax*rate("paw_fund_percent");
- const remaining=Math.max(0,afterTax-fund-prize-vat-ops-payroll);
+ const finance=ownerFinanceSummary();
+ const income=finance.income,rate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
+ const prize=finance.prizeOutstanding,vat=income*rate("vat_reserve_percent"),ops=income*rate("operating_reserve_percent"),payroll=income*rate("payroll_reserve_percent");
+ const tax=finance.taxProvision,fund=finance.pawFund;
+ const remaining=Math.max(0,finance.retained-vat-ops-payroll);
  [["potPrize",prize],["potVat",vat],["potOps",ops],["potPayroll",payroll],["potTax",tax],["potFund",fund],["potRemaining",remaining]].forEach(([id,value])=>$(id).textContent=money(value));
 }
 async function loadBusinessIntelligence(){
@@ -2070,12 +2079,8 @@ function render(){
  const sold=competitions.reduce((s,c)=>s+num(c.tickets_sold),0);
  const prize=competitions.reduce((s,c)=>s+num(c.prize_value),0);
  const live=competitions.filter(c=>c.status==="live").length;
- const income=transactions.filter(t=>t.type==="income").reduce((s,t)=>s+num(t.amount),0);
- const expenses=transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+num(t.amount),0);
- const profit=income-expenses;
- const allocationRate=k=>Math.max(0,Math.min(100,num(ownerSettings[k]??0)))/100;
- const estimatedAfterTax=Math.max(0,profit)*(1-allocationRate("corporation_tax_reserve_percent"));
- const fund=estimatedAfterTax*allocationRate("paw_fund_percent");
+ const finance=ownerFinanceSummary();
+ const income=finance.income,expenses=finance.expenses,profit=finance.profitBeforeTax,fund=finance.pawFund;
  $("mTurnover").textContent=money(turnover);$("mIncome").textContent=money(income);
  $("mExpenses").textContent=money(expenses);$("mProfit").textContent=money(profit);
  $("mTickets").textContent=sold.toLocaleString("en-GB");$("mLive").textContent=live;
@@ -2092,7 +2097,7 @@ function render(){
  $("applications").innerHTML=applicationTable(applications);renderFundPayments();
  $("ticketTable").innerHTML=compTable(competitions);renderWinners();renderGrowthPlanner();
  $("reportComps").innerHTML=compTable(competitions);
- $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Potential "+esc(ownerSettings.paw_fund_percent??5)+"% Paw Fund allocation: <strong>"+money(fund)+"</strong></p>";
+ $("reportFinance").innerHTML="<p>Recorded income: <strong>"+money(income)+"</strong></p><p>Recorded expenses: <strong>"+money(expenses)+"</strong></p><p>Ledger profit estimate: <strong>"+money(profit)+"</strong></p><p>Outstanding prize commitments: <strong>"+money(finance.prizeOutstanding)+"</strong></p><p>Provisional tax reserve: <strong>"+money(finance.taxProvision)+"</strong></p><p>Estimated Paw Fund allocation: <strong>"+money(fund)+"</strong></p><p class="small">*VAT collected/payments, tax settlements and Paw Fund payments are excluded from ordinary profit and must still be reconciled separately.</p>";
  $("loadMessage").textContent="Business records loaded. Figures reflect the data currently stored.";
  $("loadMessage").className="notice";
 }
