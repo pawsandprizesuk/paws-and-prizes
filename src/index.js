@@ -2480,7 +2480,11 @@ function openComp(c,duplicate=false){
  $("cFeeRate").value=c?.payment_fee_percent??1.5;$("cOrderFee").value=c?.order_fee??.20;
  $("cAverageOrder").value=c?.average_tickets_per_order??3.25;$("cPawRate").value=c?.paw_fund_percent??5;
  $("cStart").value=duplicate?"":toDateInput(c?.start_date);
- $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
+ $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);
+ $("cDrawDate").value=duplicate?"":toDateInput(c?.draw_date);
+ $("cMinimumAge").value=c?.minimum_age??18;$("cTerritories").value=c?.eligible_territories||"";
+ $("cFreeMethod").value=c?.free_entry_method||"";$("cFreeInstructions").value=c?.free_entry_instructions||"";
+ $("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
@@ -2511,7 +2515,7 @@ function competitionDraftFromForm(){
  const markers=readPrizeIcons(),cashTierCheck=readCashPrizeTiers();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
  prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,
- ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),status:value("cStatus"),
+ ticket_quantity:Number(value("cQuantity")||0),ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),draw_date:value("cDrawDate"),minimum_age:Number(value("cMinimumAge")||0),eligible_territories:value("cTerritories").trim(),free_entry_method:value("cFreeMethod").trim(),free_entry_instructions:value("cFreeInstructions").trim(),status:value("cStatus"),
  image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
  extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Math.max(0,Number(value("cOperating")||0)),
  payment_fee_percent:Math.max(0,Number(value("cFeeRate")||0)),order_fee:Math.max(0,Number(value("cOrderFee")||0)),
