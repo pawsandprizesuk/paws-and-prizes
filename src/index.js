@@ -286,6 +286,7 @@ async function initializeTables(env) {
     try { await env.DB.prepare("ALTER TABLE competition_entries ADD COLUMN " + column).run(); } catch {}
   }
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_competition_entries_person ON competition_entries(competition_id,customer_email,entry_status)").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_competition_entries_postal_id ON competition_entries(postal_entry_id) WHERE postal_entry_id IS NOT NULL").run();
   await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_competition_entry_person_limit BEFORE INSERT ON competition_entries WHEN (SELECT COUNT(*) FROM competition_entries WHERE competition_id=NEW.competition_id AND lower(customer_email)=lower(NEW.customer_email) AND entry_status='eligible') >= COALESCE((SELECT entry_limit_per_person FROM competitions WHERE id=NEW.competition_id),10) BEGIN SELECT RAISE(ABORT,'ENTRY_LIMIT_REACHED'); END").run();
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS postal_entry_submissions (
@@ -311,6 +312,7 @@ async function initializeTables(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_postal_entries_comp_email ON postal_entry_submissions(competition_id,email,status)").run();
 
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS competition_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, competition_id INTEGER NOT NULL UNIQUE, draw_date TEXT NOT NULL, entries_count INTEGER NOT NULL, entries_hash TEXT NOT NULL, results_json TEXT NOT NULL, random_method TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_competition_entries_draw_lock BEFORE INSERT ON competition_entries WHEN EXISTS(SELECT 1 FROM competition_draws WHERE competition_id=NEW.competition_id) BEGIN SELECT RAISE(ABORT,'DRAW_LOCKED'); END").run();
 
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS competition_winners (
