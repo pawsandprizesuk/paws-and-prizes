@@ -3017,6 +3017,110 @@ export default {
         return json({mode:"private_test",currency:"GBP",balance_pence:Number(account?.balance_pence||0),balance:Number(account?.balance_pence||0)/100,updated_at:account?.updated_at||null,ledger:ledger.results||[],notice:"DEMO ONLY — fictional funds have no cash value and cannot be withdrawn."});
       }
 
+      if(path==="/api/test/competitions"&&method==="GET"){
+        if(!env.DB)return json({error:"Private testing is unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const mode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if(mode?.setting_value==="live")return json({error:"Private practice checkout is disabled while the public site is live."},403);
+        const rows=await env.DB.prepare("SELECT c.id,c.title,c.description,c.prize,c.prize_value,c.ticket_price,c.ticket_quantity,c.closing_date,COALESCE(t.tickets_sold,0) AS tickets_sold FROM competitions c LEFT JOIN (SELECT competition_key,COUNT(*) AS tickets_sold FROM test_order_tickets GROUP BY competition_key) t ON t.competition_key='live-comp-'||c.id WHERE c.status='live' AND c.ticket_quantity>0 ORDER BY c.id DESC LIMIT 50").all();
+        return json((rows.results||[]).map(row=>({...row,competition_key:"live-comp-"+row.id,tickets_remaining:Math.max(0,Number(row.ticket_quantity||0)-Number(row.tickets_sold||0)),test_only:true})));
+      }
+
+      if(path==="/api/test/orders"&&(method==="GET"||method==="POST")){
+        if(!env.DB)return json({error:"Private testing is unavailable."},503);
+        await ensureTables(env);
+        const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const mode=await env.DB.prepare("SELECT setting_value FROM owner_settings WHERE setting_key='site_mode'").first();
+        if(mode?.setting_value==="live")return json({error:"Private practice checkout is disabled while the public site is live."},403);
+        if(method==="GET"){
+          const rows=await env.DB.prepare("SELECT o.id,o.order_key,o.subtotal_pence,o.status,o.created_at,o.completed_at,i.id AS item_id,i.competition_key,i.competition_title,i.ticket_price_pence,i.quantity,i.line_total_pence,t.ticket_number FROM test_orders o LEFT JOIN test_order_items i ON i.order_id=o.id LEFT JOIN test_order_tickets t ON t.order_id=o.id AND t.item_id=i.id WHERE o.member_id=? ORDER BY o.id DESC,i.id,t.ticket_number").bind(member.id).all();
+          const grouped=new Map();
+          for(const row of rows.results||[]){
+            if(!grouped.has(row.id))grouped.set(row.id,{id:row.id,order_key:row.order_key,total:Number(row.subtotal_pence||0)/100,status:row.status,created_at:row.created_at,items:[]});
+            const order=grouped.get(row.id);
+            if(row.item_id){
+              let item=order.items.find(x=>x.item_id===row.item_id);
+              if(!item){item={item_id:row.item_id,competition_key:row.competition_key,title:row.competition_title,price:Number(row.ticket_price_pence||0)/100,quantity:Number(row.quantity||0),line_total:Number(row.line_total_pence||0)/100,tickets:[]};order.items.push(item);}
+              if(row.ticket_number!=null)item.tickets.push(Number(row.ticket_number));
+            }
+          }
+          return json([...grouped.values()]);
+        }
+        const data=await body(request);
+        const idempotencyKey=String(data?.idempotency_key||"").trim();
+        if(!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey))return json({error:"A valid checkout reference is required. Please try again."},400);
+        if(!Array.isArray(data?.items)||data.items.length<1||data.items.length>10)return json({error:"Choose between 1 and 10 competition lines."},400);
+        const requested=[],seen=new Set();
+        for(const item of data.items){
+          const id=Number(item?.competition_id),quantity=Number(item?.quantity);
+          if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(quantity)||quantity<1||quantity>100||seen.has(id))return json({error:"Each competition needs a valid ID and a quantity between 1 and 100."},400);
+          seen.add(id);requested.push({id,quantity});
+        }
+        const existing=await env.DB.prepare("SELECT id,member_id,subtotal_pence,status FROM test_orders WHERE idempotency_key=?").bind(idempotencyKey).first();
+        if(existing){
+          if(Number(existing.member_id)!==Number(member.id))return json({error:"That checkout reference has already been used."},409);
+          return json({ok:true,order_id:Number(existing.id),total:Number(existing.subtotal_pence||0)/100,status:existing.status,replayed:true});
+        }
+        const competitions=[];
+        let totalPence=0;
+        for(const item of requested){
+          const comp=await env.DB.prepare("SELECT id,title,prize,ticket_price,ticket_quantity,status FROM competitions WHERE id=? AND status='live'").bind(item.id).first();
+          if(!comp)return json({error:"One of those practice competitions is no longer available."},409);
+          const pricePence=Math.round(Number(comp.ticket_price||0)*100),limit=Math.floor(Number(comp.ticket_quantity||0));
+          if(pricePence<1||limit<1)return json({error:"That competition cannot accept practice entries."},409);
+          const competitionKey="live-comp-"+comp.id;
+          const occupiedRows=await env.DB.prepare("SELECT ticket_number FROM test_order_tickets WHERE competition_key=?").bind(competitionKey).all();
+          const occupied=new Set((occupiedRows.results||[]).map(row=>Number(row.ticket_number)));
+          if(occupied.size+item.quantity>limit)return json({error:"There are not enough practice tickets left for "+comp.title+"."},409);
+          const selected=[];
+          if(occupied.size/limit>.7){
+            const available=[];
+            for(let n=1;n<=limit;n++)if(!occupied.has(n))available.push(n);
+            for(let i=available.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[available[i],available[j]]=[available[j],available[i]];}
+            selected.push(...available.slice(0,item.quantity));
+          }else{
+            const max=0x100000000,ceiling=Math.floor(max/limit)*limit;
+            let attempts=0;
+            while(selected.length<item.quantity&&attempts<item.quantity*100+1000){
+              attempts++;
+              const value=crypto.getRandomValues(new Uint32Array(1))[0];
+              if(value>=ceiling)continue;
+              const ticket=(value%limit)+1;
+              if(occupied.has(ticket)||selected.includes(ticket))continue;
+              selected.push(ticket);
+            }
+            if(selected.length!==item.quantity)return json({error:"Ticket allocation is busy. Please try checkout again."},409);
+          }
+          totalPence+=pricePence*item.quantity;
+          competitions.push({id:comp.id,key:competitionKey,title:comp.title,pricePence,quantity:item.quantity,tickets:selected});
+        }
+        if(!Number.isSafeInteger(totalPence)||totalPence<1||totalPence>10000000)return json({error:"The practice basket total is outside the allowed limit."},400);
+        const orderKey="test-order-"+member.id+"-"+idempotencyKey;
+        const statements=[
+          env.DB.prepare("INSERT INTO test_orders(order_key,member_id,idempotency_key,currency,subtotal_pence,status,completed_at) SELECT ?,?,?,'GBP',?,'completed',CURRENT_TIMESTAMP FROM test_wallet_accounts WHERE member_id=? AND balance_pence>=?").bind(orderKey,member.id,idempotencyKey,totalPence,member.id,totalPence),
+          env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence-?,updated_at=CURRENT_TIMESTAMP WHERE member_id=? AND balance_pence>=? AND EXISTS(SELECT 1 FROM test_orders WHERE order_key=?)").bind(totalPence,member.id,totalPence,orderKey),
+          env.DB.prepare("INSERT INTO test_wallet_ledger(member_id,amount_pence,balance_after_pence,entry_type,description,reference_key) SELECT ?,?,balance_pence,'demo_purchase',?,? FROM test_wallet_accounts WHERE member_id=? AND EXISTS(SELECT 1 FROM test_orders WHERE order_key=?)").bind(member.id,-totalPence,"Private practice purchase — fictional funds only","test-order:"+orderKey,member.id,orderKey)
+        ];
+        for(const comp of competitions){
+          statements.push(env.DB.prepare("INSERT INTO test_order_items(order_id,competition_key,competition_title,ticket_price_pence,quantity,line_total_pence) SELECT id,?,?,?,?,? FROM test_orders WHERE order_key=?").bind(comp.key,comp.title,comp.pricePence,comp.quantity,comp.pricePence*comp.quantity,orderKey));
+          for(const ticket of comp.tickets){
+            statements.push(env.DB.prepare("INSERT INTO test_order_tickets(order_id,item_id,competition_key,ticket_number,member_id) SELECT o.id,i.id,?,?,? FROM test_orders o JOIN test_order_items i ON i.order_id=o.id AND i.competition_key=? WHERE o.order_key=?").bind(comp.key,ticket,member.id,comp.key,orderKey));
+          }
+        }
+        try{await env.DB.batch(statements);}catch(error){
+          const replay=await env.DB.prepare("SELECT id,member_id,subtotal_pence,status FROM test_orders WHERE idempotency_key=?").bind(idempotencyKey).first();
+          if(replay&&Number(replay.member_id)===Number(member.id))return json({ok:true,order_id:Number(replay.id),total:Number(replay.subtotal_pence||0)/100,status:replay.status,replayed:true});
+          return json({error:"The practice checkout could not be completed. Your practice balance has not been charged; please refresh and try again."},409);
+        }
+        const order=await env.DB.prepare("SELECT id,subtotal_pence,status FROM test_orders WHERE order_key=? AND member_id=?").bind(orderKey,member.id).first();
+        if(!order)return json({error:"Your practice balance is too low for this basket."},402);
+        const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        return json({ok:true,order_id:Number(order.id),total:Number(order.subtotal_pence||0)/100,status:order.status,balance_pence:Number(account?.balance_pence||0)},201);
+      }
+
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
         if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
         await ensureTables(env);const member=await testMember(request,env);
