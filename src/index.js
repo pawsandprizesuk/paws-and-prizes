@@ -2479,12 +2479,12 @@ function readPrizeIcons(){
 function competitionDraftFromForm(){
  const markers=readPrizeIcons();
  return {title:value("cTitle").trim(),theme:value("cTheme").trim(),description:value("cDescription").trim(),
- prize:value("cPrize").trim()+(value("cCashTiers").trim()?"\nCash prizes:"+value("cCashTiers").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join(";"):""),prize_value:Number(value("cPrizeValue")||0),ticket_quantity:Number(value("cQuantity")||0),
+ prize:value("cPrize").trim()+(cashTierCheck.tiers.length?"\nCash prizes:"+cashTierCheck.tiers.map(t=>t.count+" x £"+t.amount).join(";"):""),prize_value:cashTierCheck.total,ticket_quantity:Number(value("cQuantity")||0),
  ticket_price:Number(value("cPrice")||0),start_date:value("cStart"),closing_date:value("cClosing"),
  image_url:value("cImage").trim(),gallery_images:value("cGallery").trim(),rules:value("cRules").trim(),prize_icons:JSON.stringify(markers.items||[]),
- extra_prize_cost:Number(value("cExtraPrizeCost")||0),operating_cost:Number(value("cOperating")||0),
+ extra_prize_cost:Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),operating_cost:Number(value("cOperating")||0),
  payment_fee_percent:Number(value("cFeeRate")||0),order_fee:Number(value("cOrderFee")||0),
- average_tickets_per_order:Number(value("cAverageOrder")||1),paw_fund_percent:Number(value("cPawRate")||0),
+ average_tickets_per_order:Math.max(1,Number(value("cAverageOrder")||1)),paw_fund_percent:Number(value("cPawRate")||0),
  prize_icons_error:markers.error||""};
 }
 async function createCompetitionArtwork(){
@@ -2564,7 +2564,7 @@ function updateCashPrizeTierTotal(){
 }
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
- const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
+ const extraPrize=Math.floor(Math.max(0,Number(value("cExtraPrizeCost")||0))),prizeCost=mainPrize+extraPrize;
  const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
