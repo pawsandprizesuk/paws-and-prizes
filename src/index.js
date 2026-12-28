@@ -650,6 +650,14 @@ function maintenancePage() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw" aria-hidden="true"><svg viewBox="0 0 64 64" width="32" height="32"><path d="M32 34c-9 0-19 8-19 16 0 5 4 7 9 6 4-1 7-2 10-2s6 1 10 2c5 1 9-1 9-6 0-8-10-16-19-16Z" fill="currentColor"/><ellipse cx="13" cy="24" rx="6" ry="9" fill="currentColor"/><ellipse cx="27" cy="14" rx="6" ry="9" fill="currentColor"/><ellipse cx="42" cy="15" rx="6" ry="9" fill="currentColor"/><ellipse cx="54" cy="25" rx="6" ry="9" fill="currentColor"/></svg></div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
 }
 
+function privateTesterAdminPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Activity</title>
+<style>*{box-sizing:border-box}body{margin:0;padding:20px;background:#07182d;color:#eef8ff;font:15px/1.5 Arial,sans-serif}main{max-width:1100px;margin:20px auto}.panel{background:#102e4d;border:1px solid #285f86;border-radius:16px;padding:20px;margin:14px 0}h1{margin:4px 0 12px}.muted{color:#a9c2da}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.stat{background:#081b31;border:1px solid #285f86;border-radius:12px;padding:14px}.stat b{display:block;font-size:25px;color:#72d8ff}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #285f86;vertical-align:top}th{color:#72d8ff}button,a{display:inline-block;padding:10px 14px;border:0;border-radius:9px;background:#247eaa;color:white;text-decoration:none;font-weight:700;cursor:pointer}.scroll{overflow:auto}small{color:#a9c2da}@media(max-width:650px){body{padding:12px}td,th{font-size:13px;padding:8px 6px}}</style></head><body><main>
+<a href="/admin">← Admin HQ</a><section class="panel"><p class="muted">PRIVATE FAMILY TESTING · OWNER VIEW</p><h1>Tester activity</h1><p class="muted">This page shows fictional-money test activity only. It does not show or change live customer orders, payments or business finances.</p><div class="stats"><div class="stat"><span class="muted">Tester accounts</span><b id="members">—</b></div><div class="stat"><span class="muted">Demo orders</span><b id="orders">—</b></div><div class="stat"><span class="muted">Demo tickets</span><b id="tickets">—</b></div><div class="stat"><span class="muted">Fictional credits spent</span><b id="spent">—</b></div></div></section>
+<section class="panel"><h2>Latest tester purchases</h2><p id="status" class="muted">Loading private test activity…</p><div class="scroll"><table><thead><tr><th>Tester</th><th>Competition</th><th>Order / tickets</th><th>Spent</th><th>Date</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<script>const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cash=p=>'£'+(Number(p||0)/100).toFixed(2);(async()=>{try{const r=await fetch('/api/admin/private-test/activity',{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load tester activity');document.getElementById('members').textContent=d.summary.members;document.getElementById('orders').textContent=d.summary.orders;document.getElementById('tickets').textContent=d.summary.tickets;document.getElementById('spent').textContent=cash(d.summary.spent_pence);const rows=d.orders||[];document.getElementById('rows').innerHTML=rows.length?rows.map(o=>'<tr><td><strong>'+esc(o.display_name)+'</strong><br><small>'+esc(o.email)+'</small></td><td>'+esc(o.competition_title)+'</td><td><strong>'+esc(o.order_reference)+'</strong><br><small>Tickets: '+esc(o.ticket_numbers.join(', '))+'</small></td><td>'+cash(o.amount_pence)+'</td><td>'+esc(o.created_at)+'</td></tr>').join(''):'<tr><td colspan="5">No private tester purchases yet.</td></tr>';document.getElementById('status').textContent='Showing the latest '+rows.length+' private demo order(s).'}catch(e){document.getElementById('status').textContent=e.message}})();</script></main></body></html>`;
+}
+
 function adminHubPage() { return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171b18"><title>Paws &amp; Prizes | Admin HQ</title>
 <style>
@@ -711,6 +719,7 @@ body{background:radial-gradient(ellipse at 50% -15%,#1b5275 0,#07182d 48%,#03091
 <header class="top"><div class="brand"><div class="paw">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout">Sign out</button></header>
 <section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Two simple workspaces. Manual Admin is where you manage the business; Robot HQ is where you supervise the automated workforce and its simulator.</p></section>
 <section class="grid">
+<article class="card"><div class="card-head"><div class="icon">🧪</div><span class="tag">PRIVATE TESTING</span></div><h2>Tester Activity</h2><p>See family tester accounts, fictional-credit purchases, order references and allocated demo ticket numbers.</p><ul class="points"><li>Tester account and order totals</li><li>Latest demo ticket purchases</li><li>Fictional credits spent</li><li>Separate from live business finances</li></ul><a class="open" href="/admin/private-testers">View Tester Activity →</a></article>
 <article class="card"><div class="card-head"><div class="icon">🧑‍💼</div><span class="tag">MANUAL CONTROL</span></div><h2>Manual Admin</h2><p>Your original admin dashboard stays in place. Use this when you want to make changes yourself and work directly with the business records.</p><ul class="points"><li>Create and manage competitions</li><li>Review customers, orders and support</li><li>Record finances, reports and Paw Fund</li><li>Manage website content and settings</li></ul><a class="open" href="/admin/classic">Enter Manual Admin →</a></article>
 <article class="card robot"><div class="card-head"><div class="icon">🤖</div><span class="tag">ROBOT WORKFORCE · DEMO</span></div><h2>Robot HQ</h2><p>Watch the specialist team work through simulated business tasks, see changing figures and review requests that need your approval.</p><ul class="points"><li>See all 30 robot roles and assignments</li><li>Follow demo visitors, sales and business figures</li><li>Watch competition-to-campaign workflows</li><li>Review robot jobs, alerts and approvals</li></ul><a class="open" href="/admin/workforce">Enter Robot HQ →</a></article>
 </section>
@@ -3063,6 +3072,35 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         return json({ authenticated: ok }, ok ? 200 : 401);
+      }
+
+      if (path === "/api/admin/private-test/activity" && method === "GET") {
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        const summary=await env.DB.prepare(`
+          SELECT (SELECT COUNT(*) FROM test_members WHERE status='active') AS members,
+            (SELECT COUNT(*) FROM test_demo_orders WHERE status='paid_demo') AS orders,
+            (SELECT COALESCE(SUM(ticket_quantity),0) FROM test_demo_orders WHERE status='paid_demo') AS tickets,
+            (SELECT COALESCE(SUM(amount_pence),0) FROM test_demo_orders WHERE status='paid_demo') AS spent_pence
+        `).first();
+        const results=await env.DB.prepare(`
+          SELECT o.order_reference,o.competition_key,o.ticket_quantity,o.amount_pence,o.created_at,
+            m.display_name,m.email,GROUP_CONCAT(e.ticket_number, ',') AS ticket_numbers
+          FROM test_demo_orders o JOIN test_members m ON m.id=o.member_id
+          LEFT JOIN test_demo_entries e ON e.order_reference=o.order_reference AND e.member_id=o.member_id
+          WHERE o.status='paid_demo' GROUP BY o.id ORDER BY o.id DESC LIMIT 100
+        `).all();
+        const competitions=await demoPublicCompetitions(env.DB);
+        const titles=new Map(competitions.map(c=>[c.competition_key,c.title]));
+        return json({mode:"private_test",is_real_money:false,summary:{members:Number(summary?.members||0),orders:Number(summary?.orders||0),tickets:Number(summary?.tickets||0),spent_pence:Number(summary?.spent_pence||0)},orders:(results.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
+      }
+
+      if (path === "/admin/private-testers" || path === "/admin/private-testers/") {
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fprivate-testers",url.origin),302);
+        return adminPage(privateTesterAdminPage());
       }
 
       if (path === "/admin" || path === "/admin/" ||
