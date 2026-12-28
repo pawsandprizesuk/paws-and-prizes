@@ -3888,7 +3888,14 @@ export default {
             if(c.draw_complete)return json({error:"The draw is complete; entries are locked."},409);
             const exists=await env.DB.prepare("SELECT id FROM competition_entries WHERE competition_id=? AND ticket_number IN ("+unique.map(()=>"?").join(",")+")").bind(cid,...unique).all();
             if((exists.results||[]).length)return json({error:"One or more ticket numbers are already assigned."},409);
-            await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
+            try {
+              await env.DB.batch(unique.map(n=>env.DB.prepare("INSERT INTO competition_entries (competition_id,ticket_number,customer_name,customer_email,order_reference,payment_reference) VALUES (?,?,?,?,?,?)").bind(cid,n,d.customer_name.trim().slice(0,160),d.customer_email.trim().toLowerCase().slice(0,200),d.order_reference.trim().slice(0,100),d.payment_reference.trim().slice(0,200))));
+            } catch (error) {
+              const message=String(error?.message||error);
+              if(message.includes("ENTRY_LIMIT_REACHED"))return json({error:"The customer has reached the per-person entry limit."},409);
+              if(message.includes("DRAW_LOCKED"))return json({error:"The draw has been locked; no further entries can be added."},409);
+              throw error;
+            }
             await env.DB.prepare("UPDATE competitions SET tickets_sold=MAX(tickets_sold,(SELECT COUNT(*) FROM competition_entries WHERE competition_id=? AND entry_status='eligible')) WHERE id=?").bind(cid,cid).run();
             await logActivity(env,"Verified ticket entries recorded","Competition #"+cid+" · "+unique.length+" tickets · Order "+d.order_reference.slice(0,80));
             return json({ok:true,added:unique.length},201);
@@ -3916,14 +3923,14 @@ export default {
             const c=await env.DB.prepare("SELECT * FROM competitions WHERE id=?").bind(cid).first();
             if(!c||c.status!=="closed")return json({error:"Close the competition before running the draw."},400);
             if(await env.DB.prepare("SELECT id FROM competition_draws WHERE competition_id=?").bind(cid).first())return json({error:"A draw has already been recorded. A second draw is blocked."},409);
-            const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
-            if(!entries.length)return json({error:"No eligible paid ticket entries have been recorded."},400);
+            const rows=await env.DB.prepare("SELECT id,ticket_number,customer_name,customer_email,order_reference,entry_source,postal_entry_id FROM competition_entries WHERE competition_id=? AND entry_status='eligible' ORDER BY ticket_number").bind(cid).all(),entries=rows.results||[];
+            if(!entries.length)return json({error:"No eligible entries have been recorded."},400);
             if(Number(c.tickets_sold)!==entries.length)return json({error:"Sold-ticket total and eligible ticket register do not match. Reconcile them before drawing."},409);
             let prizes=[];try{prizes=JSON.parse(c.prize_icons||"[]")}catch{}
             if(!Array.isArray(prizes)||!prizes.length)prizes=[{rank:1,emoji:"🏆",label:"Main prize"}];
             prizes=prizes.slice(0,10).sort((a,b)=>Number(a.rank)-Number(b.rank));
             if(entries.length<prizes.length)return json({error:"There are fewer eligible tickets than prize ranks."},400);
-            const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference})));
+            const snapshot=JSON.stringify(entries.map(e=>({ticket_number:e.ticket_number,customer_name:e.customer_name,customer_email:e.customer_email,order_reference:e.order_reference,entry_source:e.entry_source||"paid",postal_entry_id:e.postal_entry_id||null})));
             const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(snapshot));
             const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
             const pool=entries.slice(),winners=[];
