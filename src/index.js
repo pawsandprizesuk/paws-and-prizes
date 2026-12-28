@@ -2693,7 +2693,7 @@ ul{padding:0;list-style:none}li{padding:13px 0;border-bottom:1px solid #eee;disp
 <p class="muted">Available fictional credit</p><div class="balance" id="balance">Loading…</div>
 <h2>Recent activity</h2><ul id="history"><li>Loading transactions…</li></ul>
 <p class="muted">This private testing wallet is completely separate from real customer payments and business finances.</p>
-<button onclick="location.href='/account'">Back to account</button>
+<button onclick="location.href='/'">Back to account</button>
 </main><script>
 const money=p=>'£'+(Number(p||0)/100).toFixed(2);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
