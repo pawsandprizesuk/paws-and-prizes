@@ -33,7 +33,9 @@ assert.ok(socialRole.amber.some(rule => /paid ad launch/i.test(rule)), "Real pai
 
 const demoSource = readFileSync(new URL("../src/demo-business.js", import.meta.url), "utf8");
 const registerSource = readFileSync(new URL("../register.html", import.meta.url), "utf8");
-assert.ok(registerSource.includes("invite_token:inviteToken") && registerSource.includes('get("invite")') && !registerSource.includes("invite_code"), "The static private tester registration page must use the same single-use invitation token contract as the Worker API.");
+const loginSource = readFileSync(new URL("../login.html", import.meta.url), "utf8");
+const indexSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+assert.ok(registerSource.includes('"/test/register"+location.search') && loginSource.includes('href="/test/register"') && indexSource.includes("data?.invite_token") && indexSource.includes("await testTokenHash(inviteToken)"), "Private tester registration links must use the Worker’s single-use, email-bound invitation token flow.");
 assert.ok(demoSource.includes("targetProfitMarginPercent=15") && demoSource.includes("forecasts[1].margin>=15"), "Generated and edited demo competitions must use the same realistic 15% planning margin as the main creator.");
 assert.ok(demoSource.includes("operatingRows.results||[]") && demoSource.includes("cumulativeOperatingCosts") && demoSource.includes("s.operatingCosts=cumulativeOperatingCosts") && demoSource.includes("COUNT(e.id) AS tickets_sold"), "Cumulative operating costs must reconcile from persisted demo ticket entries so interrupted/retried cycles cannot lose or double-count costs.");
 assert.ok(demoSource.includes("operating:Number(value?.operating_cost??84)") && !demoSource.includes("marketing:Number(value?.marketing_cost??0)"), "Free organic/bot marketing must not be inserted as a forecast cost; actual optional paid spend remains separately tracked.");
