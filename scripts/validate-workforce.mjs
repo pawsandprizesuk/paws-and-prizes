@@ -94,6 +94,8 @@ for (const indexName of ["pp_demo_tasks_status_robot_idx","pp_demo_winners_fulfi
   assert.ok(demoSource.includes(indexName), "The demo schema must create supporting index " + indexName + ".");
 }
 const workerSource = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+const cashTierParser = workerSource.match(/function readCashPrizeTiers\(\)\s*\{[\s\S]*?\n\}/)?.[0] || ""; 
+assert.ok(cashTierParser.includes("amount=Math.floor(enteredAmount)") && cashTierParser.includes("amount<1"), "Cash prize tiers must round down to whole pounds and reject values below £1 after rounding.");
 for (const indexName of [
   "idx_finance_transactions_date_id",
   "idx_finance_pot_movements_date_id",
