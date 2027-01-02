@@ -1,5 +1,5 @@
 {
-  "name": "paws-and-prizes",
+  "name": "paws-and-prizes-demo",
   "main": "./src/index.js",
   "compatibility_date": "2026-10-02",
   "observability": {
@@ -24,8 +24,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "paws-and-prizes-db",
-      "database_id": "6fe789b9-fc78-4eff-bb7c-3c5bf1f6601e"
+      "database_name": "paws-and-prizes-demo-db",
+      "database_id": "53efb1fc-3bf8-474d-addb-984a60b61db5"
     }
   ],
   "triggers": {
