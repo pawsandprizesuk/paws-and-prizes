@@ -3366,6 +3366,9 @@ export default {
             if (!data) return json({ error: "Please check the competition details." }, 400);
             if (data.status === "live") return json({ error: "Direct publishing is disabled. A competition must pass the owner approval process before it can go live." }, 409);
 
+            // New competitions always begin as drafts. A client cannot create a
+            // scheduled or closed competition and bypass the owner review workflow.
+            data.status = "draft";
             const fields = FIELDS.filter(f => f in data && f !== "tickets_sold");
             const result = await env.DB.prepare(
               "INSERT INTO competitions (" + fields.join(",") + ") VALUES (" +
@@ -3388,12 +3391,20 @@ export default {
             if (!data) return json({ error: "Please check the competition details." }, 400);
             if (data.status === "live") return json({ error: "Direct publishing is disabled. A competition must pass the owner approval process before it can go live." }, 409);
 
+            const existing = await env.DB.prepare(
+              "SELECT id,status FROM competitions WHERE id=?"
+            ).bind(id).first();
+            if (!existing) return json({ error: "Competition not found." }, 404);
+            if (existing.status === "live") {
+              return json({ error: "This competition is already live and is locked against direct edits. Use a reviewed change process instead." }, 409);
+            }
+
             const fields = FIELDS.filter(f => f in data);
             if (!fields.length) return json({ error: "No changes to save." }, 400);
 
             const result = await env.DB.prepare(
               "UPDATE competitions SET " + fields.map(f => f + " = ?").join(", ") +
-              " WHERE id = ?"
+              " WHERE id = ? AND status <> 'live'"
             ).bind(...fields.map(f => data[f]), id).run();
 
             if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
@@ -3402,10 +3413,28 @@ export default {
           }
 
           if (method === "DELETE") {
+            const existing = await env.DB.prepare(
+              "SELECT id,status FROM competitions WHERE id=?"
+            ).bind(id).first();
+            if (!existing) return json({ error: "Competition not found." }, 404);
+            if (existing.status === "live") {
+              return json({ error: "A live competition cannot be deleted. Close it through the proper draw and fulfilment process." }, 409);
+            }
+
+            const linked = await env.DB.prepare(
+              "SELECT " +
+              "(SELECT COUNT(*) FROM competition_entries WHERE competition_id=?) AS entries," +
+              "(SELECT COUNT(*) FROM competition_draws WHERE competition_id=?) AS draws," +
+              "(SELECT COUNT(*) FROM competition_winners WHERE competition_id=?) AS winners"
+            ).bind(id,id,id).first();
+            if (Number(linked?.entries || 0) || Number(linked?.draws || 0) || Number(linked?.winners || 0)) {
+              return json({ error: "This competition has entry or draw records and cannot be deleted. Keep its history and change its status instead." }, 409);
+            }
+
             const result = await env.DB.prepare(
-              "DELETE FROM competitions WHERE id = ?"
+              "DELETE FROM competitions WHERE id = ? AND status <> 'live'"
             ).bind(id).run();
-            if (!result.meta?.changes) return json({ error: "Competition not found." }, 404);
+            if (!result.meta?.changes) return json({ error: "Competition could not be deleted. Refresh and try again." }, 409);
             await logActivity(env,"Competition deleted","Competition #"+id);
             return json({ ok: true, id });
           }
