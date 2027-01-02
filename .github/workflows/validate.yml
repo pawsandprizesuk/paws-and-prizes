@@ -4,12 +4,17 @@ on:
   pull_request:
     branches:
       - main
+      - fix/demo-order-reconciliation
+      - test/demo-reconciliation-guards
+      - fix/demo-owner-authorised-main-draw
   push:
     branches:
       - main
       - feature/ai-workforce-foundation
       - feature/iphone-hq-creative-studio
       - feature/robot-controls-winner-withdrawals
+      - test/demo-reconciliation-guards
+      - fix/demo-owner-authorised-main-draw
 
 permissions:
   contents: read
@@ -30,13 +35,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs; do
+          for file in src/index.js src/demo-business.js src/workforce-demo.js src/robot-registry.js src/creative-studio.js scripts/validate-workforce.mjs scripts/validate-demo-reconciliation.mjs scripts/test-demo-orders-runtime.mjs scripts/test-private-tester-checkout.mjs; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
 
       - name: Validate all robot role contracts
         run: node scripts/validate-workforce.mjs
+
+      - name: Guard demo order and ticket reconciliation
+        run: node scripts/validate-demo-reconciliation.mjs
+
+      - name: Test demo order reconciliation against isolated SQLite
+        run: node --disable-warning=ExperimentalWarning scripts/test-demo-orders-runtime.mjs
+
+      - name: Test private tester checkout against isolated SQLite
+        run: node --disable-warning=ExperimentalWarning scripts/test-private-tester-checkout.mjs
 
       - name: Validate Wrangler Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run

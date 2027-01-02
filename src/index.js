@@ -338,6 +338,54 @@ async function initializeTables(env) {
   }
 
   await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_accounts (
+      member_id INTEGER PRIMARY KEY REFERENCES test_members(id) ON DELETE CASCADE,
+      balance_pence INTEGER NOT NULL DEFAULT 0 CHECK(balance_pence >= 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_wallet_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      transaction_type TEXT NOT NULL CHECK(transaction_type IN ('demo_credit','demo_debit','demo_refund')),
+      amount_pence INTEGER NOT NULL CHECK(amount_pence > 0),
+      balance_after_pence INTEGER NOT NULL CHECK(balance_after_pence >= 0),
+      description TEXT NOT NULL,
+      reference_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_wallet_transactions_member_date ON test_wallet_transactions(member_id,created_at DESC,id DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_demo_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_reference TEXT NOT NULL UNIQUE,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_quantity INTEGER NOT NULL CHECK(ticket_quantity > 0),
+      amount_pence INTEGER NOT NULL CHECK(amount_pence > 0),
+      status TEXT NOT NULL DEFAULT 'paid_demo' CHECK(status IN ('paid_demo','refunded_demo')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_demo_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_reference TEXT NOT NULL,
+      member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
+      competition_key TEXT NOT NULL,
+      ticket_number INTEGER NOT NULL CHECK(ticket_number > 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(competition_key,ticket_number),
+      UNIQUE(order_reference,ticket_number)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_demo_entries_member ON test_demo_entries(member_id,created_at DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_demo_entries_comp ON test_demo_entries(competition_key,ticket_number)").run();
+
+  await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS test_pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       member_id INTEGER NOT NULL REFERENCES test_members(id) ON DELETE CASCADE,
@@ -392,6 +440,19 @@ async function initializeTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS test_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code_hash TEXT NOT NULL UNIQUE,
+      label TEXT NOT NULL DEFAULT 'Family tester',
+      expires_at INTEGER NOT NULL,
+      max_uses INTEGER NOT NULL DEFAULT 1 CHECK(max_uses > 0),
+      uses INTEGER NOT NULL DEFAULT 0 CHECK(uses >= 0),
+      revoked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_test_invites_active ON test_invites(expires_at,revoked_at)").run();
 
   // Supporting indexes for the busiest ordered and eligibility-filtered dashboard reads.
   // Keep them after table creation so a fresh database can initialise safely.
@@ -602,6 +663,42 @@ function maintenancePage() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes — Coming Soon</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#fffdf6;color:#292929;font:16px/1.5 Arial,sans-serif;text-align:center}main{max-width:520px;background:#fff;border:1px solid #ead99f;border-radius:22px;padding:38px;box-shadow:0 12px 35px #3327000c}h1{margin:10px 0}p{color:#68604d}.paw{font-size:42px}</style></head><body><main><div class="paw" aria-hidden="true"><svg viewBox="0 0 64 64" width="32" height="32"><path d="M32 34c-9 0-19 8-19 16 0 5 4 7 9 6 4-1 7-2 10-2s6 1 10 2c5 1 9-1 9-6 0-8-10-16-19-16Z" fill="currentColor"/><ellipse cx="13" cy="24" rx="6" ry="9" fill="currentColor"/><ellipse cx="27" cy="14" rx="6" ry="9" fill="currentColor"/><ellipse cx="42" cy="15" rx="6" ry="9" fill="currentColor"/><ellipse cx="54" cy="25" rx="6" ry="9" fill="currentColor"/></svg></div><h1>Something exciting is coming!</h1><p>Paws &amp; Prizes is getting everything ready. Our competitions will be opening soon, so please check back.</p></main></body></html>';
 }
 
+function testerRegisterPage(inviteCode) {
+ const safeCode=String(inviteCode||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,80);
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join Paws &amp; Prizes private test</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:20px;background:#f8f1e2;color:#173f38;font:15px/1.5 Arial;display:grid;place-items:center}.panel{width:min(100%,480px);padding:26px;background:#fffdf7;border:2px solid #d6b15c;border-radius:20px}h1{margin:0 0 8px}.muted{color:#586b61}.notice{padding:12px;border-radius:10px;background:#f5edda;font-size:13px}label{display:block;margin:13px 0 5px;font-weight:700}input:not([type=checkbox]){width:100%;padding:12px;border:1px solid #b9b5a7;border-radius:9px;font:inherit}button{width:100%;padding:13px;margin-top:18px;border:0;border-radius:10px;background:#205249;color:white;font-weight:800;font:inherit}.status{min-height:24px;color:#9b3c2e}</style></head><body><main class="panel"><p class="muted">PAWS &amp; PRIZES · PRIVATE FAMILY TEST</p><h1>Create your tester account</h1><p class="notice">Fictional credits only. They have no cash value and cannot be withdrawn. You must be 18 or over to join.</p><form id="register"><label>Your name</label><input id="name" maxlength="100" required autocomplete="name"><label>Email address</label><input id="email" type="email" maxlength="200" required autocomplete="email"><label>Create a password</label><input id="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"><label><input id="age" type="checkbox" style="width:auto" required> I confirm I am 18 or over.</label><input id="invite" type="hidden" value="${safeCode}"><button type="submit">Create private test account</button><p id="status" class="status" role="status"></p></form></main><script>document.getElementById('register').addEventListener('submit',async e=>{e.preventDefault();const status=document.getElementById('status'),button=e.currentTarget.querySelector('button');button.disabled=true;status.textContent='Creating account…';try{const r=await fetch('/api/test/register',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({name:document.getElementById('name').value,email:document.getElementById('email').value,password:document.getElementById('password').value,age_confirmed:document.getElementById('age').checked,invite_code:document.getElementById('invite').value})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Registration failed');location.href='/test/shop'}catch(err){status.textContent=err.message;button.disabled=false}});</script></body></html>`;
+}
+
+function privateTesterAdminPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paws &amp; Prizes | Private Tester Activity</title>
+<style>*{box-sizing:border-box}body{margin:0;padding:20px;background:#07182d;color:#eef8ff;font:15px/1.5 Arial,sans-serif}main{max-width:1100px;margin:20px auto}.panel{background:#102e4d;border:1px solid #285f86;border-radius:16px;padding:20px;margin:14px 0}h1{margin:4px 0 12px}.muted{color:#a9c2da}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.stat{background:#081b31;border:1px solid #285f86;border-radius:12px;padding:14px}.stat b{display:block;font-size:25px;color:#72d8ff}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #285f86;vertical-align:top}th{color:#72d8ff}button,a{display:inline-block;padding:10px 14px;border:0;border-radius:9px;background:#247eaa;color:white;text-decoration:none;font-weight:700;cursor:pointer}.scroll{overflow:auto}small{color:#a9c2da}@media(max-width:650px){body{padding:12px}td,th{font-size:13px;padding:8px 6px}}</style></head><body><main>
+<a href="/admin">← Admin HQ</a><section class="panel"><p class="muted">PRIVATE FAMILY TESTING · OWNER VIEW</p><h1>Tester activity</h1><p class="muted">This page shows fictional-money test activity only. It does not show or change live customer orders, payments or business finances.</p><div class="stats"><div class="stat"><span class="muted">Tester accounts</span><b id="members">—</b></div><div class="stat"><span class="muted">Demo orders</span><b id="orders">—</b></div><div class="stat"><span class="muted">Demo tickets</span><b id="tickets">—</b></div><div class="stat"><span class="muted">Fictional credits spent</span><b id="spent">—</b></div></div></section>
+<section class="panel"><h2>Invite a family tester</h2><p class="muted">Each link works once and expires after your chosen number of days. Copy it when created and send it privately.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px">Name / note<input id="inviteLabel" maxlength="80" value="Family tester" style="display:block;width:100%;padding:10px;margin-top:5px"></label><label>Expires after<select id="inviteDays" style="display:block;padding:11px;margin-top:5px"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><button id="createInvite" type="button">Create invite link</button></div><p id="inviteStatus" class="muted" aria-live="polite"></p><div id="newInvite" hidden><input id="inviteUrl" readonly style="width:100%;padding:11px;background:#081b31;color:#fff;border:1px solid #285f86;border-radius:8px"><button id="copyInvite" type="button">Copy invite link</button></div><h3>Existing invitations</h3><div id="inviteList" class="muted">Loading invitations…</div></section>
+<section class="panel"><h2>Tester accounts</h2><p class="muted">Suspend access temporarily or reactivate an invited tester. Suspended testers cannot sign in or use the private shop; their demo history is kept.</p><p id="memberStatus" class="muted" aria-live="polite">Loading tester accounts…</p><div class="scroll"><table><thead><tr><th>Tester</th><th>Status</th><th>Demo credits left</th><th>Orders</th><th>Last sign-in</th><th>Access</th></tr></thead><tbody id="memberRows"></tbody></table></div></section>
+<section class="panel"><h2>Latest tester purchases</h2><p id="status" class="muted">Loading private test activity…</p><div class="scroll"><table><thead><tr><th>Tester</th><th>Competition</th><th>Order / tickets</th><th>Spent</th><th>Date</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<script>const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cash=p=>'£'+(Number(p||0)/100).toFixed(2);
+async function loadInvites(){const box=document.getElementById('inviteList');try{const r=await fetch('/api/admin/private-test/invites',{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load invitations');box.innerHTML=d.invites.length?d.invites.map(i=>'<div style="padding:10px 0;border-bottom:1px solid #285f86"><strong>'+esc(i.label)+'</strong> · '+(i.revoked_at?'Revoked':Number(i.expires_at)*1000<Date.now()?'Expired':Number(i.uses)>=Number(i.max_uses)?'Used':'Ready')+' · '+esc(i.uses)+'/'+esc(i.max_uses)+' used <small>· Expires '+new Date(i.expires_at*1000).toLocaleString()+'</small>'+(i.revoked_at||Number(i.uses)>=Number(i.max_uses)||Number(i.expires_at)*1000<Date.now()?'':' <button type="button" onclick="revokeInvite('+Number(i.id)+')">Revoke</button>')+'</div>').join(''):'No invitations created yet.'}catch(e){box.textContent=e.message}}
+async function revokeInvite(id){if(!confirm('Revoke this invitation?'))return;const r=await fetch('/api/admin/private-test/invites/'+id+'/revoke',{method:'POST',credentials:'same-origin'}),d=await r.json();if(!r.ok){alert(d.error||'Could not revoke');return}loadInvites()}
+document.getElementById('createInvite').addEventListener('click',async()=>{const status=document.getElementById('inviteStatus'),btn=document.getElementById('createInvite');btn.disabled=true;try{const r=await fetch('/api/admin/private-test/invites',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:document.getElementById('inviteLabel').value,valid_days:Number(document.getElementById('inviteDays').value)})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not create invitation');document.getElementById('inviteUrl').value=location.origin+d.invite.registration_url;document.getElementById('newInvite').hidden=false;status.textContent='One-use invitation created. Copy and send it privately.';loadInvites()}catch(e){status.textContent=e.message}finally{btn.disabled=false}});
+document.getElementById('copyInvite').addEventListener('click',async()=>{const field=document.getElementById('inviteUrl');try{await navigator.clipboard.writeText(field.value);document.getElementById('inviteStatus').textContent='Invitation link copied.'}catch(e){field.select();document.getElementById('inviteStatus').textContent='Select and copy the link above.'}});
+loadInvites();
+async function loadActivity(){
+ const r=await fetch('/api/admin/private-test/activity',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+ if(!r.ok)throw new Error(d.error||'Could not load tester activity');
+ document.getElementById('members').textContent=d.summary.members;document.getElementById('orders').textContent=d.summary.orders;document.getElementById('tickets').textContent=d.summary.tickets;document.getElementById('spent').textContent=cash(d.summary.spent_pence);
+ const members=d.members||[];
+ document.getElementById('memberRows').innerHTML=members.length?members.map(m=>'<tr><td><strong>'+esc(m.display_name)+'</strong><br><small>'+esc(m.email)+'</small></td><td>'+esc(m.status)+'</td><td>'+cash(m.balance_pence)+'</td><td>'+esc(m.orders)+'</td><td>'+esc(m.last_login_at||'Not signed in yet')+'</td><td><button type="button" onclick="setTesterStatus('+Number(m.id)+',\''+(m.status==='active'?'disabled':'active')+'\')">'+(m.status==='active'?'Suspend':'Reactivate')+'</button></td></tr>').join(''):'<tr><td colspan="6">No tester accounts yet.</td></tr>';
+ document.getElementById('memberStatus').textContent='Showing '+members.length+' private tester account(s).';
+ const rows=d.orders||[];document.getElementById('rows').innerHTML=rows.length?rows.map(o=>'<tr><td><strong>'+esc(o.display_name)+'</strong><br><small>'+esc(o.email)+'</small></td><td>'+esc(o.competition_title)+'</td><td><strong>'+esc(o.order_reference)+'</strong><br><small>Tickets: '+esc(o.ticket_numbers.join(', '))+'</small></td><td>'+cash(o.amount_pence)+'</td><td>'+esc(o.created_at)+'</td></tr>').join(''):'<tr><td colspan="5">No private tester purchases yet.</td></tr>';
+ document.getElementById('status').textContent='Showing the latest '+rows.length+' private demo order(s).';
+}
+async function setTesterStatus(id,status){
+ const action=status==='disabled'?'suspend this tester':'reactivate this tester';
+ if(!confirm('Are you sure you want to '+action+'?'))return;
+ try{const r=await fetch('/api/admin/private-test/members/'+id+'/status',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Could not update tester access');document.getElementById('memberStatus').textContent=status==='disabled'?'Tester suspended. Existing sign-in sessions have been ended.':'Tester reactivated. They can sign in again.';await loadActivity()}catch(e){document.getElementById('memberStatus').textContent=e.message}
+}
+(async()=>{try{await loadActivity()}catch(e){document.getElementById('status').textContent=e.message;document.getElementById('memberStatus').textContent=e.message}})();</script></main></body></html>`;
+}
+
 function adminHubPage() { return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171b18"><title>Paws &amp; Prizes | Admin HQ</title>
 <style>
@@ -663,6 +760,7 @@ body{background:radial-gradient(ellipse at 50% -15%,#1b5275 0,#07182d 48%,#03091
 <header class="top"><div class="brand"><div class="paw">🐾</div><div><strong>PAWS &amp; PRIZES</strong><small>PRIVATE OWNER CONTROL CENTRE</small></div></div><button class="out" id="logout">Sign out</button></header>
 <section class="hero"><div class="eyebrow">YOUR BUSINESS · YOUR CONTROL</div><h1>Welcome to Admin HQ</h1><p class="intro">Two simple workspaces. Manual Admin is where you manage the business; Robot HQ is where you supervise the automated workforce and its simulator.</p></section>
 <section class="grid">
+<article class="card"><div class="card-head"><div class="icon">🧪</div><span class="tag">PRIVATE TESTING</span></div><h2>Tester Activity</h2><p>See family tester accounts, fictional-credit purchases, order references and allocated demo ticket numbers.</p><ul class="points"><li>Tester account and order totals</li><li>Latest demo ticket purchases</li><li>Fictional credits spent</li><li>Separate from live business finances</li></ul><a class="open" href="/admin/private-testers">View Tester Activity →</a></article>
 <article class="card"><div class="card-head"><div class="icon">🧑‍💼</div><span class="tag">MANUAL CONTROL</span></div><h2>Manual Admin</h2><p>Your original admin dashboard stays in place. Use this when you want to make changes yourself and work directly with the business records.</p><ul class="points"><li>Create and manage competitions</li><li>Review customers, orders and support</li><li>Record finances, reports and Paw Fund</li><li>Manage website content and settings</li></ul><a class="open" href="/admin/classic">Enter Manual Admin →</a></article>
 <article class="card robot"><div class="card-head"><div class="icon">🤖</div><span class="tag">ROBOT WORKFORCE · DEMO</span></div><h2>Robot HQ</h2><p>Watch the specialist team work through simulated business tasks, see changing figures and review requests that need your approval.</p><ul class="points"><li>See all 30 robot roles and assignments</li><li>Follow demo visitors, sales and business figures</li><li>Watch competition-to-campaign workflows</li><li>Review robot jobs, alerts and approvals</li></ul><a class="open" href="/admin/workforce">Enter Robot HQ →</a></article>
 </section>
@@ -1100,11 +1198,12 @@ th{background:#10243d;color:#91a9c3}
   <div class="field full"><label for="cDescription">Description</label><textarea id="cDescription"></textarea></div>
   <div class="field"><label for="cPrize">Prize name</label><input id="cPrize"></div>
   <div class="field"><label for="cPrizeValue">Total cash prize budget (£)</label><input id="cPrizeValue" type="number" min="0" step=".01" value="0" readonly><p class="small">Calculated automatically from the cash prize tiers below.</p></div>
-  <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="3 x £750&#10;3 x £500&#10;5 x £250&#10;25 x £100"></textarea><p class="small">One tier per line: number of winners x cash amount. Cash prizes only. Change any line and the total updates automatically.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p></div>
+  <div class="field"><label for="cPrizeBudget">Cash prize budget to split (£)</label><input id="cPrizeBudget" type="number" min="1" step="1" value="1000"><p class="small">Enter a whole-pound prize budget. The generator never allocates more than this amount.</p></div>
+  <div class="field full"><button class="btn" type="button" id="generateCashTiers">Generate prize breakdown</button> <label style="display:inline-flex;gap:8px;align-items:center"><input id="cAutoPrizeSplit" type="checkbox" checked> Refresh automatically when budget or ticket quantity changes</label></div>
+  <div class="field full"><label for="cCashTiers">Cash prize tiers</label><textarea id="cCashTiers" rows="5" placeholder="1 x £100&#10;4 x £50&#10;10 x £20&#10;20 x £10&#10;60 x £5"></textarea><p class="small">One tier per line: number of winners x whole-pound cash amount. Cash prizes only. Edit any line to customise the breakdown.</p><p class="small" id="cashTierSummary">No cash prize tiers added yet.</p><p class="small" id="cashTierGeneratorMessage" role="status"></p></div>
   <div class="field"><label for="cExtraPrizeCost">Additional cash prizes (£)</label><input id="cExtraPrizeCost" type="number" min="0" step=".01" value="0"><p class="small">Use this only for any extra cash awards not listed in the tiers above.</p></div>
   <div class="field"><label for="cQuantity">Ticket quantity</label><input id="cQuantity" type="number" min="0" step="1" value="1000"></div>
   <div class="field"><label for="cPrice">Ticket price (£)</label><input id="cPrice" type="number" min="0" step=".01" value="1.99"></div>
-  <div class="field"><label for="cMarketing">Marketing costs (£)</label><input id="cMarketing" type="number" min="0" step=".01" value="84"></div>
   <div class="field"><label for="cOperating">Operating costs (£)</label><input id="cOperating" type="number" min="0" step=".01" value="84"></div>
   <div class="field"><label for="cFeeRate">Payment fee (%)</label><input id="cFeeRate" type="number" min="0" max="100" step=".01" value="1.5"></div>
   <div class="field"><label for="cOrderFee">Fee per order (£)</label><input id="cOrderFee" type="number" min="0" step=".01" value=".20"></div>
@@ -2194,13 +2293,13 @@ function openComp(c,duplicate=false){
  $("compFormTitle").textContent=duplicate?"Duplicate competition — new draft":c?"Edit competition #"+c.id:"Create competition";
  $("cTitle").value=c?.title||"";$("cTheme").value=c?.theme||"";
  $("cDescription").value=c?.description||"";$("cPrize").value=c?.prize||"";
- const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
+ const rawPrize=String(c?.prize||"");const tierMatch=rawPrize.match(/\nCash prizes:([\s\S]*)$/i);$("cPrize").value=rawPrize.replace(/\nCash prizes:[\s\S]*$/i,"");$("cCashTiers").value=tierMatch?tierMatch[1].split(";").join("\n").trim():(num(c?.prize_value)>0?"1 x £"+num(c?.prize_value):"");$("cPrizeValue").value=num(c?.prize_value);$("cPrizeBudget").value=Math.floor(num(c?.prize_value)||1000);$("cAutoPrizeSplit").checked=true;$("cQuantity").value=c?.ticket_quantity??num(ownerSettings.default_ticket_quantity??1000);
  $("cPrice").value=c?.ticket_price??num(ownerSettings.default_ticket_price??1.99);$("cStart").value=duplicate?"":toDateInput(c?.start_date);
  $("cClosing").value=duplicate?"":toDateInput(c?.closing_date);$("cStatus").value=duplicate?"draft":c?.status||"draft";
 
  if(duplicate)$("cTitle").value="Copy of "+(c?.title||"Competition");$("cImage").value=c?.image_url||"";
  $("cGallery").value=c?.gallery_images||"";$("cRules").value=c?.rules||"";$("cPrizeIcons").value=prizeIconsToText(c?.prize_icons);$("cPhotoFile").value="";$("artworkMessage").textContent="";
- $("compMessage").textContent="";updateCashPrizeTierTotal();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
+ $("compMessage").textContent="";updateCashPrizeTierTotal();if(!c)generateCashPrizeTiers();$("compPreview").classList.add("hidden");$("compFormPanel").classList.remove("hidden");
  $("compFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 window.openCompetitionForm = function(){ openComp(null); };
@@ -2308,18 +2407,18 @@ function updateCashPrizeTierTotal(){
 function updateCompetitionPricingAdvice(){
  const quantity=Math.floor(Number(value("cQuantity")||0)),mainPrize=Number(value("cPrizeValue")||0);
  const extraPrize=Math.max(0,Number(value("cExtraPrizeCost")||0)),prizeCost=mainPrize+extraPrize;
- const marketing=Math.max(0,Number(value("cMarketing")||0)),operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
+ const operating=Math.max(0,Number(value("cOperating")||0)),feeRate=Math.max(0,Number(value("cFeeRate")||0))/100,orderFee=Math.max(0,Number(value("cOrderFee")||0)),averagePerOrder=Math.max(1,Number(value("cAverageOrder")||1)),pawRate=Math.max(0,Number(value("cPawRate")||0))/100;
  const panel=$("competitionPricingAdvice");if(!panel)return;
  if(quantity<1||prizeCost<=0){panel.innerHTML="<strong>Competition safety check</strong><p>Enter the ticket quantity and cash prize tiers to calculate break-even and safe pricing.</p>";return;}
  function forecast(price,ratio){
   const sold=Math.floor(quantity*ratio),revenue=Number((sold*price).toFixed(2));
   const fees=Number((revenue*feeRate+Math.ceil(sold/averagePerOrder)*orderFee).toFixed(2));
-  const beforePaw=Number((revenue-prizeCost-fees-marketing-operating).toFixed(2));
+  const beforePaw=Number((revenue-prizeCost-fees-operating).toFixed(2));
   const paw=Number((Math.max(0,beforePaw)*pawRate).toFixed(2));
   return {sold,revenue,fees,paw,profit:Number((beforePaw-paw).toFixed(2))};
  }
  const targetMargin=.15,targetSales=.50,soldForTarget=Math.floor(quantity*targetSales),ordersForTarget=Math.ceil(soldForTarget/averagePerOrder);
- const fixedCosts=prizeCost+marketing+operating+ordersForTarget*orderFee;
+ const fixedCosts=prizeCost+operating+ordersForTarget*orderFee;
  const priceDenominator=(1-feeRate)*(1-pawRate)-targetMargin;
  const requiredRevenue=priceDenominator>0?fixedCosts*(1-pawRate)/priceDenominator:Infinity;
  const recommended=soldForTarget>0&&Number.isFinite(requiredRevenue)?Math.ceil((requiredRevenue/soldForTarget)*100)/100:0;\n const chosen=Math.max(0,Number(value("cPrice")||0)),scenarios=[.3,.5,.7,1].map(r=>({ratio:r,...forecast(chosen,r)}));
@@ -2328,11 +2427,28 @@ function updateCompetitionPricingAdvice(){
  const rows=scenarios.map(x=>"<tr><td>"+Math.round(x.ratio*100)+"% ("+x.sold.toLocaleString("en-GB")+")</td><td>"+fmt(x.revenue)+"</td><td>"+fmt(x.fees)+"</td><td>"+fmt(x.paw)+"</td><td style='font-weight:700;color:"+(x.profit>=0?"#16834a":"#b42318")+"'>"+fmt(x.profit)+"</td></tr>").join("");
  const advice=recommended?"Suggested ticket price: "+fmt(recommended)+" to aim for at least 15% net surplus at 50% sold, using the costs entered.":"No suitable price found below £1,000 per ticket at the selected sales assumption. Reduce the prize budget or costs, or review the ticket quantity.";
  const risk=breakEven===null?"Even a sell-out does not cover the entered costs at your current ticket price.":breakEven>Math.ceil(quantity*.7)?"WARNING: break-even requires more than 70% of tickets to sell.":breakEven>Math.ceil(quantity*.5)?"Caution: break-even requires more than half the tickets to sell.":"Break-even is within half of the available tickets at the current price.";
- panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", marketing "+fmt(marketing)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
+ panel.innerHTML="<strong>Competition safety check · estimate only</strong><p>"+advice+"</p><p><strong>Break-even:</strong> "+(breakEven===null?"Not reached, even at sell-out":breakEven.toLocaleString("en-GB")+" tickets ("+(breakEven/quantity*100).toFixed(1)+"% sold)")+"</p><p>"+risk+"</p><p>Maximum possible ticket revenue at your current price: "+fmt(quantity*chosen)+". This is not expected income.</p><div style='overflow-x:auto'><table style='width:100%'><thead><tr><th>Sales</th><th>Revenue</th><th>Fees</th><th>Paw Fund</th><th>Surplus</th></tr></thead><tbody>"+rows+"</tbody></table></div><p class='small'>Includes cash prize commitment "+fmt(prizeCost)+", operating costs "+fmt(operating)+", payment fees "+(feeRate*100).toFixed(2)+"% + "+fmt(orderFee)+" per order, "+averagePerOrder+" tickets/order and "+(pawRate*100).toFixed(1)+"% Paw Fund on positive surplus. VAT, tax, refunds, chargebacks, free-entry route costs and other liabilities are not yet included. These are estimates, not guaranteed profit.</p><button type='button' class='btn' id='useSuggestedPrice' "+(!recommended?"disabled":"")+">Use suggested ticket price</button>";
  const use=$("useSuggestedPrice");if(use)use.onclick=()=>{$("cPrice").value=recommended.toFixed(2);updateCompetitionPricingAdvice();};
 }
-$("cCashTiers").addEventListener("input",updateCashPrizeTierTotal);
-["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cMarketing","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
+$("cCashTiers").addEventListener("input",()=>{$("cAutoPrizeSplit").checked=false;$("cashTierGeneratorMessage").textContent="Custom prize breakdown — automatic refresh is off.";updateCashPrizeTierTotal();});
+function generateCashPrizeTiers(){
+ const budget=Math.floor(Number(value("cPrizeBudget")||0)),quantity=Math.floor(Number(value("cQuantity")||0));
+ const message=$("cashTierGeneratorMessage");
+ if(!Number.isSafeInteger(budget)||budget<1||!Number.isSafeInteger(quantity)||quantity<1){message.textContent="Enter a whole-pound prize budget and a ticket quantity above zero.";return false;}
+ let remaining=budget,slots=quantity;const tiers=[];
+ const grand=Math.floor(budget/10);
+ const plan=[{count:1,amount:grand},{count:4,amount:Math.floor(grand/2)},{count:10,amount:Math.floor(grand/5)},{count:20,amount:Math.floor(grand/10)},{count:60,amount:Math.floor(grand/20)}];
+ for(const tier of plan){if(slots<=0||tier.amount<1)continue;const count=Math.min(tier.count,slots,Math.floor(remaining/tier.amount));if(count>0){tiers.push({count,amount:tier.amount});remaining-=count*tier.amount;slots-=count;}}
+ if(remaining>=1&&slots>0){const count=Math.min(slots,remaining);tiers.push({count,amount:1});remaining-=count;slots-=count;}
+ $("cCashTiers").value=tiers.map(t=>t.count+" x £"+t.amount).join("\\n");
+ $("cAutoPrizeSplit").checked=true;
+ updateCashPrizeTierTotal();
+ message.textContent=remaining>0?"Generated whole-pound prizes. "+money(remaining)+" of the budget remains unallocated because the ticket quantity limits the number of prize positions.":"Generated a whole-pound cash prize breakdown using the full budget.";
+ return true;
+}
+$("generateCashTiers").addEventListener("click",generateCashPrizeTiers);
+["cPrizeBudget","cQuantity"].forEach(id=>$(id).addEventListener("input",()=>{if($("cAutoPrizeSplit").checked)generateCashPrizeTiers();else updateCompetitionPricingAdvice();}));
+["cQuantity","cPrizeValue","cExtraPrizeCost","cPrice","cOperating","cFeeRate","cOrderFee","cAverageOrder","cPawRate"].forEach(id=>$(id).addEventListener("input",updateCompetitionPricingAdvice));
 function previewCompetition(){
  const c=competitionDraftFromForm();
  const markers=(()=>{try{return JSON.parse(c.prize_icons||"[]")}catch{return []}})();
@@ -2374,7 +2490,7 @@ $("compForm").addEventListener("submit",async e=>{
   if(!data.rules.trim())missing.push("competition rules");
   if(!(data.ticket_quantity>0))missing.push("ticket quantity greater than zero");
   if(!(data.ticket_price>0))missing.push("ticket price greater than zero");
-  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cMarketing")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
+  const safetySold=Math.floor(data.ticket_quantity*.50),safetyRevenue=safetySold*data.ticket_price,safetyFees=safetyRevenue*(Math.max(0,Number(value("cFeeRate")||0))/100)+Math.ceil(safetySold/Math.max(1,Number(value("cAverageOrder")||1)))*Math.max(0,Number(value("cOrderFee")||0)),safetyBeforePaw=safetyRevenue-safetyFees-data.prize_value-Math.max(0,Number(value("cExtraPrizeCost")||0))-Math.max(0,Number(value("cOperating")||0)),safetyProfit=safetyBeforePaw-Math.max(0,safetyBeforePaw)*(Math.max(0,Number(value("cPawRate")||0))/100);
   if(safetyProfit<0)missing.push("a price and prize budget that cover entered costs at 50% sales");
   if(!data.start_date)missing.push("start date");
   if(!data.closing_date)missing.push("closing date");
@@ -2653,6 +2769,99 @@ $("exportFinance").addEventListener("click",()=>{
 </script></body></html>`;
 }
 
+
+function testWalletPage() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paws &amp; Prizes | Test Wallet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#fffdf6;color:#242424;font:16px Arial,sans-serif}
+main{max-width:620px;margin:30px auto;background:#fff;border:1px solid #eadcae;border-radius:18px;padding:24px}
+h1{margin-top:0}.notice{padding:12px;border-radius:10px;background:#fff4c9;color:#624b08;line-height:1.45}
+.balance{font-size:38px;font-weight:800;margin:18px 0}.muted{color:#666;font-size:14px}
+ul{padding:0;list-style:none}li{padding:13px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:16px}
+.amount{font-weight:700;white-space:nowrap}button{padding:11px 15px;border:0;border-radius:9px;background:#f2cf58;font-weight:700}
+</style></head><body><main>
+<p>🐾 PAWS &amp; PRIZES · PRIVATE TEST</p><h1>Your pretend wallet</h1>
+<div class="notice"><strong>Demo credits only.</strong> This balance has no cash value. It cannot be withdrawn, transferred or used for real purchases.</div>
+<p class="muted">Available fictional credit</p><div class="balance" id="balance">Loading…</div>
+<h2>Recent activity</h2><ul id="history"><li>Loading transactions…</li></ul>
+<h2>Your demo ticket orders</h2><ul id="orders"><li>Loading orders…</li></ul>
+<p class="muted">This private testing wallet is completely separate from real customer payments and business finances.</p>
+<button onclick="location.href='/test/shop'">Open demo shop</button> <button onclick="location.href='/'">Back to account</button>
+</main><script>
+const money=p=>'£'+(Number(p||0)/100).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+(async()=>{
+ try{
+  const r=await fetch('/api/test/wallet',{credentials:'same-origin',cache:'no-store'});
+  if(r.status===401){location.replace('/');return}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Wallet unavailable');
+  document.getElementById('balance').textContent=money(d.balance_pence);
+  const rows=d.transactions||[];
+  document.getElementById('history').innerHTML=rows.length?rows.map(t=>'<li><span><strong>'+esc(t.description)+'</strong><br><small>'+esc(t.created_at)+'</small></span><span class="amount">'+money(t.amount_pence)+'</span></li>').join(''):'<li>No activity yet.</li>';
+  const orderResponse=await fetch('/api/test/orders',{credentials:'same-origin',cache:'no-store'});
+  const orderData=await orderResponse.json();if(!orderResponse.ok)throw new Error(orderData.error||'Order history unavailable');
+  const orders=orderData.orders||[];
+  document.getElementById('orders').innerHTML=orders.length?orders.map(o=>'<li><span><strong>'+esc(o.competition_title)+'</strong><br><small>'+esc(o.order_reference)+' · '+esc(o.created_at)+'</small><br><small>Ticket numbers: '+esc((o.ticket_numbers||[]).join(', '))+'</small></span><span class="amount">'+money(o.amount_pence)+'</span></li>').join(''):'<li>No demo ticket orders yet.</li>';
+ }catch(e){document.getElementById('balance').textContent='Unavailable';document.getElementById('history').textContent=e.message}
+})();
+</script></body></html>`;
+}
+
+function testShopPage() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paws &amp; Prizes | Private Test Shop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#fffdf6;color:#242424;font:16px Arial,sans-serif}
+main{max-width:980px;margin:18px auto}header,.card{background:#fff;border:1px solid #eadcae;border-radius:16px;padding:20px}
+header{margin-bottom:18px}.notice{padding:12px;border-radius:10px;background:#fff4c9;color:#624b08;line-height:1.45}
+h1{margin:8px 0}.muted{color:#666;font-size:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:16px}
+.card h2{margin:8px 0}.prize{font-size:22px;font-weight:800}.price{font-size:19px;font-weight:700;margin:12px 0}
+button,a.link{display:inline-block;padding:11px 15px;border:0;border-radius:9px;background:#f2cf58;color:#242424;font-weight:700;text-decoration:none;cursor:pointer}
+input{width:76px;padding:9px;border:1px solid #ccc;border-radius:8px;font-size:16px}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pill{font-size:12px;background:#eee;padding:5px 8px;border-radius:99px}
+img{width:100%;height:160px;object-fit:cover;border-radius:10px;background:#f4f0e5}.empty{padding:22px;background:#fff;border-radius:12px}
+</style></head><body><main>
+<header><p>🐾 PAWS &amp; PRIZES · PRIVATE FAMILY TEST</p><h1>Demo competition shop</h1>
+<div class="notice"><strong>Fictional-money test only.</strong> Tickets are for practice. Checkout uses demo credits, not real money. No real prize, payment or live competition entry is created.</div>
+<p class="muted">Your pretend wallet: <a href="/test/wallet">view balance and activity</a> · <a href="/api/test/logout" id="logout">Sign out</a></p></header>
+<div id="status" class="muted">Loading available demo competitions…</div><section id="shop" class="grid"></section>
+</main><script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cash=n=>'£'+(Number(n||0)).toFixed(2);
+async function loadShop(){
+ const status=document.getElementById('status'),shop=document.getElementById('shop');
+ try{
+  const r=await fetch('/api/test/shop',{credentials:'same-origin',cache:'no-store'});
+  if(r.status===401){location.replace('/');return}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Shop unavailable');
+  status.textContent=d.competitions.length+' private demo competition(s) available';
+  shop.innerHTML=d.competitions.length?d.competitions.map(c=>'<article class="card">'+(c.image_url?'<img src="'+esc(c.image_url)+'" alt="">':'')+
+   '<span class="pill">DEMO ONLY</span><h2>'+esc(c.title)+'</h2><p class="prize">'+esc(c.prize)+'</p><p>'+esc(c.description||'Take part using fictional demo credits.')+'</p>'+
+   '<p class="price">'+cash(c.ticket_price)+' per ticket</p><p class="muted">'+c.tickets_remaining+' demo tickets left · '+c.tickets_sold+' taken by private testers</p>'+
+   '<div class="actions"><label>Tickets <input type="number" min="1" max="'+Math.min(20,c.tickets_remaining)+'" value="1" id="qty-'+esc(c.competition_key)+'"></label>'+
+   '<button onclick="buy('+JSON.stringify(c.competition_key)+')">Buy with demo credits</button></div></article>').join(''):'<div class="empty">There are no approved demo competitions available to test just now. Check back after one has been approved and opened.</div>';
+ }catch(e){status.textContent=e.message}
+}
+async function buy(key){
+ const field=document.getElementById('qty-'+key),quantity=Number(field?.value||0);
+ if(!Number.isInteger(quantity)||quantity<1||quantity>20){alert('Choose between 1 and 20 tickets.');return}
+ if(!confirm('Use fictional demo credits to buy '+quantity+' ticket(s)? This does not use real money.'))return;
+ try{
+  const r=await fetch('/api/test/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({competition_key:key,quantity})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Checkout failed');
+  alert('Demo checkout complete!\nOrder: '+d.order_reference+'\nTicket numbers: '+d.ticket_numbers.join(', ')+'\nFictional credits used: '+cash(d.amount_pounds));
+  await loadShop();
+ }catch(e){alert(e.message)}
+}
+document.getElementById('logout').addEventListener('click',async e=>{e.preventDefault();await fetch('/api/test/logout',{method:'POST',credentials:'same-origin'});location.href='/'});
+loadShop();
+</script></body></html>`;
+}
+
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -2662,21 +2871,25 @@ export default {
     try {
 
       if (path === "/api/test/register" && method === "POST") {
-        if (!env.DB || !env.PP_TEST_INVITE_CODE) return json({error:"Private testing registration is not configured yet."},503);
+        if (!env.DB) return json({error:"Private testing registration is not configured yet."},503);
         await ensureTables(env);
-        const data=await body(request);
-        const email=String(data?.email||"").trim().toLowerCase();
-        const name=String(data?.name||"").trim();
-        const password=String(data?.password||"");
-        if(data?.age_confirmed!==true) return json({error:"You must confirm that you are 18 or over to register."},403);
-        if(data?.invite_code!==env.PP_TEST_INVITE_CODE) return json({error:"That invitation code is not valid."},403);
-        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128) return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
-        const exists=await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first();
-        if(exists)return json({error:"An account already exists for that email. Please sign in."},409);
-        const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
-        const hash=await passwordDigest(password,salt);
-        const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
-        const token=await newTestSession(env,result.meta.last_row_id);
+        const data=await body(request),email=String(data?.email||"").trim().toLowerCase(),name=String(data?.name||"").trim(),password=String(data?.password||""),inviteCode=String(data?.invite_code||"").trim();
+        if(data?.age_confirmed!==true)return json({error:"You must confirm that you are 18 or over to register."},403);
+        if(!/^[A-Za-z0-9_-]{24,80}$/.test(inviteCode))return json({error:"That invitation link is not valid or has expired."},403);
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200||name.length<2||name.length>100||password.length<12||password.length>128)return json({error:"Enter a valid name and email, and use a password of at least 12 characters."},400);
+        if(await env.DB.prepare("SELECT id FROM test_members WHERE email=?").bind(email).first())return json({error:"An account already exists for that email. Please sign in."},409);
+        const codeHash=await testTokenHash(inviteCode),invite=await env.DB.prepare("SELECT id FROM test_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(codeHash,Math.floor(Date.now()/1000)).first();
+        if(!invite)return json({error:"That invitation link is not valid or has expired."},403);
+        if(invite){const used=await env.DB.prepare("UPDATE test_invites SET uses=uses+1 WHERE id=? AND revoked_at IS NULL AND expires_at>? AND uses<max_uses").bind(invite.id,Math.floor(Date.now()/1000)).run();if(Number(used.meta?.changes||0)!==1)return json({error:"That invitation has already been used or has expired."},409);}
+        let memberId;
+        try{
+          const salt=b64(crypto.getRandomValues(new Uint8Array(16))),hash=await passwordDigest(password,salt);
+          const result=await env.DB.prepare("INSERT INTO test_members(email,display_name,password_hash,password_salt,age_confirmed_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)").bind(email,name,hash,salt).run();
+          memberId=Number(result.meta.last_row_id);
+          await env.DB.prepare("INSERT INTO test_wallet_accounts(member_id,balance_pence) VALUES(?,10000)").bind(memberId).run();
+          await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_credit',10000,10000,'Welcome test credits — fictional value only','welcome-test-credit-'||?)").bind(memberId,memberId).run();
+        }catch(error){if(invite)await env.DB.prepare("UPDATE test_invites SET uses=MAX(0,uses-1) WHERE id=?").bind(invite.id).run();throw error;}
+        const token=await newTestSession(env,memberId);
         return json({ok:true,member:{name,email},mode:"private_test"},201,{"Set-Cookie":testCookie(token)});
       }
 
@@ -2704,6 +2917,119 @@ export default {
         if(!member)return json({authenticated:false},401);
         const pets=await env.DB.prepare("SELECT pet_type,pet_name FROM test_pets WHERE member_id=? ORDER BY id").bind(member.id).all();
         return json({authenticated:true,mode:"private_test",member:{name:member.display_name,email:member.email},pets:pets.results||[]});
+      }
+
+      if(path==="/test/wallet"&&method==="GET"){
+        if(!env.DB)return page("Private testing is unavailable.",503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/",url.origin),302);
+        return page(testWalletPage());
+      }
+
+      if(path==="/api/test/orders"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const orders=await env.DB.prepare(`
+          SELECT o.order_reference,o.competition_key,o.ticket_quantity,o.amount_pence,o.status,o.created_at,
+            GROUP_CONCAT(e.ticket_number, ',') AS ticket_numbers
+          FROM test_demo_orders o
+          LEFT JOIN test_demo_entries e ON e.order_reference=o.order_reference AND e.member_id=o.member_id
+          WHERE o.member_id=? GROUP BY o.id ORDER BY o.id DESC LIMIT 50
+        `).bind(member.id).all();
+        const competitionRows=await demoPublicCompetitions(env.DB);
+        const titles=new Map(competitionRows.map(c=>[c.competition_key,c.title]));
+        return json({mode:"private_test",is_real_money:false,orders:(orders.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
+      }
+
+      if(path==="/api/test/wallet"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const history=await env.DB.prepare("SELECT id,transaction_type,amount_pence,balance_after_pence,description,created_at FROM test_wallet_transactions WHERE member_id=? ORDER BY id DESC LIMIT 50").bind(member.id).all();
+        return json({mode:"private_test",currency:"GBP",is_real_money:false,balance_pence:Number(account?.balance_pence||0),transactions:history.results||[]});
+      }
+
+      if(path==="/test/shop"&&method==="GET"){
+        if(!env.DB)return page("Private testing is unavailable.",503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return Response.redirect(new URL("/",url.origin),302);
+        return page(testShopPage());
+      }
+
+      if(path==="/api/test/shop"&&method==="GET"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const approved=await demoPublicCompetitions(env.DB);
+        const eligible=approved.filter(c=>["owner_approved_demo","open_demo"].includes(c.status));
+        const sold=await env.DB.prepare("SELECT competition_key,COUNT(*) AS tickets_sold FROM test_demo_entries GROUP BY competition_key").all();
+        const counts=new Map((sold.results||[]).map(row=>[row.competition_key,Number(row.tickets_sold||0)]));
+        const competitions=eligible.map(c=>{
+          const ticketsSold=counts.get(c.competition_key)||0;
+          return {...c,tickets_sold:ticketsSold,tickets_remaining:Math.max(0,Number(c.ticket_limit||0)-ticketsSold)};
+        }).filter(c=>c.tickets_remaining>0);
+        return json({mode:"private_test",is_real_money:false,competitions});
+      }
+
+      if(path==="/api/test/checkout"&&method==="POST"){
+        if(!env.DB)return json({error:"Testing accounts are unavailable."},503);
+        await ensureTables(env);const member=await testMember(request,env);
+        if(!member)return json({error:"Please sign in first."},401);
+        const data=await body(request);
+        const competitionKey=String(data?.competition_key||"");
+        const quantity=Number(data?.quantity);
+        if(!/^[A-Za-z0-9_-]{1,100}$/.test(competitionKey)||!Number.isInteger(quantity)||quantity<1||quantity>20)
+          return json({error:"Choose a valid competition and between 1 and 20 tickets."},400);
+        const approved=await demoPublicCompetitions(env.DB);
+        const competition=approved.find(c=>c.competition_key===competitionKey&&["owner_approved_demo","open_demo"].includes(c.status));
+        if(!competition)return json({error:"That demo competition is not available to private testers."},404);
+        const limit=Number(competition.ticket_limit||0),ticketPricePence=Math.round(Number(competition.ticket_price||0)*100);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>1000000||!Number.isSafeInteger(ticketPricePence)||ticketPricePence<1)
+          return json({error:"This demo competition has invalid ticket settings."},400);
+        const existing=await env.DB.prepare("SELECT ticket_number FROM test_demo_entries WHERE competition_key=?").bind(competitionKey).all();
+        const reserved=new Set((existing.results||[]).map(row=>Number(row.ticket_number)));
+        if(limit-reserved.size<quantity)return json({error:"There are not enough demo tickets left. Please choose fewer."},409);
+        const account=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const amountPence=ticketPricePence*quantity;
+        if(!Number.isSafeInteger(amountPence)||Number(account?.balance_pence||0)<amountPence)
+          return json({error:"You do not have enough fictional credits. Check your pretend wallet."},409);
+        const orderReference="TEST-"+crypto.randomUUID().replace(/-/g,"").slice(0,16).toUpperCase();
+        const chosen=new Set(),randomWords=new Uint32Array(1);
+        let attempts=0;
+        while(chosen.size<quantity&&attempts<quantity*100+1000){
+          crypto.getRandomValues(randomWords);
+          const ticket=(randomWords[0]%limit)+1;
+          if(!reserved.has(ticket))chosen.add(ticket);
+          attempts++;
+        }
+        if(chosen.size!==quantity)return json({error:"Could not safely allocate those demo tickets. Please try again."},409);
+        const debit=await env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence-?,updated_at=CURRENT_TIMESTAMP WHERE member_id=? AND balance_pence>=?").bind(amountPence,member.id,amountPence).run();
+        if(!debit.meta?.changes)return json({error:"Your fictional wallet balance has changed. Please refresh and try again."},409);
+        const debitedAccount=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+        const balanceAfter=Number(debitedAccount?.balance_pence||0);
+        try{
+          await env.DB.prepare("INSERT INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_debit',?,?,?,?)").bind(member.id,amountPence,balanceAfter,"Demo competition tickets · "+competition.title,"test-order-debit-"+orderReference).run();
+          await env.DB.prepare("INSERT INTO test_demo_orders(order_reference,member_id,competition_key,ticket_quantity,amount_pence) VALUES(?,?,?,?,?)").bind(orderReference,member.id,competitionKey,quantity,amountPence).run();
+          const ticketNumbers=[];
+          for(const ticket of chosen){
+            const inserted=await env.DB.prepare("INSERT OR IGNORE INTO test_demo_entries(order_reference,member_id,competition_key,ticket_number) VALUES(?,?,?,?)").bind(orderReference,member.id,competitionKey,ticket).run();
+            if(!inserted.meta?.changes)throw new Error("A ticket was taken by another tester. Please try again.");
+            ticketNumbers.push(ticket);
+          }
+          ticketNumbers.sort((a,b)=>a-b);
+          return json({ok:true,mode:"private_test",is_real_money:false,order_reference:orderReference,competition_title:competition.title,ticket_numbers:ticketNumbers,quantity,amount_pence:amountPence,amount_pounds:amountPence/100,balance_after_pence:balanceAfter},201);
+        }catch(error){
+          await env.DB.prepare("DELETE FROM test_demo_entries WHERE order_reference=?").bind(orderReference).run();
+          await env.DB.prepare("DELETE FROM test_demo_orders WHERE order_reference=?").bind(orderReference).run();
+          const refund=await env.DB.prepare("UPDATE test_wallet_accounts SET balance_pence=balance_pence+?,updated_at=CURRENT_TIMESTAMP WHERE member_id=?").bind(amountPence,member.id).run();
+          if(refund.meta?.changes){
+            const refundedAccount=await env.DB.prepare("SELECT balance_pence FROM test_wallet_accounts WHERE member_id=?").bind(member.id).first();
+            await env.DB.prepare("INSERT OR IGNORE INTO test_wallet_transactions(member_id,transaction_type,amount_pence,balance_after_pence,description,reference_key) VALUES(?,'demo_refund',?,?,?,?)").bind(member.id,amountPence,Number(refundedAccount?.balance_pence||0),"Automatic demo checkout reversal","test-order-refund-"+orderReference).run();
+          }
+          return json({error:"The demo checkout could not finish, so no tickets were kept and your fictional credits were restored. Please try again."},409);
+        }
       }
 
       if(path==="/api/test/pets"&&(method==="GET"||method==="POST")){
@@ -2806,6 +3132,86 @@ export default {
         const ok = !!env.SESSION_SECRET &&
           await validSession(request, env.SESSION_SECRET);
         return json({ authenticated: ok }, ok ? 200 : 401);
+      }
+
+      if (path === "/api/admin/private-test/invites" && (method === "GET" || method === "POST")) {
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        if(method==="GET"){
+          const rows=await env.DB.prepare("SELECT id,label,expires_at,max_uses,uses,revoked_at,created_at FROM test_invites ORDER BY id DESC LIMIT 100").all();
+          return json({invites:rows.results||[]});
+        }
+        const data=await body(request),label=String(data?.label||"Family tester").trim().slice(0,80)||"Family tester",days=Number(data?.valid_days||7);
+        if(!Number.isInteger(days)||days<1||days>30)return json({error:"Choose an expiry between 1 and 30 days."},400);
+        const code=b64(crypto.getRandomValues(new Uint8Array(24))),expiresAt=Math.floor(Date.now()/1000)+days*86400;
+        const created=await env.DB.prepare("INSERT INTO test_invites(code_hash,label,expires_at,max_uses) VALUES(?,?,?,1)").bind(await testTokenHash(code),label,expiresAt).run();
+        return json({ok:true,invite:{id:Number(created.meta?.last_row_id||0),label,expires_at:expiresAt,uses:0,max_uses:1,registration_url:"/test/register?invite="+encodeURIComponent(code)}},201);
+      }
+      const revokeInviteMatch=path.match(/^\/api\/admin\/private-test\/invites\/(\d+)\/revoke$/);
+      if(revokeInviteMatch&&method==="POST"){
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        const result=await env.DB.prepare("UPDATE test_invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND revoked_at IS NULL").bind(Number(revokeInviteMatch[1])).run();
+        if(Number(result.meta?.changes||0)!==1)return json({error:"Invitation not found or already revoked."},404);
+        return json({ok:true});
+      }
+
+      const testerStatusMatch=path.match(/^\/api\/admin\/private-test\/members\/(\d+)\/status$/);
+      if(testerStatusMatch&&method==="PATCH"){
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        const data=await body(request),status=String(data?.status||"");
+        if(!["active","disabled"].includes(status))return json({error:"Choose active or disabled."},400);
+        const memberId=Number(testerStatusMatch[1]);
+        const result=await env.DB.prepare("UPDATE test_members SET status=? WHERE id=?").bind(status,memberId).run();
+        if(Number(result.meta?.changes||0)!==1)return json({error:"Tester account not found."},404);
+        if(status==="disabled")await env.DB.prepare("DELETE FROM test_sessions WHERE member_id=?").bind(memberId).run();
+        await logActivity(env,status==="disabled"?"Private tester suspended":"Private tester reactivated","Tester account #"+memberId);
+        return json({ok:true,member_id:memberId,status});
+      }
+
+      if (path === "/api/admin/private-test/activity" && method === "GET") {
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return json({error:"Admin sign-in required."},401);
+        if(!env.DB)return json({error:"Database unavailable."},503);
+        await ensureTables(env);
+        const summary=await env.DB.prepare(`
+          SELECT (SELECT COUNT(*) FROM test_members WHERE status='active') AS members,
+            (SELECT COUNT(*) FROM test_demo_orders WHERE status='paid_demo') AS orders,
+            (SELECT COALESCE(SUM(ticket_quantity),0) FROM test_demo_orders WHERE status='paid_demo') AS tickets,
+            (SELECT COALESCE(SUM(amount_pence),0) FROM test_demo_orders WHERE status='paid_demo') AS spent_pence
+        `).first();
+        const memberRows=await env.DB.prepare(`
+          SELECT m.id,m.display_name,m.email,m.status,m.created_at,m.last_login_at,
+            COALESCE(w.balance_pence,0) AS balance_pence,
+            (SELECT COUNT(*) FROM test_demo_orders o WHERE o.member_id=m.id AND o.status='paid_demo') AS orders
+          FROM test_members m LEFT JOIN test_wallet_accounts w ON w.member_id=m.id
+          ORDER BY m.id DESC LIMIT 200
+        `).all();
+        const results=await env.DB.prepare(`
+          SELECT o.order_reference,o.competition_key,o.ticket_quantity,o.amount_pence,o.created_at,
+            m.display_name,m.email,GROUP_CONCAT(e.ticket_number, ',') AS ticket_numbers
+          FROM test_demo_orders o JOIN test_members m ON m.id=o.member_id
+          LEFT JOIN test_demo_entries e ON e.order_reference=o.order_reference AND e.member_id=o.member_id
+          WHERE o.status='paid_demo' GROUP BY o.id ORDER BY o.id DESC LIMIT 100
+        `).all();
+        const competitions=await demoPublicCompetitions(env.DB);
+        const titles=new Map(competitions.map(c=>[c.competition_key,c.title]));
+        return json({mode:"private_test",is_real_money:false,summary:{members:Number(summary?.members||0),orders:Number(summary?.orders||0),tickets:Number(summary?.tickets||0),spent_pence:Number(summary?.spent_pence||0)},members:(memberRows.results||[]).map(m=>({...m,balance_pence:Number(m.balance_pence||0),orders:Number(m.orders||0)})),orders:(results.results||[]).map(o=>({...o,competition_title:titles.get(o.competition_key)||"Demo competition",ticket_numbers:String(o.ticket_numbers||"").split(",").filter(Boolean).map(Number).sort((a,b)=>a-b)}))});
+      }
+
+      if (path === "/test/register" && method === "GET") return page(testerRegisterPage(url.searchParams.get("invite")||""));
+
+      if (path === "/admin/private-testers" || path === "/admin/private-testers/") {
+        const ok=!!env.SESSION_SECRET&&await validSession(request,env.SESSION_SECRET);
+        if(!ok)return Response.redirect(new URL("/admin/login?return_to=%2Fadmin%2Fprivate-testers",url.origin),302);
+        return adminPage(privateTesterAdminPage());
       }
 
       if (path === "/admin" || path === "/admin/" ||

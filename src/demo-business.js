@@ -414,10 +414,15 @@ export async function demoTick(db, source="scheduled", initialState=null) {
       const customerKey="demo-customer-"+basket.email.split("@")[0];
       const amount=Number((quantity*Number(comp.ticket_price||0)).toFixed(2));
       await db.prepare("INSERT OR IGNORE INTO pp_demo_customers(customer_key,customer_name,customer_email,created_at) VALUES(?,?,?,?)").bind(customerKey,basket.name,basket.email,nowIso()).run();
-      await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      const orderInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_orders(order_key,customer_key,customer_name,customer_email,competition_key,ticket_quantity,amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(orderKey,customerKey,basket.name,basket.email,comp.competition_key,quantity,amount,"paid_demo",nowIso()).run();
+      // An ignored duplicate order must not create fresh counters, revenue or tickets.
+      if(Number(orderInsert.meta?.changes||0)!==1) continue;
+      let insertedTickets=0;
       for(let j=0;j<quantity;j++){
         const ticket=available[cursor++];
-        await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        const entryInsert=await db.prepare("INSERT OR IGNORE INTO pp_demo_entries(entry_key,competition_key,ticket_number,customer_name,customer_email,created_at,order_key) VALUES(?,?,?,?,?,?,?)").bind(comp.competition_key+":"+ticket,comp.competition_key,ticket,basket.name,basket.email,nowIso(),orderKey).run();
+        if(Number(entryInsert.meta?.changes||0)!==1) continue;
+        insertedTickets++;
         const instantWinKey=comp.competition_key+":"+ticket;
         const instantWin=instantWinsByTicket.get(instantWinKey);
         if(instantWin){
@@ -426,19 +431,25 @@ export async function demoTick(db, source="scheduled", initialState=null) {
           await event(db,"instant-win:"+comp.competition_key+":"+ticket,"instant_win_won","Competition Operations","Customer Support","A fictional customer won "+instantWin.prize_label+" on ticket #"+ticket+" in "+comp.title+".",{competitionKey:comp.competition_key,ticketNumber:ticket,customerName:basket.name,prize:instantWin.prize_label,prizeValue:Number(instantWin.prize_value),demoOnly:true});
         }
       }
-      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(quantity,amount,customerKey).run();
-      actualOrders++;actualTickets+=quantity;cycleTicketRevenue+=amount;
-      cyclePrizeAccrual+=quantity*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
+      if(insertedTickets===0){
+        await db.prepare("DELETE FROM pp_demo_orders WHERE order_key=?").bind(orderKey).run();
+        continue;
+      }
+      const allocatedAmount=Number((insertedTickets*Number(comp.ticket_price||0)).toFixed(2));
+      if(insertedTickets!==quantity){
+        await db.prepare("UPDATE pp_demo_orders SET ticket_quantity=?,amount=? WHERE order_key=?").bind(insertedTickets,allocatedAmount,orderKey).run();
+      }
+      await db.prepare("UPDATE pp_demo_customers SET order_count=order_count+1,ticket_count=ticket_count+?,total_spend=total_spend+? WHERE customer_key=?").bind(insertedTickets,allocatedAmount,customerKey).run();
+      actualOrders++;actualTickets+=insertedTickets;cycleTicketRevenue+=allocatedAmount;
+      cyclePrizeAccrual+=insertedTickets*(totalPrizeCommitment/Math.max(1,Number(comp.ticket_limit||1)));
     }
     const soldNow=sold+(actualTickets-compStartTickets);
     if(soldNow>=Number(comp.ticket_limit)){
-      const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(comp.competition_key).all();
-      const pool=eligible.results||[];
-      const picked=pool[Math.floor(roll(key+comp.competition_key+":winner")*pool.length)];
-      if(picked){
-        await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(comp.competition_key,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",nowIso(),"winner_selected",Number(s.simulatedHours||0)).run();
-        await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=?").bind(comp.competition_key).run();
-        await event(db,"winner-drawn:"+comp.competition_key,"demo_winner_drawn","Competition Operations","Customer Support & Prize Fulfilment","A fictional winner was selected for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"), prize "+comp.prize+" (£"+Number(comp.prize_value||0).toFixed(2)+").",{competitionKey:comp.competition_key,ticketNumber:picked.ticket_number,customerName:picked.customer_name,prize:comp.prize,prizeValue:Number(comp.prize_value||0),demoOnly:true});
+      // Selling the final ticket closes entries only. The owner must explicitly
+      // authorise the main draw from the admin dashboard.
+      const closed=await db.prepare("UPDATE pp_demo_competitions SET status='closed_awaiting_draw' WHERE competition_key=? AND status IN ('owner_approved_demo','open_demo')").bind(comp.competition_key).run();
+      if(Number(closed.meta?.changes||0)===1){
+        await event(db,"competition-sold-out:"+comp.competition_key,"competition_sold_out","Competition Operations","Owner",""+comp.title+" has sold out. Entries are closed and the main draw is waiting for the owner's approval.",{competitionKey:comp.competition_key,ticketsSold:soldNow,ticketLimit:Number(comp.ticket_limit),drawRequired:true,demoOnly:true});
       }
     }
   }
@@ -596,22 +607,22 @@ export async function demoScheduledTick(db) {
 export async function demoPublicCompetitions(db) {
   await schema(db);
   // Restrict public-facing reads to competitions that are actually visible.
-  const result=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo') ORDER BY id DESC").all();
+  const result=await db.prepare("SELECT * FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo') ORDER BY id DESC").all();
   const prizeRows=await db.prepare(`
     SELECT 'winner' AS kind,id AS record_id,competition_key,ticket_number,customer_name,prize,drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
     FROM pp_demo_winners
-    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo'))
     UNION ALL
     SELECT 'instant' AS kind,id AS record_id,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
       prize_label,prize_value,emoji,status,winner_name,won_at
     FROM pp_demo_instant_wins
-    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo'))
     UNION ALL
     SELECT 'entry' AS kind,id AS record_id,competition_key,ticket_number,NULL AS customer_name,NULL AS prize,NULL AS drawn_at,
       NULL AS prize_label,NULL AS prize_value,NULL AS emoji,NULL AS status,NULL AS winner_name,NULL AS won_at
     FROM pp_demo_entries
-    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','completed_demo'))
+    WHERE competition_key IN (SELECT competition_key FROM pp_demo_competitions WHERE status IN ('owner_approved_demo','open_demo','closed_awaiting_draw','completed_demo'))
     ORDER BY competition_key,ticket_number
   `).all();
   const winners=new Map(),instantWins=new Map(),entriesByCompetition=new Map();
@@ -711,7 +722,7 @@ export async function demoSnapshot(db, stateOverride=null) {
     const beforePaw=Number((revenue-fees-marketing-operating-prizeCostRecognized).toFixed(2)),pawFund=Number((Math.max(0,beforePaw)*.05).toFixed(2));
     return {...row,tickets_sold:sold,revenue,fees,total_prize_commitment:totalPrize,prize_cost_recognized:prizeCostRecognized,prize_paid:prizePaid,prize_reserve:reserve,marketing_spend:marketing,operating_cost_estimate:operating,paw_fund_estimate:pawFund,profit_estimate:Number((beforePaw-pawFund).toFixed(2)),instant_wins:instantWinsByCompetition.get(row.competition_key)||[]};
   });
-  const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","completed_demo"].includes(row.status));
+  const liveFinance=competitionFinance.filter(row=>["owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(row.status));
   const withdrawalRows=withdrawals.results||[];
   // Keep the on-screen request list deliberately recent, but calculate headline
   // totals across the complete ledger so older requests never disappear from
@@ -759,6 +770,33 @@ export async function demoControl(db,action,value,requestId) {
     }
     const robot=ROBOTS.find(row=>row[0]===robotId);
     await event(db,"robot-control:"+robotId+":"+mode+":"+Date.now(),"robot_manual_control","Owner",robot[2],mode==="resume"?"Owner resumed this robot.":mode==="pause_1m"?"Owner paused this robot for one minute.":"Owner paused this robot until resumed.",{robotId,mode,pausedUntil:until,demoOnly:true});
+  }
+  else if(action==="draw_winner") {
+    const competitionKey=String(value?.competition_key||"").trim();
+    if(!competitionKey) throw new Error("Choose a sold-out demo competition.");
+    const comp=await db.prepare("SELECT competition_key,title,prize,prize_value,ticket_limit,status FROM pp_demo_competitions WHERE competition_key=?").bind(competitionKey).first();
+    if(!comp||comp.status!=="closed_awaiting_draw") throw new Error("This competition is not waiting for an owner-authorised draw.");
+    const counts=await db.prepare("SELECT COUNT(*) AS sold FROM pp_demo_entries WHERE competition_key=?").bind(competitionKey).first();
+    if(Number(counts?.sold||0)<Number(comp.ticket_limit||0)) throw new Error("The competition is not fully sold out; the draw is unavailable.");
+    const claim=await db.prepare("UPDATE pp_demo_competitions SET status='draw_in_progress' WHERE competition_key=? AND status='closed_awaiting_draw'").bind(competitionKey).run();
+    if(Number(claim.meta?.changes||0)!==1) throw new Error("The draw has already been started or this competition has changed. Refresh the dashboard.");
+    const eligible=await db.prepare("SELECT e.ticket_number,e.customer_name,e.customer_email FROM pp_demo_entries e WHERE e.competition_key=? AND NOT EXISTS (SELECT 1 FROM pp_demo_instant_wins w WHERE w.competition_key=e.competition_key AND w.ticket_number=e.ticket_number) ORDER BY e.id").bind(competitionKey).all();
+    const pool=eligible.results||[];
+    if(!pool.length) {
+      await db.prepare("UPDATE pp_demo_competitions SET status='closed_awaiting_draw' WHERE competition_key=? AND status='draw_in_progress'").bind(competitionKey).run();
+      throw new Error("There are no eligible main-draw entries after excluding instant-win tickets.");
+    }
+    const random=new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const picked=pool[random[0]%pool.length];
+    const drawnAt=nowIso();
+    const inserted=await db.prepare("INSERT OR IGNORE INTO pp_demo_winners(competition_key,ticket_number,customer_name,customer_email,prize,status,drawn_at,fulfilment_status,drawn_sim_hours) VALUES(?,?,?,?,?,?,?,?,?)").bind(competitionKey,picked.ticket_number,picked.customer_name,picked.customer_email,comp.prize,"winner_selected",drawnAt,"winner_selected",Number(s.simulatedHours||0)).run();
+    if(Number(inserted.meta?.changes||0)!==1) {
+      await db.prepare("UPDATE pp_demo_competitions SET status='closed_awaiting_draw' WHERE competition_key=? AND status='draw_in_progress'").bind(competitionKey).run();
+      throw new Error("A winner record already exists; the competition was not drawn again.");
+    }
+    await db.prepare("UPDATE pp_demo_competitions SET status='completed_demo' WHERE competition_key=? AND status='draw_in_progress'").bind(competitionKey).run();
+    await event(db,"winner-drawn:"+competitionKey,"demo_winner_drawn","Owner","Customer Support & Prize Fulfilment","Owner authorised the fictional main draw for "+comp.title+": "+picked.customer_name+" (ticket #"+picked.ticket_number+"), prize "+comp.prize+" (£"+Number(comp.prize_value||0).toFixed(2)+").",{competitionKey,ticketNumber:picked.ticket_number,customerName:picked.customer_name,prize:comp.prize,prizeValue:Number(comp.prize_value||0),eligibleEntries:pool.length,authorisedByOwner:true,demoOnly:true});
   }
   else if(action==="withdrawal_request") {
     const winnerId=Number(value?.winner_id||0),isTest=value?.test===true;
@@ -1460,7 +1498,7 @@ body{background:radial-gradient(ellipse at 50% -10%,#194d78 0,#07182d 48%,#03091
 <div class="site-preview-nav"><strong>🐾 PAWS &amp; PRIZES</strong><span>HOME　 COMPETITIONS　 COMMUNITY　 ACCOUNT</span></div>
 <div class="site-preview-hero"><div class="eyebrow">A LITTLE MORE JOY FOR PET LOVERS</div><h2>Something exciting for your furry best friend.</h2><p>Explore the competition ideas being prepared by your Paws &amp; Prizes team.</p><span class="site-preview-tag">PRIVATE WEBSITE PREVIEW · NOT PUBLIC</span></div>
 <div class="site-preview-content"><div class="between"><div><div class="eyebrow">WHAT'S UP FOR GRABS</div><h3 style="margin:3px 0 10px">Competition preview</h3></div><span class="site-preview-tag">DEMO ONLY</span></div><div id="websitePreviewCompetitions" class="site-preview-grid"><div class="site-preview-empty">Waiting for Competition Operations to prepare its first proposal…</div></div></div>
-<div style="margin-top:14px"><h3 style="font-size:14px;color:#203047">🏆 Draws &amp; fictional winners</h3><div id="winnerBoard" class="feed"><div class="site-preview-empty">No winners drawn yet. The competition team will run the mock draw when a competition sells out.</div></div></div>
+<div style="margin-top:14px"><h3 style="font-size:14px;color:#203047">🏆 Draws &amp; fictional winners</h3><div id="winnerBoard" class="feed"><div class="site-preview-empty">No winners drawn yet. The owner must authorise the mock main draw after sell-out.</div></div></div>
 </div>
 <p class="fine">This screen reads the same fictional competition records as Mission Control and refreshes with the robot workflow. It is private and isolated: it does not add anything to the public competitions page, live customer records or real sales.</p>
 </section>
@@ -1514,15 +1552,16 @@ $("tasks").innerHTML=d.tasks.map(t=>'<div class="list"><b>'+safe(t.robot)+'</b> 
 $("approvals").innerHTML=d.approvals.length?d.approvals.map(a=>'<div class="list"><b>'+safe(a.title)+'</b> · '+safe(a.status)+'<div class="fine">'+safe(a.details)+'</div>'+(a.status==="pending"?(a.category==="competition_proposal"?'<div class="controls"><button class="btn primary" data-review-approval="'+Number(a.id)+'">Review competition proposal</button></div>':'<div class="controls"><button class="btn primary" data-approval-id="'+Number(a.id)+'" data-decision="approved">Approve demo only</button><button class="btn" data-approval-id="'+Number(a.id)+'" data-decision="rejected">Reject</button></div>'):'<div class="fine">Decision recorded · '+safe(a.status)+'</div>')+'</div>').join(""):"No pending demo approvals.";
 $("approvals").querySelectorAll("[data-approval-id]").forEach(button=>button.addEventListener("click",()=>control("approval",{id:Number(button.dataset.approvalId),decision:button.dataset.decision})));
 $("approvals").querySelectorAll("[data-review-approval]").forEach(button=>button.addEventListener("click",()=>{const a=(currentDemoData?.approvals||[]).find(x=>Number(x.id)===Number(button.dataset.reviewApproval));if(a)showApprovalPopup(a);}));
-const previewRows=(d.competitions||[]).filter(c=>["awaiting_owner_review","owner_approved_demo","open_demo","completed_demo"].includes(c.status));
-$("websitePreviewCompetitions").innerHTML=previewRows.length?previewRows.map(c=>{const approved=["owner_approved_demo","open_demo","completed_demo"].includes(c.status);const state=approved?"Published demo competition":"Awaiting your approval";const cls=approved?"approved":"";const cf=(d.competitionFinance||[]).find(x=>x.competition_key===c.competition_key);const wins=(cf?.instant_wins||[]).map(w=>'<span style="display:inline-block;margin:2px;padding:4px 5px;border-radius:6px;border:1px solid '+(w.status==="won"?'#aaa':'#c99b27')+';background:'+(w.status==="won"?'#ddd':'#f5d15d')+';color:'+(w.status==="won"?'#666':'#503900')+';font-size:8px;font-weight:900;text-decoration:'+(w.status==="won"?'line-through':'none')+'">'+safe(w.emoji||"🐾")+' #'+String(w.ticket_number).padStart(String(c.ticket_limit||0).length,"0")+' · '+(w.status==="won"?"WON":money(w.prize_value))+'</span>').join("");return '<article class="site-comp-card"><div class="site-comp-art">'+(c.image_url?'<img src="'+safe(c.image_url)+'" alt="'+safe(c.title)+'" style="width:100%;height:100%;object-fit:cover;border-radius:12px">':'🐾')+'</div><div class="site-comp-body"><strong>'+safe(c.title)+'</strong><p>'+safe(c.prize)+'</p><div class="site-comp-meta"><span class="site-preview-price">£'+Number(c.ticket_price||0).toFixed(2)+' demo entry</span><span class="site-comp-state '+cls+'">'+state+'</span></div><div class="site-preview-foot">Main prize value '+money(c.prize_value)+' · '+num(c.tickets_sold)+' / '+num(c.ticket_limit)+' tickets sold · Fictional</div>'+(wins?'<div style="margin-top:8px"><b style="font-size:9px">INSTANT-WIN TICKETS</b><div>'+wins+'</div></div>':'')+'</div></article>';}).join(""):'<div class="site-preview-empty">No competition proposals are currently waiting in the website preview. Competition Operations will place its next proposal here.</div>';
+const previewRows=(d.competitions||[]).filter(c=>["awaiting_owner_review","owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(c.status));
+$("websitePreviewCompetitions").innerHTML=previewRows.length?previewRows.map(c=>{const approved=["owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(c.status);const state=approved?"Published demo competition":"Awaiting your approval";const cls=approved?"approved":"";const cf=(d.competitionFinance||[]).find(x=>x.competition_key===c.competition_key);const wins=(cf?.instant_wins||[]).map(w=>'<span style="display:inline-block;margin:2px;padding:4px 5px;border-radius:6px;border:1px solid '+(w.status==="won"?'#aaa':'#c99b27')+';background:'+(w.status==="won"?'#ddd':'#f5d15d')+';color:'+(w.status==="won"?'#666':'#503900')+';font-size:8px;font-weight:900;text-decoration:'+(w.status==="won"?'line-through':'none')+'">'+safe(w.emoji||"🐾")+' #'+String(w.ticket_number).padStart(String(c.ticket_limit||0).length,"0")+' · '+(w.status==="won"?"WON":money(w.prize_value))+'</span>').join("");return '<article class="site-comp-card"><div class="site-comp-art">'+(c.image_url?'<img src="'+safe(c.image_url)+'" alt="'+safe(c.title)+'" style="width:100%;height:100%;object-fit:cover;border-radius:12px">':'🐾')+'</div><div class="site-comp-body"><strong>'+safe(c.title)+'</strong><p>'+safe(c.prize)+'</p><div class="site-comp-meta"><span class="site-preview-price">£'+Number(c.ticket_price||0).toFixed(2)+' demo entry</span><span class="site-comp-state '+cls+'">'+state+'</span></div><div class="site-preview-foot">Main prize value '+money(c.prize_value)+' · '+num(c.tickets_sold)+' / '+num(c.ticket_limit)+' tickets sold · Fictional</div>'+(wins?'<div style="margin-top:8px"><b style="font-size:9px">INSTANT-WIN TICKETS</b><div>'+wins+'</div></div>':'')+'</div></article>';}).join(""):'<div class="site-preview-empty">No competition proposals are currently waiting in the website preview. Competition Operations will place its next proposal here.</div>';
 const financeRows=d.competitionFinance||[];
-const liveRows=financeRows.filter(c=>["owner_approved_demo","open_demo","completed_demo"].includes(c.status));
+const liveRows=financeRows.filter(c=>["owner_approved_demo","open_demo","closed_awaiting_draw","completed_demo"].includes(c.status));
 const pendingRows=(d.competitions||[]).filter(c=>["awaiting_owner_review","rejected_financial","rejected"].includes(c.status));
 const totals=d.liveFinanceTotals||{competitions:0,ticketsSold:0,revenue:0,fees:0,prizeReserve:0,marketing:0,operating:0,pawFund:0,profit:0};
-const liveCards=liveRows.map(c=>{const cap=Number(c.ticket_limit||0),sold=Number(c.tickets_sold||0),pct=cap?Math.min(100,sold/cap*100):0;const wins=(c.instant_wins||[]).map(w=>'<span style="display:inline-block;margin:3px;padding:5px 7px;border-radius:7px;border:1px solid '+(w.status==="won"?'#777':'#c99b27')+';background:'+(w.status==="won"?'#d9d9d9':'#f5d15d')+';color:'+(w.status==="won"?'#666':'#503900')+';font-size:9px;font-weight:900;text-decoration:'+(w.status==="won"?'line-through':'none')+'">'+safe(w.emoji||"🐾")+' #'+String(w.ticket_number).padStart(String(cap).length,"0")+' · '+(w.status==="won"?"WON":money(w.prize_value))+'</span>').join("");return '<article class="list" style="margin:9px 0;padding:12px;border:1px solid #294f6d;border-radius:12px"><div class="between"><b>'+safe(c.title)+'</b><span class="status">'+safe(c.status.replaceAll("_"," "))+'</span></div><div class="fine">Published: '+(c.published_at?new Date(c.published_at).toLocaleString():"Date not recorded")+'</div><div class="between" style="margin:7px 0"><strong style="font-size:20px;color:#8df0c5">'+num(sold)+' sold</strong><span class="muted">'+Math.max(0,cap-sold)+' left / '+cap+'</span></div><div style="height:8px;background:#203a52;border-radius:9px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#d6a82c,#f6dc78);border-radius:9px"></div></div><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:9px 0"><div class="metric"><span>Ticket revenue</span><strong>'+money(c.revenue)+'</strong></div><div class="metric"><span>Prize reserve</span><strong>'+money(c.prize_reserve)+'</strong></div><div class="metric"><span>Est. net result</span><strong>'+money(c.profit_estimate)+'</strong></div></div><div class="fine">Fees '+money(c.fees)+' · Prize payouts '+money(c.prize_paid)+' · Marketing '+money(c.marketing_spend)+' · Operating estimate '+money(c.operating_cost_estimate)+' · Paw Fund estimate '+money(c.paw_fund_estimate)+'</div><div style="margin-top:8px"><b style="font-size:10px">Instant-win ticket register</b><div>'+wins+'</div></div></article>';}).join("");
+const liveCards=liveRows.map(c=>{const cap=Number(c.ticket_limit||0),sold=Number(c.tickets_sold||0),pct=cap?Math.min(100,sold/cap*100):0;const wins=(c.instant_wins||[]).map(w=>'<span style="display:inline-block;margin:3px;padding:5px 7px;border-radius:7px;border:1px solid '+(w.status==="won"?'#777':'#c99b27')+';background:'+(w.status==="won"?'#d9d9d9':'#f5d15d')+';color:'+(w.status==="won"?'#666':'#503900')+';font-size:9px;font-weight:900;text-decoration:'+(w.status==="won"?'line-through':'none')+'">'+safe(w.emoji||"🐾")+' #'+String(w.ticket_number).padStart(String(cap).length,"0")+' · '+(w.status==="won"?"WON":money(w.prize_value))+'</span>').join("");return '<article class="list" style="margin:9px 0;padding:12px;border:1px solid #294f6d;border-radius:12px"><div class="between"><b>'+safe(c.title)+'</b><span class="status">'+safe(c.status.replaceAll("_"," "))+'</span></div><div class="fine">Published: '+(c.published_at?new Date(c.published_at).toLocaleString():"Date not recorded")+'</div><div class="between" style="margin:7px 0"><strong style="font-size:20px;color:#8df0c5">'+num(sold)+' sold</strong><span class="muted">'+Math.max(0,cap-sold)+' left / '+cap+'</span></div><div style="height:8px;background:#203a52;border-radius:9px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#d6a82c,#f6dc78);border-radius:9px"></div></div><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:9px 0"><div class="metric"><span>Ticket revenue</span><strong>'+money(c.revenue)+'</strong></div><div class="metric"><span>Prize reserve</span><strong>'+money(c.prize_reserve)+'</strong></div><div class="metric"><span>Est. net result</span><strong>'+money(c.profit_estimate)+'</strong></div></div><div class="fine">Fees '+money(c.fees)+' · Prize payouts '+money(c.prize_paid)+' · Marketing '+money(c.marketing_spend)+' · Operating estimate '+money(c.operating_cost_estimate)+' · Paw Fund estimate '+money(c.paw_fund_estimate)+'</div><div style="margin-top:8px"><b style="font-size:10px">Instant-win ticket register</b><div>'+wins+'</div></div>'+(c.status==="closed_awaiting_draw"?'<div class="controls"><button class="btn primary" data-draw-competition="'+safe(c.competition_key)+'">Authorise main draw</button></div><div class="fine">Sold out · entries closed · waiting for your approval.</div>':c.status==="completed_demo"?'<div class="fine">Main draw completed after owner authorisation.</div>':'')+'</article>';}).join("");
 const pendingCards=pendingRows.map(c=>{let f={};try{f=JSON.parse(c.financial_json||"{}")}catch{}return '<div class="list" style="margin:7px 0;padding:10px;border:1px solid #6d5a34;border-radius:10px"><div class="between"><b>'+safe(c.title)+'</b><span class="status">'+safe(c.status.replaceAll("_"," "))+'</span></div><div class="fine">Not published · Excluded from live sales and finance totals</div><div class="fine">Viability: '+safe(f.viability||"Not checked")+' · Ticket cap '+num(c.ticket_limit)+' · Maximum gross '+money(f.maximumGross)+'</div><div class="fine">Instant-win numbers are prepared before approval; this proposal has no live sales.</div></div>';}).join("");
 $("competitionPerformance").innerHTML='<h3 style="margin:12px 0 7px">🟡 Published competitions · included in live demo finance</h3><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0"><div class="metric"><span>Live competitions</span><strong>'+num(totals.competitions)+'</strong></div><div class="metric"><span>Tickets sold</span><strong>'+num(totals.ticketsSold)+'</strong></div><div class="metric"><span>Ticket revenue</span><strong>'+money(totals.revenue)+'</strong></div><div class="metric"><span>Fees</span><strong>'+money(totals.fees)+'</strong></div><div class="metric"><span>Prize reserve</span><strong>'+money(totals.prizeReserve)+'</strong></div><div class="metric"><span>Net estimate</span><strong>'+money(totals.profit)+'</strong></div></div>'+(liveCards||'<div class="site-preview-empty">No published demo competitions yet. Unpublished proposals are deliberately excluded from live finance.</div>')+'<h3 style="margin:18px 0 7px">⏳ Unpublished competitions · awaiting owner review</h3>'+(pendingCards||'<div class="site-preview-empty">No unpublished competition proposals waiting for review.</div>')+'<p class="fine">Only approved/published competitions contribute to the live demo totals. Figures are fictional estimates, not real money or verified accounting.</p>';
+$("competitionPerformance").querySelectorAll("[data-draw-competition]").forEach(button=>button.addEventListener("click",()=>{if(!confirm("Run the fictional main draw for this sold-out competition? This action cannot be undone."))return;control("draw_winner",{competition_key:button.dataset.drawCompetition});}));
 $("demoOrders").innerHTML=(d.orders||[]).map(o=>'<div class="event"><b>'+safe(o.customer_name)+' · '+money(o.amount)+'</b>'+safe(o.competition_title||"Demo competition")+' · '+num(o.ticket_quantity)+' ticket(s)<div class="fine">'+safe(o.order_key)+' · '+safe(o.status.replaceAll("_"," "))+' · '+new Date(o.created_at).toLocaleString()+'</div></div>').join("")||'<div class="site-preview-empty">No pretend sales yet. The simulation engine will turn fictional visitors into customers and orders.</div>';
 $("withdrawalDesk").innerHTML='<div class="event"><b>Withdrawal totals · demo only</b>Requests '+num(d.withdrawalTotals?.requests||0)+' · Manual review '+money(d.withdrawalTotals?.manualReview||0)+' · Approved '+money(d.withdrawalTotals?.approved||0)+' · Paid '+money(d.withdrawalTotals?.paid||0)+'</div>'+((d.withdrawals||[]).length?d.withdrawals.map(w=>'<div class="event"><b>💷 '+safe(w.customer_name)+' · '+money(w.amount)+'</b>'+safe(w.prize_label)+'<div class="fine">'+safe(w.customer_email)+' · '+safe(w.status.replaceAll("_"," "))+' · '+safe(w.source.replaceAll("_"," "))+' · '+new Date(w.requested_at).toLocaleString()+'</div>'+(w.status==="manual_review"||w.status==="auto_queue"?'<div class="controls"><button class="btn primary" data-withdrawal-id="'+Number(w.id)+'" data-withdrawal-decision="approved">Approve</button><button class="btn" data-withdrawal-id="'+Number(w.id)+'" data-withdrawal-decision="rejected">Reject</button></div>':w.status==="approved"?'<div class="controls"><button class="btn primary" data-withdrawal-id="'+Number(w.id)+'" data-withdrawal-decision="paid">Mark as paid (demo)</button></div>':'<div class="fine">Closed · '+safe(w.status)+'</div>')+'</div>').join(""):'<div class="site-preview-empty">No withdrawal requests yet. Use the test request to try the £1,000 manual approval rule.</div>');
 $("withdrawalDesk").querySelectorAll("[data-withdrawal-id]").forEach(button=>button.addEventListener("click",()=>control("withdrawal_decision",{id:Number(button.dataset.withdrawalId),decision:button.dataset.withdrawalDecision})));
